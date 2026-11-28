@@ -1,6 +1,6 @@
 # Conformance matrix
 
-Generated 2026-11-27T16:19:10.872Z by https://github.com/krizaka/.github/actions/runs/46031682209 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
+Generated 2026-11-28T15:11:17.613Z by https://github.com/krizaka/.github/actions/runs/46158032464 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
 
 | rule | pass | fail | unknown | manual |
 |---|---:|---:|---:|---:|
@@ -66,28 +66,28 @@ Generated 2026-11-27T16:19:10.872Z by https://github.com/krizaka/.github/actions
 
 | repo | commit | failing rules | unknown |
 |---|---|---|---|
-| .github | 5b52446 | dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
-| folioviv | f45c478 | agents-anti-slop, release-propagation, feature-surfaces, journeys, time-limits, public-no-amount, product-status-word, no-public-email, product-readme | none |
-| kridoc | 34d19da | agents-anti-slop, product-readme | none |
-| krizaka-agents | 1bb5ee2 | shared-ci, dependabot-automerge, agents-anti-slop, no-departed-product, agents-template, merged-result-tested, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
-| krizaka-agents-site | a860007 | time-limits, playwright-locked, product-readme | none |
-| krizaka-blog | 628c95f | release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
+| .github | b44f5bd | dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
+| folioviv | a720e4a | agents-anti-slop, release-propagation, feature-surfaces, journeys, time-limits, public-no-amount, product-status-word, no-public-email, product-readme | none |
+| kridoc | 5573bc1 | agents-anti-slop, product-readme | none |
+| krizaka-agents | badf3f0 | shared-ci, dependabot-automerge, agents-anti-slop, no-departed-product, agents-template, merged-result-tested, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
+| krizaka-agents-site | e8a3abe | time-limits, playwright-locked, product-readme | none |
+| krizaka-blog | 4867fc2 | release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
 | krizaka-cla-signatures | 80e8eb8 | product-readme | none |
-| krizaka-com | 7526420 | agents-anti-slop, release-propagation, time-limits, product-status-word, no-public-email, site-kit-current, site-no-raw-colour, site-bird-from-org, product-readme | none |
-| krizaka-coming-soon | 67796b8 | agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
-| krizaka-infra | 5c27c04 | time-limits, no-self-issues, docs-map, product-readme | none |
-| krizaka-internal | d6f8d58 | product-readme | none |
-| krizaka-java | 6fa3c78 | release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, product-readme | none |
-| krizaka-lab | 9e217ea | release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
+| krizaka-com | 2a41819 | agents-anti-slop, release-propagation, time-limits, product-status-word, no-public-email, site-kit-current, site-no-raw-colour, site-bird-from-org, product-readme | none |
+| krizaka-coming-soon | 6ba0f61 | agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
+| krizaka-infra | 8e7c398 | time-limits, no-self-issues, docs-map, product-readme | none |
+| krizaka-internal | 587406f | product-readme | none |
+| krizaka-java | 749aa95 | release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, product-readme | none |
+| krizaka-lab | 30ec9ab | release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
 | krizaka-restricted | 916f1a0 | product-readme | none |
-| krizaka-rust | 141b505 | no-inline-sonar, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, product-readme | none |
-| krizaka-social | 5d49a9c | dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
+| krizaka-rust | 92abeef | no-inline-sonar, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, product-readme | none |
+| krizaka-social | d5ed2b1 | dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
 | krizaka-template | cd8424f | product-readme | none |
-| krizaka-ts | 1eb0a33 | agents-anti-slop, release-propagation, time-limits, site-kit-current, product-readme | none |
-| krizaka-ui | ff7e9a4 | agents-anti-slop, release-propagation, formatter, prepush-format-security, fail-closed-sg, time-limits, site-kit-current, site-no-raw-colour, pages-site-shared-workflow, product-readme | none |
+| krizaka-ts | 8d2b06a | agents-anti-slop, release-propagation, time-limits, site-kit-current, product-readme | none |
+| krizaka-ui | a911cee | agents-anti-slop, release-propagation, formatter, prepush-format-security, fail-closed-sg, time-limits, site-kit-current, site-no-raw-colour, pages-site-shared-workflow, product-readme | none |
 | krizaka-ui-builder | 30cbf0a | agents-anti-slop, workspace-guard, formatter, time-limits, docs-map, product-readme | none |
-| sovkora | 79491fc | no-departed-product, feature-surfaces, journeys, time-limits, docs-map, product-readme | none |
-| verikora | b6481bd | release-propagation, journeys, product-readme | none |
+| sovkora | 3c56ad3 | no-departed-product, feature-surfaces, journeys, time-limits, docs-map, product-readme | none |
+| verikora | fef9ef4 | release-propagation, journeys, product-readme | none |
 
 Out of scope (paused or archived): krizaka-cla-signatures, krizaka-internal, krizaka-restricted, krizaka-template, krizaka-template-desktop, krizaka-template-web.
 
