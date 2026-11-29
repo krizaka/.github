@@ -2,6 +2,7 @@
   "$schema": "./docs/standards/policy.schema.json",
   "version": 1,
   "train": {
+    "prCapEnabled": false,
     "prCapPerLane": 16,
     "capScope": "lane-per-repository",
     "fixMainExempt": true

@@ -28,11 +28,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "prCapEnabled",
         "prCapPerLane",
         "capScope",
         "fixMainExempt"
       ],
       "properties": {
+        "prCapEnabled": {
+          "description": "The on/off switch of the per-lane PR cap. false (the default now): no door refuses a pull request on the cap and no report counts lanes over it; true: prCapPerLane applies as before. Read by scripts/pr-cap.mjs and krizaka-agents tools/policy.py.",
+          "type": "boolean"
+        },
         "prCapPerLane": {
           "description": "The most open pull requests one lane may hold in one repository. A new pull request that would be the next one over fails the PR cap check. Unit: pull requests, 1 to 20.",
           "type": "integer",

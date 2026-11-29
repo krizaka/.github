@@ -4,12 +4,26 @@ import { readFileSync } from "node:fs";
 import { exemptReason, laneOf, overCap, rulesFromPolicy, TRACKING_REPO, trackingBody, trackingWrite, verdict } from "../scripts/pr-cap.mjs";
 import { findByKey } from "../scripts/red-run-issue.mjs";
 
-const RULES = { cap: 5, fixMainExempt: true };
+const RULES = { enabled: true, cap: 5, fixMainExempt: true };
 const lane = (name) => [{ name: `lane:${name}` }];
 const pr = (number, extra = {}) => ({ number, user: { login: "someone" }, labels: lane("platform"), title: "feat: x", head: { ref: `feat/${number}` }, created_at: "2026-10-20T00:00:00Z", ...extra });
 const open = (n, extra = {}) => Array.from({ length: n }, (_, i) => pr(i + 1, extra));
 
-test("the rules come from policy.json: sixteen per lane, fix(main) exempt", () => assert.deepEqual(rulesFromPolicy(), { cap: 16, fixMainExempt: true }));
+test("the rules come from policy.json: cap off by default, sixteen per lane, fix(main) exempt", () => assert.deepEqual(rulesFromPolicy(), { enabled: false, cap: 16, fixMainExempt: true }));
+
+test("with the switch off, check passes every PR and report writes no over-the-cap issue", () => {
+  const off = { ...RULES, enabled: false };
+  assert.equal(verdict([...open(9), pr(50)], pr(50), off).ok, true);
+  assert.match(verdict([...open(9), pr(50)], pr(50), off).message, /cap is off/);
+  assert.deepEqual(overCap({ a: open(9) }, off), []);
+  assert.match(trackingBody({ a: open(9) }, Date.parse("2026-10-21T00:00:00Z"), off), /cap is switched off/);
+  assert.equal(trackingWrite({ org: "krizaka", issue: null, over: overCap({ a: open(9) }, off).length > 0, body: "x" }), null);
+});
+
+test("with the switch on, today's behaviour is back", () => {
+  assert.equal(verdict([...open(5), pr(6)], pr(6), RULES).ok, false);
+  assert.equal(overCap({ a: open(6) }, RULES).length, 1);
+});
 
 test("a PR with a lane label counts in that lane; the bot and the unlabelled have their own", () => {
   assert.equal(laneOf(pr(1, { labels: lane("verikora") })), "verikora");

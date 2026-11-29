@@ -39,9 +39,9 @@ const PIN_BRANCH = /^deps\/[^/]+$/;
 const LANE_PREFIX = "lane:";
 const DAY_MS = 86_400_000;
 
-/** The rules from policy.json (validated, fails closed): { cap, fixMainExempt }. */
+/** The rules from policy.json (validated, fails closed): { enabled, cap, fixMainExempt }; `enabled` is the on/off switch (train.prCapEnabled, off: nothing is refused or reported). */
 export function rulesFromPolicy(policy = loadPolicy()) {
-  return { cap: policy.train.prCapPerLane, fixMainExempt: policy.train.fixMainExempt };
+  return { enabled: policy.train.prCapEnabled, cap: policy.train.prCapPerLane, fixMainExempt: policy.train.fixMainExempt };
 }
 
 const labelsOf = (pr) => (pr.labels ?? []).map((l) => l.name);
@@ -70,6 +70,7 @@ const counted = (openPrs, lane, rules) => openPrs.filter((p) => laneOf(p) === la
 /** The verdict for a PR: it fails when the OTHER open PRs of its lane already fill the cap (it would be the next one over). */
 export function verdict(openPrs, current, rules) {
   const lane = laneOf(current);
+  if (!rules.enabled) return { ok: true, others: 0, lane, exempt: null, message: "the PR cap is off (policy.json train.prCapEnabled)." };
   const others = counted(openPrs, lane, rules).filter((p) => p.number !== current.number);
   const exempt = exemptReason(current, rules);
   const full = others.length >= rules.cap;
@@ -84,6 +85,7 @@ const daysOpen = (pr, now) => Math.floor((now - Date.parse(pr.created_at)) / DAY
 /** The (repository, lane) pairs over the cap, most loaded first, each with its oldest PRs. */
 export function overCap(byRepo, rules) {
   const over = [];
+  if (!rules.enabled) return over;
   for (const [repo, prs] of Object.entries(byRepo)) {
     for (const lane of new Set(prs.map(laneOf))) {
       const inLane = counted(prs, lane, rules);
@@ -106,7 +108,9 @@ export function trackingBody(byRepo, now = Date.now(), rules = rulesFromPolicy()
         "| :--- | :--- | ---: | :--- |",
         ...over.map((o) => `| ${o.repo} | ${o.lane} | ${o.count} | ${oldest(o)} |`),
       ]
-    : [`Every lane of every repository is at or under the cap of ${rules.cap} open PRs.`];
+    : rules.enabled === false
+      ? ["The PR cap is switched off (policy.json train.prCapEnabled): no lane is counted against a cap."]
+      : [`Every lane of every repository is at or under the cap of ${rules.cap} open PRs.`];
   return [...lines, "", `Counts per repository: ${counts || "none"}`, "", `Updated by .github/workflows/pr-cap.yml (${new Date(now).toISOString().slice(0, 16)}Z).`].join("\n");
 }
 
