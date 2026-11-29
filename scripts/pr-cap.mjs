@@ -95,6 +95,9 @@ export function overCap(byRepo, rules) {
   return over.sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo) || a.lane.localeCompare(b.lane));
 }
 
+const quietLine = (rules) =>
+  rules.enabled ? `Every lane of every repository is at or under the cap of ${rules.cap} open PRs.` : "The PR cap is switched off (policy.json train.prCapEnabled): no lane is counted against a cap.";
+
 /** The body of the tracking issue: a table of the lanes over the cap with their oldest PRs, and every count. */
 export function trackingBody(byRepo, now = Date.now(), rules = rulesFromPolicy()) {
   const over = overCap(byRepo, rules);
@@ -108,9 +111,7 @@ export function trackingBody(byRepo, now = Date.now(), rules = rulesFromPolicy()
         "| :--- | :--- | ---: | :--- |",
         ...over.map((o) => `| ${o.repo} | ${o.lane} | ${o.count} | ${oldest(o)} |`),
       ]
-    : rules.enabled === false
-      ? ["The PR cap is switched off (policy.json train.prCapEnabled): no lane is counted against a cap."]
-      : [`Every lane of every repository is at or under the cap of ${rules.cap} open PRs.`];
+    : [quietLine(rules)];
   return [...lines, "", `Counts per repository: ${counts || "none"}`, "", `Updated by .github/workflows/pr-cap.yml (${new Date(now).toISOString().slice(0, 16)}Z).`].join("\n");
 }
 
