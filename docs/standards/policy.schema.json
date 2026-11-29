@@ -34,10 +34,10 @@
       ],
       "properties": {
         "prCapPerLane": {
-          "description": "The most open pull requests one lane may hold in one repository. A new pull request that would be the next one over fails the PR cap check. Unit: pull requests, 1 to 10.",
+          "description": "The most open pull requests one lane may hold in one repository. A new pull request that would be the next one over fails the PR cap check. Unit: pull requests, 1 to 20.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 10
+          "maximum": 20
         },
         "capScope": {
           "description": "What the cap counts. lane-per-repository: the open pull requests of one lane (its lane:<name> label) in one repository; a Dependabot pull request without a lane label counts in the lane « dependabot », any other unlabelled one in the lane « unlabelled ».",

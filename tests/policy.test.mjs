@@ -18,7 +18,7 @@ const withTrain = (patch) => ({ ...good, train: { ...good.train, ...patch } });
 
 test("the committed policy is valid and says eight per lane per repository during agents 1.1, fix(main) exempt", () => {
   const policy = loadPolicy();
-  assert.equal(getValue(policy, "train.prCapPerLane"), 8);
+  assert.equal(getValue(policy, "train.prCapPerLane"), 16);
   assert.equal(getValue(policy, "train.capScope"), "lane-per-repository");
   assert.equal(getValue(policy, "train.fixMainExempt"), true);
 });
@@ -36,7 +36,7 @@ test("a wrong type is refused", () => {
 
 test("a value out of bounds or out of its set is refused", () => {
   assert.match(problems(schema, withTrain({ prCapPerLane: 0 })).join(), /under the minimum 1/);
-  assert.match(problems(schema, withTrain({ prCapPerLane: 11 })).join(), /over the maximum 10/);
+  assert.match(problems(schema, withTrain({ prCapPerLane: 21 })).join(), /over the maximum 20/);
   assert.match(problems(schema, withTrain({ capScope: "per-repository" })).join(), /must be one of lane-per-repository/);
   assert.match(problems(schema, { ...good, version: 2 }).join(), /over the maximum 1/);
 });
@@ -51,8 +51,8 @@ test("a missing key is refused", () => {
 test("loadPolicy fails closed: a missing file, a file that is not JSON, an invalid file", () => {
   assert.throws(() => loadPolicy(join(dir, "absent.json")), /cannot read/);
   assert.throws(() => loadPolicy(write("{ nope")), /cannot read/);
-  assert.throws(() => loadPolicy(write(withTrain({ prCapPerLane: 99 }))), /is invalid:\n- .*maximum 10/);
-  assert.equal(loadPolicy(write(good)).train.prCapPerLane, 8);
+  assert.throws(() => loadPolicy(write(withTrain({ prCapPerLane: 99 }))), /is invalid:\n- .*maximum 20/);
+  assert.equal(loadPolicy(write(good)).train.prCapPerLane, 16);
 });
 
 test("a schema keyword the reader does not check is itself an error, never skipped", () => {
@@ -66,7 +66,7 @@ test("getValue names the missing path", () => {
 
 test("the CLI prints a value and exits 1 on an unknown path", () => {
   const cli = join(import.meta.dirname, "..", "scripts", "policy.mjs");
-  assert.equal(execFileSync("node", [cli, "get", "train.prCapPerLane"], { encoding: "utf8" }).trim(), "8");
+  assert.equal(execFileSync("node", [cli, "get", "train.prCapPerLane"], { encoding: "utf8" }).trim(), "16");
   assert.throws(() => execFileSync("node", [cli, "get", "train.nope"], { stdio: "pipe" }), /status 1|Command failed/);
 });
 
