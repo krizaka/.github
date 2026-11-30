@@ -978,7 +978,7 @@
       },
       "fix": {
         "type": "manual",
-        "note": "add `merge_group:` to the workflow that produces the required check; add the sonar-scan job (org action, SONAR_TOKEN) to ci.yml so « SonarCloud Code Analysis » is posted on the queue SHA"
+        "note": "add `merge_group:` to the workflow that produces the required check; add `merge_group:` to the workflow that produces the required check and never `if:` a required job away from `merge_group`; with a merge queue, require the CI job's context (`ci / SonarCloud`), not the app's « SonarCloud Code Analysis », which the app never posts on a queue SHA (krizaka-internal#5049)"
       }
     },
     {

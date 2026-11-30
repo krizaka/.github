@@ -325,6 +325,22 @@ test("required-checks-report-in-queue: a required check's workflow runs on merge
   assert.equal((await runCheck(rule.check, snap("x", "app", { ".github/workflows/ci.yml": ci(false, false) }))).ok, null);
 });
 
+test("required-checks-report-in-queue: in a repo with a merge queue the app's SonarCloud check is refused, and a required job that skips merge_group fails (krizaka-internal#5049)", async () => {
+  const rule = loadRules().find((r) => r.id === "required-checks-report-in-queue");
+  const mk = (files, req, mergeQueue) => snapshotOf("x", "app", Object.keys(files), async (p) => files[p], { requiredChecks: async () => req, mergeGuard: async () => ({ mergeQueue, strict: false }) });
+  const sonarJob = (cond) => `name: CI\non:\n  pull_request:\n  merge_group:\njobs:\n  sonar:\n    name: SonarCloud\n${cond ? `    if: \${{ ${cond} }}\n` : ""}    steps:\n      - uses: krizaka/.github/actions/sonar-scan@${"a".repeat(40)}\n`;
+  const files = (cond) => ({ ".github/workflows/ci.yml": sonarJob(cond) });
+  const ok = await runCheck(rule.check, mk(files(), ["SonarCloud"], true));
+  assert.equal(ok.ok, true, ok.why);
+  const app = await runCheck(rule.check, mk(files(), ["SonarCloud Code Analysis", "SonarCloud"], true));
+  assert.equal(app.ok, false);
+  assert.match(app.why, /SonarCloud Code Analysis.*never reports on merge_group.*require the CI job/);
+  assert.equal((await runCheck(rule.check, mk(files(), ["SonarCloud Code Analysis"], false))).ok, true, "no merge queue: the app check keeps its CI scan proof");
+  const skipped = await runCheck(rule.check, mk(files("github.event_name != 'merge_group'"), ["SonarCloud"], true));
+  assert.equal(skipped.ok, false);
+  assert.match(skipped.why, /ci\.yml.*SonarCloud.*skips merge_group/);
+});
+
 test("rules review 2026-11-05: the same-day rollout is for the security rules only; the run fails only on a red security cell", async () => {
   const { failing } = await import("../scripts/conformance.mjs");
   const all = loadRules();
