@@ -81,8 +81,28 @@ const nameOf = (text) => {
 };
 const jobKeys = (text) => (text.split(/^jobs:/m)[1]?.match(/^ {2}([\w-]+):/gm) ?? []).map((k) => k.trim().replace(":", "").toLowerCase());
 
-/** Which workflow files produce a required check, and do they run in the queue? */
-export function queueReportsVerdict(required, workflows) {
+const APP_CHECK_IN_QUEUE = "« SonarCloud Code Analysis » is posted by the SonarCloud app, which never reports on merge_group: require the CI job's context (`ci / SonarCloud`) instead";
+const NO_SCAN_JOB = "« SonarCloud Code Analysis » is required but no CI scan job (sonar-scan) exists: the app does not analyse a merge queue SHA";
+
+/** The jobs of a workflow as { key, name, body }: a job starts at a two-space key under `jobs:`. */
+function jobsOf(text) {
+  const block = text.split(/^jobs:/m)[1] ?? "";
+  return block.split(/^(?= {2}[\w-]+:)/m).filter((b) => /^ {2}[\w-]+:/.test(b)).map((body) => {
+    const key = /^ {2}([\w-]+):/.exec(body)[1];
+    const name = /^ {4}name:[ \t]*["']?([^"'\n#]*)/m.exec(body)?.[1]?.trim() ?? key;
+    return { key, name, body };
+  });
+}
+
+/** The required jobs of a workflow that run on `merge_group` but whose `if:` leaves the queue out (`!= 'merge_group'`): a skipped required job never reports there. */
+function jobsSkippingQueue(workflow, required) {
+  if (!triggersOf(workflow.text).includes("merge_group")) return [];
+  const skipsQueue = (job) => /^ {4}if:.*!=\s*'merge_group'/m.test(job.body);
+  return jobsOf(workflow.text).filter((j) => skipsQueue(j) && required.some((c) => c.split(" / ").pop().trim().toLowerCase() === j.name.toLowerCase())).map((j) => `${workflow.path}: required job « ${j.name} » skips merge_group`);
+}
+
+/** Which workflow files produce a required check, and do they run in the queue? `mergeQueue`: main has a merge queue, so the app-posted SonarCloud check can never be required. */
+export function queueReportsVerdict(required, workflows, { mergeQueue = false } = {}) {
   const problems = [];
   const heads = required.filter((c) => !SONAR_APP_CHECK.test(c)).map((c) => c.split(" / ")[0].trim().toLowerCase());
   const scans = workflows.filter((w) => /sonar-scan@|^[ \t]+sonar:[ \t]*true/m.test(w.text));
@@ -92,7 +112,11 @@ export function queueReportsVerdict(required, workflows) {
     const produces = heads.includes(nameOf(w.text)) || jobKeys(w.text).some((k) => heads.includes(k));
     if (produces || scans.includes(w)) problems.push(`${w.path} produces a required check but has no merge_group trigger`);
   }
-  if (required.some((c) => SONAR_APP_CHECK.test(c)) && scans.length === 0) problems.push("« SonarCloud Code Analysis » is required but no CI scan job (sonar-scan) exists: the app does not analyse a merge queue SHA");
+  problems.push(...workflows.flatMap((w) => jobsSkippingQueue(w, required)));
+  if (required.some((c) => SONAR_APP_CHECK.test(c))) {
+    if (mergeQueue) problems.push(APP_CHECK_IN_QUEUE);
+    else if (scans.length === 0) problems.push(NO_SCAN_JOB);
+  }
   return verdict(problems.length === 0, problems.join("; "));
 }
 
@@ -262,11 +286,14 @@ const CHECKS = {
     return verdict(required.includes(check.context), `« ${check.context} » is not a required check on main`);
   },
   // Every required check reports in the merge queue (krizaka-internal#2000): the workflow that produces a required check triggers on
-  // `merge_group`, and « SonarCloud Code Analysis » (posted by the SonarCloud app, which never analyses a queue SHA) has a CI scan job.
+  // `merge_group` and no required job skips it; « SonarCloud Code Analysis » (posted by the SonarCloud app, which never analyses a queue SHA) has a CI scan job,
+  // and in a repository with a merge queue it is not required at all: the CI job's own context is (krizaka-internal#5049, #3165).
   // `requiredChecks` is absent offline: nothing to prove.
   "queue-reports": async (_check, snap) => {
     if (!snap.requiredChecks) return unread("the required checks of main");
-    return queueReportsVerdict(await snap.requiredChecks(), await Promise.all(snap.paths.filter((p) => WORKFLOW_PATH.test(p)).map(async (p) => ({ path: p, text: (await snap.read(p)) ?? "" }))));
+    const workflows = await Promise.all(snap.paths.filter((p) => WORKFLOW_PATH.test(p)).map(async (p) => ({ path: p, text: (await snap.read(p)) ?? "" })));
+    const mergeQueue = snap.mergeGuard ? (await snap.mergeGuard()).mergeQueue : false;
+    return queueReportsVerdict(await snap.requiredChecks(), workflows, { mergeQueue });
   },
   // Every language of the repository has its formatter declared and run in CI (krizaka-internal#2813): scripts/format-declared.mjs.
   "format-declared": async (_check, snap) => formatVerdict(snap),
