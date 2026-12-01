@@ -11,7 +11,8 @@
     "@krizaka/org": "1.14.1",
     "@likec4/language-services": "1.61.1",
     "bundle-require": "5.1.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "jiti": "2.7.0"
   },
   "engines": {
     "node": ">=22"
