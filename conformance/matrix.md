@@ -1,12 +1,12 @@
 # Conformance matrix
 
-Generated 2026-11-30T18:34:28.870Z by https://github.com/krizaka/.github/actions/runs/46484503006 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
+Generated 2026-12-02T01:26:44.757Z by https://github.com/krizaka/.github/actions/runs/46786253553 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
 
 | rule | pass | fail | unknown | manual |
 |---|---:|---:|---:|---:|
 | security-scan | 18 | 0 | 0 | 0 |
 | shared-ci | 12 | 1 | 0 | 0 |
-| no-inline-sonar | 16 | 1 | 0 | 0 |
+| no-inline-sonar | 15 | 2 | 0 | 0 |
 | scorecard | 14 | 0 | 0 | 0 |
 | dependabot-config | 18 | 0 | 0 | 0 |
 | dependabot-automerge | 15 | 3 | 0 | 0 |
@@ -38,7 +38,7 @@ Generated 2026-11-30T18:34:28.870Z by https://github.com/krizaka/.github/actions
 | merge-resolution | 14 | 3 | 0 | 0 |
 | fail-closed-sg | 6 | 1 | 0 | 0 |
 | time-limits | 3 | 15 | 0 | 0 |
-| required-checks-report-in-queue | 6 | 11 | 0 | 0 |
+| required-checks-report-in-queue | 7 | 10 | 0 | 0 |
 | rust-guards | 4 | 0 | 0 | 0 |
 | python-guards | 1 | 0 | 0 | 0 |
 | sonar-ratchet | 11 | 0 | 0 | 0 |
@@ -54,7 +54,7 @@ Generated 2026-11-30T18:34:28.870Z by https://github.com/krizaka/.github/actions
 | rules-register | 0 | 1 | 0 | 0 |
 | no-public-email | 5 | 1 | 0 | 0 |
 | no-github-packages-url | 17 | 1 | 0 | 0 |
-| site-kit-current | 0 | 7 | 0 | 0 |
+| site-kit-current | 1 | 6 | 0 | 0 |
 | site-no-raw-colour | 4 | 3 | 0 | 0 |
 | site-bird-from-org | 6 | 1 | 0 | 0 |
 | pages-site-shared-workflow | 1 | 4 | 0 | 0 |
@@ -62,32 +62,32 @@ Generated 2026-11-30T18:34:28.870Z by https://github.com/krizaka/.github/actions
 | no-scheduled-url-probe | 17 | 0 | 0 | 0 |
 | token-permissions | 18 | 0 | 0 | 0 |
 | product-readme | 1 | 21 | 0 | 0 |
-| **all** | **528** | **127** | **0** | **0** |
+| **all** | **529** | **126** | **0** | **0** |
 
 | repo | commit | failing rules | unknown |
 |---|---|---|---|
-| .github | 37fe8bf | dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
-| folioviv | 4a403fe | agents-anti-slop, release-propagation, feature-surfaces, journeys, time-limits, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
-| kridoc | cf7d498 | agents-anti-slop, product-readme | none |
-| krizaka-agents | 18de532 | shared-ci, dependabot-automerge, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, rules-register, product-readme | none |
-| krizaka-agents-site | 87913be | time-limits, playwright-locked, product-readme | none |
-| krizaka-blog | 900eb76 | release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
+| .github | d61187a | dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
+| folioviv | c4ee10d | agents-anti-slop, release-propagation, feature-surfaces, journeys, time-limits, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
+| kridoc | b31bb01 | agents-anti-slop, product-readme | none |
+| krizaka-agents | 8a3c87f | shared-ci, no-inline-sonar, dependabot-automerge, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
+| krizaka-agents-site | 2b3f7ad | time-limits, playwright-locked, product-readme | none |
+| krizaka-blog | aded40f | release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
 | krizaka-cla-signatures | 80e8eb8 | product-readme | none |
-| krizaka-com | 0cb2907 | agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, product-status-word, site-kit-current, site-no-raw-colour, site-bird-from-org, product-readme | none |
-| krizaka-coming-soon | f3c9c6e | agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
-| krizaka-infra | dab8496 | time-limits, no-self-issues, docs-map, product-readme | none |
-| krizaka-internal | 5f6d00e | product-readme | none |
-| krizaka-java | c5d5b38 | release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, product-readme | none |
-| krizaka-lab | 93742f8 | release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
+| krizaka-com | 704f828 | agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, product-status-word, site-kit-current, site-no-raw-colour, site-bird-from-org, product-readme | none |
+| krizaka-coming-soon | f8e9ccc | agents-anti-slop, release-propagation, required-checks-report-in-queue, product-readme | none |
+| krizaka-infra | 2270fb3 | time-limits, no-self-issues, docs-map, product-readme | none |
+| krizaka-internal | 584a7ca | product-readme | none |
+| krizaka-java | d826135 | release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, product-readme | none |
+| krizaka-lab | 7505037 | release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
 | krizaka-restricted | 916f1a0 | product-readme | none |
-| krizaka-rust | 272b8a2 | no-inline-sonar, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, product-readme | none |
-| krizaka-social | b6db32c | dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
-| krizaka-template | 3a6bb98 | product-readme | none |
-| krizaka-ts | c91d0a5 | agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current, product-readme | none |
-| krizaka-ui | b01f1c9 | agents-anti-slop, release-propagation, formatter, prepush-format-security, fail-closed-sg, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, pages-site-shared-workflow, product-readme | none |
-| krizaka-ui-builder | c7dfe7c | agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
-| sovkora | 197a3d7 | no-departed-product, feature-surfaces, journeys, time-limits, docs-map, product-readme | none |
-| verikora | db0741f | release-propagation, journeys, required-checks-report-in-queue, product-readme | none |
+| krizaka-rust | cf7e852 | no-inline-sonar, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, product-readme | none |
+| krizaka-social | f276f1b | dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
+| krizaka-template | 5e53f7f | product-readme | none |
+| krizaka-ts | 4a54168 | agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current, product-readme | none |
+| krizaka-ui | 1f49aae | agents-anti-slop, release-propagation, formatter, prepush-format-security, fail-closed-sg, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, pages-site-shared-workflow, product-readme | none |
+| krizaka-ui-builder | c7851c5 | agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
+| sovkora | 4d4fc46 | no-departed-product, feature-surfaces, journeys, time-limits, docs-map, product-readme | none |
+| verikora | c0e509a | release-propagation, journeys, required-checks-report-in-queue, product-readme | none |
 
 Out of scope (paused or archived): krizaka-cla-signatures, krizaka-internal, krizaka-restricted, krizaka-template, krizaka-template-desktop, krizaka-template-web.
 
@@ -97,20 +97,20 @@ Same-day rollout (security rules): security-scan, scorecard, dependabot-config, 
 
 | repo | family versions | behind |
 |---|---|---|
-| .github | @krizaka/org 1.5.0, @krizaka/architecture 0.2.1 | @krizaka/org 1.5.0 → 1.14.1, @krizaka/architecture 0.2.1 → 0.4.0 |
+| .github | @krizaka/org 1.13.0, @krizaka/architecture 0.4.0 | @krizaka/org 1.13.0 → 1.14.1 |
 | folioviv | @krizaka/app-client 0.3.2, @krizaka/config 0.29.3, @krizaka/discovery 0.1.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/intl 0.4.1, @krizaka/query 0.3.1, @krizaka/tokens 5.3.7, @krizaka/ui 5.3.7, @krizaka/api-keys 0.3.1, @krizaka/auth 0.14.0, @krizaka/brief 0.1.1, @krizaka/charts 1.0.3, @krizaka/email 1.2.3, @krizaka/email-verification 0.1.1, @krizaka/fonts 0.5.4, @krizaka/org 1.2.0, @krizaka/organize 0.5.1, @krizaka/payments 0.7.2, @krizaka/privacy 0.2.4, @krizaka/rate-limit 0.3.1, @krizaka/realtime 0.2.2, @krizaka/settings 0.7.0, @krizaka/storage 0.11.4, @krizaka/tailwind 5.3.7, @krizaka/webhooks 0.3.4, @krizaka/a11y-audit 0.2.0, @krizaka/page-audit 0.8.1, @krizaka/db 0.3.1 | @krizaka/api-keys 0.3.1 → 0.3.2, @krizaka/auth 0.14.0 → 0.14.1, @krizaka/brief 0.1.1 → 0.1.2, @krizaka/org 1.2.0 → 1.14.1, @krizaka/organize 0.5.1 → 0.6.0, @krizaka/payments 0.7.2 → 0.7.3, @krizaka/privacy 0.2.4 → 0.2.5, @krizaka/settings 0.7.0 → 0.7.1, @krizaka/storage 0.11.4 → 0.14.0, @krizaka/webhooks 0.3.4 → 0.3.5, @krizaka/page-audit 0.8.1 → 0.8.3 |
 | kridoc | @krizaka/api-keys 0.3.2, @krizaka/audit 0.1.8, @krizaka/auth 0.14.0, @krizaka/config 0.25.0, @krizaka/db 0.3.1, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.4, @krizaka/icons 0.11.0, @krizaka/org 1.12.0, @krizaka/query 0.3.0, @krizaka/rate-limit 0.3.1, @krizaka/settings 0.7.1, @krizaka/storage 0.13.0, @krizaka/tailwind 4.16.0, @krizaka/time 0.2.0, @krizaka/tokens 4.16.0, @krizaka/ui 4.16.0 | @krizaka/auth 0.14.0 → 0.14.1, @krizaka/config 0.25.0 → 0.29.3, @krizaka/i18n 0.2.4 → 0.2.9, @krizaka/org 1.12.0 → 1.14.1, @krizaka/query 0.3.0 → 0.3.1, @krizaka/storage 0.13.0 → 0.14.0, @krizaka/tailwind 4.16.0 → 5.3.7, @krizaka/tokens 4.16.0 → 5.3.7, @krizaka/ui 4.16.0 → 5.3.7 |
-| krizaka-agents | @krizaka/config 0.20.0 | @krizaka/config 0.20.0 → 0.29.3 |
+| krizaka-agents | @krizaka/config 0.29.3 | current |
 | krizaka-agents-site | @krizaka/fonts 0.5.4, @krizaka/icons 0.10.1, @krizaka/org 1.12.0, @krizaka/tailwind 5.1.0, @krizaka/tokens 5.1.0, @krizaka/ui 5.1.0 | @krizaka/icons 0.10.1 → 0.11.0, @krizaka/org 1.12.0 → 1.14.1, @krizaka/tailwind 5.1.0 → 5.3.7, @krizaka/tokens 5.1.0 → 5.3.7, @krizaka/ui 5.1.0 → 5.3.7 |
 | krizaka-blog | @krizaka/architecture 0.3.0, @krizaka/charts 1.0.3, @krizaka/config 0.10.0, @krizaka/email 1.2.3, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/org 1.13.0, @krizaka/query 0.3.1, @krizaka/rate-limit 0.2.0, @krizaka/tailwind 5.3.7, @krizaka/tokens 5.3.7, @krizaka/ui 5.3.7 | @krizaka/architecture 0.3.0 → 0.4.0, @krizaka/config 0.10.0 → 0.29.3, @krizaka/org 1.13.0 → 1.14.1, @krizaka/rate-limit 0.2.0 → 0.3.1 |
 | krizaka-com | @krizaka/a11y-audit 0.2.0, @krizaka/charts 1.0.3, @krizaka/config 0.25.0, @krizaka/discovery 0.1.4, @krizaka/email-verification 0.1.0, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/org 1.12.0, @krizaka/query 0.3.1, @krizaka/rate-limit 0.2.0, @krizaka/tailwind 5.3.7, @krizaka/time 0.2.0, @krizaka/tokens 5.3.7, @krizaka/ui 5.3.7, @krizaka/visits 0.1.0 | @krizaka/config 0.25.0 → 0.29.3, @krizaka/email-verification 0.1.0 → 0.1.1, @krizaka/org 1.12.0 → 1.14.1, @krizaka/rate-limit 0.2.0 → 0.3.1, @krizaka/visits 0.1.0 → 0.2.0 |
-| krizaka-coming-soon | @krizaka/config 0.25.0, @krizaka/fonts 0.5.3, @krizaka/i18n 0.2.7, @krizaka/org 1.7.0, @krizaka/query 0.3.0, @krizaka/tailwind 4.4.1, @krizaka/tokens 4.4.1, @krizaka/ui 4.4.1 | @krizaka/config 0.25.0 → 0.29.3, @krizaka/fonts 0.5.3 → 0.5.4, @krizaka/i18n 0.2.7 → 0.2.9, @krizaka/org 1.7.0 → 1.14.1, @krizaka/query 0.3.0 → 0.3.1, @krizaka/tailwind 4.4.1 → 5.3.7, @krizaka/tokens 4.4.1 → 5.3.7, @krizaka/ui 4.4.1 → 5.3.7 |
+| krizaka-coming-soon | @krizaka/config 0.29.3, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/org 1.14.1, @krizaka/query 0.3.1, @krizaka/tailwind 5.3.0, @krizaka/tokens 5.3.0, @krizaka/ui 5.3.0 | @krizaka/tailwind 5.3.0 → 5.3.7, @krizaka/tokens 5.3.0 → 5.3.7, @krizaka/ui 5.3.0 → 5.3.7 |
 | krizaka-infra | @krizaka/db 0.3.1, @krizaka/visits 0.2.0 | current |
 | krizaka-java | @krizaka/config 0.25.0, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/org 1.14.0, @krizaka/query 0.3.1, @krizaka/tailwind 5.3.7, @krizaka/tokens 5.3.7, @krizaka/ui 5.3.7, krizaka-parent 0.19.6 | @krizaka/config 0.25.0 → 0.29.3, @krizaka/org 1.14.0 → 1.14.1 |
 | krizaka-lab | @krizaka/charts 1.0.3, @krizaka/config 0.17.0, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/query 0.3.1, @krizaka/tailwind 5.3.7, @krizaka/tokens 5.3.7, @krizaka/ui 5.3.7 | @krizaka/config 0.17.0 → 0.29.3 |
-| krizaka-social | @krizaka/org 1.13.0 | @krizaka/org 1.13.0 → 1.14.1 |
+| krizaka-social | @krizaka/org 1.14.1 | current |
 | krizaka-ts | @krizaka/intl 0.4.1, @krizaka/ui 5.3.7, @krizaka/a11y-audit 0.2.0, @krizaka/config 0.4.0, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/org 1.14.0, @krizaka/query 0.3.1, @krizaka/tailwind 5.3.7, @krizaka/tokens 5.3.7 | @krizaka/config 0.4.0 → 0.29.3, @krizaka/org 1.14.0 → 1.14.1 |
 | krizaka-ui | @krizaka/config 0.9.1, @krizaka/org 1.1.0, @krizaka/ui-builder 0.4.0, @krizaka/architecture 0.3.0, @krizaka/organize 0.4.0, @krizaka/query 0.3.1, @krizaka/tailwind 5.3.7 | @krizaka/config 0.9.1 → 0.29.3, @krizaka/org 1.1.0 → 1.14.1, @krizaka/architecture 0.3.0 → 0.4.0, @krizaka/organize 0.4.0 → 0.6.0 |
-| sovkora | @krizaka/config 0.20.0, @krizaka/i18n 0.2.7, @krizaka/icons 0.5.1, @krizaka/orazaka-design-system 3.4.0, @krizaka/org 0.7.0, @krizaka/query 0.3.0, @krizaka/tailwind 4.14.0, @krizaka/tokens 3.30.0, @krizaka/ui 4.0.0, @krizaka/app-config 0.2.2, @krizaka/charts 0.8.0, @krizaka/discovery 0.1.0, @krizaka/intl 0.4.1, @krizaka/orazaka-shared 1.4.0, @krizaka/a11y-audit 0.2.0, @krizaka/auth 0.13.1, @krizaka/fonts 0.5.3, @krizaka/page-audit 0.8.0, @krizaka/settings 0.5.2, @krizaka/storage 0.11.1 | @krizaka/config 0.20.0 → 0.29.3, @krizaka/i18n 0.2.7 → 0.2.9, @krizaka/icons 0.5.1 → 0.11.0, @krizaka/org 0.7.0 → 1.14.1, @krizaka/query 0.3.0 → 0.3.1, @krizaka/tailwind 4.14.0 → 5.3.7, @krizaka/tokens 3.30.0 → 5.3.7, @krizaka/ui 4.0.0 → 5.3.7, @krizaka/app-config 0.2.2 → 0.2.3, @krizaka/charts 0.8.0 → 1.0.3, @krizaka/discovery 0.1.0 → 0.1.4, @krizaka/orazaka-shared 1.4.0 → 1.5.0, @krizaka/auth 0.13.1 → 0.14.1, @krizaka/fonts 0.5.3 → 0.5.4, @krizaka/page-audit 0.8.0 → 0.8.3, @krizaka/settings 0.5.2 → 0.7.1, @krizaka/storage 0.11.1 → 0.14.0 |
+| sovkora | @krizaka/config 0.22.0, @krizaka/i18n 0.2.7, @krizaka/icons 0.5.1, @krizaka/orazaka-design-system 3.4.0, @krizaka/org 0.7.0, @krizaka/query 0.3.0, @krizaka/tailwind 5.2.0, @krizaka/tokens 3.30.0, @krizaka/ui 4.0.0, @krizaka/app-config 0.2.2, @krizaka/charts 0.8.0, @krizaka/discovery 0.1.0, @krizaka/intl 0.4.1, @krizaka/orazaka-shared 1.4.0, @krizaka/a11y-audit 0.2.0, @krizaka/auth 0.13.1, @krizaka/fonts 0.5.3, @krizaka/page-audit 0.8.0, @krizaka/settings 0.5.2, @krizaka/storage 0.11.1 | @krizaka/config 0.22.0 → 0.29.3, @krizaka/i18n 0.2.7 → 0.2.9, @krizaka/icons 0.5.1 → 0.11.0, @krizaka/org 0.7.0 → 1.14.1, @krizaka/query 0.3.0 → 0.3.1, @krizaka/tailwind 5.2.0 → 5.3.7, @krizaka/tokens 3.30.0 → 5.3.7, @krizaka/ui 4.0.0 → 5.3.7, @krizaka/app-config 0.2.2 → 0.2.3, @krizaka/charts 0.8.0 → 1.0.3, @krizaka/discovery 0.1.0 → 0.1.4, @krizaka/orazaka-shared 1.4.0 → 1.5.0, @krizaka/auth 0.13.1 → 0.14.1, @krizaka/fonts 0.5.3 → 0.5.4, @krizaka/page-audit 0.8.0 → 0.8.3, @krizaka/settings 0.5.2 → 0.7.1, @krizaka/storage 0.11.1 → 0.14.0 |
 | verikora | @krizaka/app-client 0.3.2, @krizaka/app-desktop 0.1.3, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/query 0.3.1, @krizaka/tailwind 5.3.7, @krizaka/tokens 5.3.7, @krizaka/ui 5.3.7, @krizaka/app-config 0.2.3, @krizaka/config 0.29.2, @krizaka/discovery 0.1.4, @krizaka/api-keys 0.3.1, @krizaka/audit 0.1.7, @krizaka/auth 0.14.0, @krizaka/brief 0.1.1, @krizaka/charts 1.0.3, @krizaka/contract 0.1.0, @krizaka/coupons 0.1.5, @krizaka/credits 0.1.5, @krizaka/db 0.3.1, @krizaka/email 1.2.3, @krizaka/fonts 0.5.4, @krizaka/intl 0.4.1, @krizaka/org 1.6.0, @krizaka/organize 0.6.0, @krizaka/payments 0.7.2, @krizaka/privacy 0.2.4, @krizaka/rate-limit 0.3.1, @krizaka/settings 0.7.0, @krizaka/sovkora-client 1.0.0, @krizaka/storage 0.12.0, @krizaka/time 0.2.0, @krizaka/webhooks 0.3.4, @krizaka/a11y-audit 0.2.0, @krizaka/page-audit 0.8.2 | @krizaka/config 0.29.2 → 0.29.3, @krizaka/api-keys 0.3.1 → 0.3.2, @krizaka/audit 0.1.7 → 0.1.8, @krizaka/auth 0.14.0 → 0.14.1, @krizaka/brief 0.1.1 → 0.1.2, @krizaka/coupons 0.1.5 → 0.1.6, @krizaka/credits 0.1.5 → 0.1.6, @krizaka/org 1.6.0 → 1.14.1, @krizaka/payments 0.7.2 → 0.7.3, @krizaka/privacy 0.2.4 → 0.2.5, @krizaka/settings 0.7.0 → 0.7.1, @krizaka/sovkora-client 1.0.0 → 1.2.0, @krizaka/storage 0.12.0 → 0.14.0, @krizaka/webhooks 0.3.4 → 0.3.5, @krizaka/page-audit 0.8.2 → 0.8.3 |
 | krizaka-template | @krizaka/config 0.17.0, @krizaka/app-client 0.1.0, @krizaka/app-desktop 0.1.0, @krizaka/i18n 0.2.1, @krizaka/icons 0.5.1, @krizaka/tailwind 3.46.0, @krizaka/tokens 3.30.0, @krizaka/ui 3.30.0, @krizaka/intl 0.2.1, @krizaka/pacer 0.2.0, @krizaka/fonts 0.4.0 | @krizaka/config 0.17.0 → 0.29.3, @krizaka/app-client 0.1.0 → 0.3.2, @krizaka/app-desktop 0.1.0 → 0.1.3, @krizaka/i18n 0.2.1 → 0.2.9, @krizaka/icons 0.5.1 → 0.11.0, @krizaka/tailwind 3.46.0 → 5.3.7, @krizaka/tokens 3.30.0 → 5.3.7, @krizaka/ui 3.30.0 → 5.3.7, @krizaka/intl 0.2.1 → 0.4.1, @krizaka/pacer 0.2.0 → 0.2.2, @krizaka/fonts 0.4.0 → 0.5.4 |
