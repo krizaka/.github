@@ -44,13 +44,13 @@ Each product stands on its own; each proves one skill. Claims are cheap — ever
 
 | Component | Language | Repository | Krizaka modules (used) |
 | :--- | :--- | :--- | :--- |
-| Mac app | ![Rust](https://img.shields.io/badge/Rust-dea584) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/apps/desktop) | <sub>npm (8)</sub> [![@krizaka/i18n 0.2.9 (latest)](https://img.shields.io/badge/i18n-0.2.9-brightgreen)](https://www.npmjs.com/package/@krizaka/i18n) [![@krizaka/icons 0.9.1 (latest 0.11.0)](https://img.shields.io/badge/icons-0.9.1-orange)](https://www.npmjs.com/package/@krizaka/icons) [![@krizaka/orazaka-design-system 3.4.0 (latest)](https://img.shields.io/badge/orazaka--design--system-3.4.0-brightgreen)](https://www.npmjs.com/package/@krizaka/orazaka-design-system) [![@krizaka/org 0.7.0 (latest 1.14.1)](https://img.shields.io/badge/org-0.7.0-orange)](https://www.npmjs.com/package/@krizaka/org) [![@krizaka/query 0.3.0 (latest 0.3.1)](https://img.shields.io/badge/query-0.3.0-orange)](https://www.npmjs.com/package/@krizaka/query) [![@krizaka/tailwind 4.14.0 (latest 5.3.7)](https://img.shields.io/badge/tailwind-4.14.0-orange)](https://www.npmjs.com/package/@krizaka/tailwind) [![@krizaka/tokens 4.14.0 (latest 5.3.7)](https://img.shields.io/badge/tokens-4.14.0-orange)](https://www.npmjs.com/package/@krizaka/tokens) [![@krizaka/ui 4.14.0 (latest 5.3.7)](https://img.shields.io/badge/ui-4.14.0-orange)](https://www.npmjs.com/package/@krizaka/ui)<br><sub>Rust (1)</sub> [![krizaka-rust 0.4.0 (latest)](https://img.shields.io/badge/krizaka--rust-0.4.0-brightgreen)](https://github.com/krizaka/krizaka-rust) |
+| Mac app | ![Rust](https://img.shields.io/badge/Rust-dea584) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/apps/desktop) | <sub>npm (8)</sub> [![@krizaka/i18n 0.2.9 (latest)](https://img.shields.io/badge/i18n-0.2.9-brightgreen)](https://www.npmjs.com/package/@krizaka/i18n) [![@krizaka/icons 0.11.0 (latest)](https://img.shields.io/badge/icons-0.11.0-brightgreen)](https://www.npmjs.com/package/@krizaka/icons) [![@krizaka/orazaka-design-system 3.4.0 (latest)](https://img.shields.io/badge/orazaka--design--system-3.4.0-brightgreen)](https://www.npmjs.com/package/@krizaka/orazaka-design-system) [![@krizaka/org 1.14.1 (latest)](https://img.shields.io/badge/org-1.14.1-brightgreen)](https://www.npmjs.com/package/@krizaka/org) [![@krizaka/query 0.3.1 (latest)](https://img.shields.io/badge/query-0.3.1-brightgreen)](https://www.npmjs.com/package/@krizaka/query) [![@krizaka/tailwind 5.3.0 (latest 5.3.7)](https://img.shields.io/badge/tailwind-5.3.0-orange)](https://www.npmjs.com/package/@krizaka/tailwind) [![@krizaka/tokens 5.3.0 (latest 5.3.7)](https://img.shields.io/badge/tokens-5.3.0-orange)](https://www.npmjs.com/package/@krizaka/tokens) [![@krizaka/ui 5.3.0 (latest 5.3.7)](https://img.shields.io/badge/ui-5.3.0-orange)](https://www.npmjs.com/package/@krizaka/ui)<br><sub>Rust (1)</sub> [![krizaka-rust 0.4.0 (latest)](https://img.shields.io/badge/krizaka--rust-0.4.0-brightgreen)](https://github.com/krizaka/krizaka-rust) |
 
 **Clients: command line**
 
 | Component | Language | Repository | Krizaka modules (used) |
 | :--- | :--- | :--- | :--- |
-| CLI | ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/apps/cli) | <sub>npm (1)</sub> [![@krizaka/config 0.22.0 (latest 0.29.3)](https://img.shields.io/badge/config-0.22.0-orange)](https://www.npmjs.com/package/@krizaka/config) |
+| CLI | ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/apps/cli) | <sub>npm (1)</sub> [![@krizaka/config 0.29.3 (latest)](https://img.shields.io/badge/config-0.29.3-brightgreen)](https://www.npmjs.com/package/@krizaka/config) |
 
 **Backend for frontend (the web app's server side)**
 
@@ -75,7 +75,7 @@ Each product stands on its own; each proves one skill. Claims are cheap — ever
 | Component | Language | Repository | Krizaka modules (used) |
 | :--- | :--- | :--- | :--- |
 | Media and GPU worker | ![Python](https://img.shields.io/badge/Python-3572a5) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/workers/media) | — |
-| Packs | ![Python](https://img.shields.io/badge/Python-3572a5) ![JavaScript](https://img.shields.io/badge/JavaScript-f1e05a) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/packs) | <sub>npm (1)</sub> [![@krizaka/config 0.20.0 (latest 0.29.3)](https://img.shields.io/badge/config-0.20.0-orange)](https://www.npmjs.com/package/@krizaka/config) |
+| Packs | ![Python](https://img.shields.io/badge/Python-3572a5) ![JavaScript](https://img.shields.io/badge/JavaScript-f1e05a) | [sovkora](https://github.com/krizaka/sovkora/tree/HEAD/packs) | <sub>npm (1)</sub> [![@krizaka/config 0.29.3 (latest)](https://img.shields.io/badge/config-0.29.3-brightgreen)](https://www.npmjs.com/package/@krizaka/config) |
 
 **Shared libraries and build**
 
@@ -89,7 +89,7 @@ Each product stands on its own; each proves one skill. Claims are cheap — ever
 </td></tr>
 <tr><td valign="top" width="64"><picture><source media="(prefers-color-scheme: dark)" srcset="https://krizaka-assets.b-cdn.net/brand/verikora/mark-dark.svg?v=c4fbf96eee"><img src="https://krizaka-assets.b-cdn.net/brand/verikora/mark-light.svg?v=c4fbf96eee" alt="Verikora" width="48"></picture></td><td valign="top">
 
-**Verikora** · Reading documents &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>A lease checked rule by rule against the law in force on a date, a PDF examined for signs of editing: every finding quotes its passage, every check is a traced engine run.<br>[Repository](https://github.com/krizaka/verikora) · [![Dev: up 0.1.0+db0741f](https://img.shields.io/badge/dev-up_%C2%B7_0.1.0%2Bdb0741f-brightgreen)](https://dev.verikora.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
+**Verikora** · Reading documents &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>A lease checked rule by rule against the law in force on a date, a PDF examined for signs of editing: every finding quotes its passage, every check is a traced engine run.<br>[Repository](https://github.com/krizaka/verikora) · [![Dev: up 0.1.0+c0e509a](https://img.shields.io/badge/dev-up_%C2%B7_0.1.0%2Bc0e509a-brightgreen)](https://dev.verikora.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
 
 <details><summary>Components (5): clients, backend-for-frontend, services, workers · green is the latest, orange has a newer one</summary>
 
@@ -128,7 +128,7 @@ Each product stands on its own; each proves one skill. Claims are cheap — ever
 </td></tr>
 <tr><td valign="top" width="64"><picture><source media="(prefers-color-scheme: dark)" srcset="https://krizaka-assets.b-cdn.net/brand/folioviv/mark-dark.svg?v=8268ecf1bf"><img src="https://krizaka-assets.b-cdn.net/brand/folioviv/mark-light.svg?v=8268ecf1bf" alt="Folioviv" width="48"></picture></td><td valign="top">
 
-**Folioviv** · Running a shop, for less &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>Bookings, bilingual invoices with GST and QST to the cent and a ledger the database keeps balanced, for independent Québec shops; the GST/QST return is prepared, and the merchant files it.<br>[Repository](https://github.com/krizaka/folioviv) · [![Dev: up 0.1.0+4a403fe](https://img.shields.io/badge/dev-up_%C2%B7_0.1.0%2B4a403fe-brightgreen)](https://dev.folioviv.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
+**Folioviv** · Running a shop, for less &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>Bookings, bilingual invoices with GST and QST to the cent and a ledger the database keeps balanced, for independent Québec shops; the GST/QST return is prepared, and the merchant files it.<br>[Repository](https://github.com/krizaka/folioviv) · [![Dev: up 0.1.0+c4ee10d](https://img.shields.io/badge/dev-up_%C2%B7_0.1.0%2Bc4ee10d-brightgreen)](https://dev.folioviv.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
 
 <details><summary>Components (5): clients, backend-for-frontend, services, workers · green is the latest, orange has a newer one</summary>
 
