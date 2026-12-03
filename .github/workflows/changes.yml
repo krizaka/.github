@@ -33,6 +33,8 @@
 # `proven-run` is then the id of that run: a job the queue still owes (the SonarCloud analysis that posts its required
 # check, whose full gate needs the coverage) runs on `proven-run != ''` with that run's coverage artifact instead of the
 # light scan, which has no coverage and would fail the new-code coverage condition.
+# A pull request that is docs only (same verdict function as the pull-request run, release-files included) uploaded no coverage:
+# its entry stays `code=false` with an empty `proven-run`, so the light scan runs there and no artifact is asked for (krizaka-internal#5638).
 # Security scans are not behind this gate (security-scan.yml, CodeQL): they keep running on every merge_group.
 name: changes
 
@@ -123,13 +125,40 @@ jobs:
             return res.json();
           }
 
+          // The files a pull request changes (renames on both sides), or null above 3000 files.
+          async function pullFiles(pr) {
+            const files = [];
+            for (let page = 1; page <= 30; page++) {
+              const batch = await get(`/repos/${repo}/pulls/${pr}/files?per_page=100&page=${page}`);
+              for (const f of batch) files.push(f.filename, ...(f.previous_filename ? [f.previous_filename] : []));
+              if (batch.length < 100) return files;
+            }
+            return null;
+          }
+
+          // The verdict on a pull request's files: one function for the pull-request run and for the queue entry that reads its proof,
+          // so « docs only » is never decided twice differently (krizaka-internal#5638).
+          function verdictOf(files, headRef) {
+            if (!files) return { code: "true", why: "more than 3000 files" };
+            if (!files.length) return { code: "true", why: "no changed file listed (empty commit?)" };
+            // Only a release branch (the same two as fix-needs-guard's skipBranches): a dependency bump changes these files too and needs its tests.
+            if (env.RELEASE_FILES && /^(release-please--|changeset-release\/)/.test(headRef || "")) {
+              const releaseRe = new RegExp(env.RELEASE_FILES);
+              if (files.every((f) => releaseRe.test(f))) return { code: "false", why: `${files.length} file(s) on a release branch, all match release-files: skip the heavy jobs` };
+            }
+            const relevant = new RegExp(env.RELEVANT || ".");
+            const ignore = env.IGNORE ? new RegExp(env.IGNORE) : null;
+            const needed = files.filter((f) => relevant.test(f) && !(ignore && ignore.test(f)));
+            return needed.length ? { code: "true", why: `needs the jobs: ${needed.slice(0, 5).join(", ")}` } : { code: "false", why: `${files.length} file(s), none relevant` };
+          }
+
           // The merge queue: the run that already proved this very tree green on the pull request, or a reason why not.
           async function provenRun() {
             const pr = /\/pr-(\d+)-[0-9a-f]{40}$/.exec(env.MQ_HEAD_REF || "")?.[1];
             if (!pr) return { why: `no pull request in the queue branch ${env.MQ_HEAD_REF}` };
             const workflow = /^[^/]+\/[^/]+\/([^@]+)@/.exec(env.GITHUB_WORKFLOW_REF || "")?.[1];
             if (!workflow) return { why: "no workflow ref" };
-            const head = (await get(`/repos/${repo}/pulls/${pr}`)).head.sha;
+            const { sha: head, ref: headRef } = (await get(`/repos/${repo}/pulls/${pr}`)).head;
             const treeOf = async (sha) => (await get(`/repos/${repo}/git/commits/${sha}`)).tree.sha;
             const [queued, tested] = await Promise.all([treeOf(env.GITHUB_SHA), treeOf(head)]);
             if (!queued || queued !== tested) return { why: `the entry's tree ${queued} is not the tree of #${pr}'s head ${tested}` };
@@ -137,29 +166,27 @@ jobs:
             const { workflow_runs: runs } = await get(`/repos/${repo}/actions/runs?head_sha=${head}&event=pull_request&per_page=100`);
             const green = runs.find((r) => r.path === workflow && r.head_sha === head && r.event === "pull_request" && r.conclusion === "success");
             if (!green) return { why: `no green ${workflow} run on #${pr}'s head ${head}` };
-            return { run: String(green.id), why: `tree ${queued} already proved green on #${pr} by ${green.html_url}: the heavy jobs are not run again` };
+            return { pr, headRef, run: String(green.id), why: `tree ${queued} already proved green on #${pr} by ${green.html_url}: the heavy jobs are not run again` };
           }
 
           try {
-            const relevant = new RegExp(env.RELEVANT || ".");
-            const ignore = env.IGNORE ? new RegExp(env.IGNORE) : null;
             let files;
             // Before the file list: the analysis of main must not depend on what the push touched.
             if (env.FULL_ON_DEFAULT_PUSH === "true" && env.EVENT === "push" && env.REF_TYPE === "branch" && env.DEFAULT_BRANCH && env.REF_NAME === env.DEFAULT_BRANCH) done("true", "a push to the default branch runs in full (its Sonar analysis)");
             if (env.GATE_TEST_FILES) {
               files = JSON.parse(env.GATE_TEST_FILES); // unit-test hook (tests/changes-gate.test.mjs)
             } else if (env.EVENT === "pull_request") {
-              files = [];
-              for (let page = 1; page <= 30; page++) {
-                const batch = await get(`/repos/${repo}/pulls/${env.PR}/files?per_page=100&page=${page}`);
-                for (const f of batch) files.push(f.filename, ...(f.previous_filename ? [f.previous_filename] : []));
-                if (batch.length < 100) break;
-                if (page === 30) done("true", "more than 3000 files");
-              }
+              const verdict = verdictOf(await pullFiles(env.PR), env.HEAD_REF);
+              done(verdict.code, verdict.why);
             } else if (env.EVENT === "merge_group" && env.MQ_BASE) {
               if (env.REUSE_PR_RUN !== "false") {
                 const proof = await provenRun().catch((error) => ({ why: `proof failed: ${error.message}` }));
-                if (proof.run) done("false", proof.why, proof.run);
+                if (proof.run) {
+                  // A docs-only head took the light scan on its pull request and uploaded no coverage: the entry takes that same decision.
+                  const verdict = verdictOf(await pullFiles(proof.pr), proof.headRef);
+                  if (verdict.code === "false") done("false", `${verdict.why}: same decision as the pull-request run of #${proof.pr}, which uploaded no coverage`);
+                  done("false", proof.why, proof.run);
+                }
                 console.log(`full queue run: ${proof.why}`);
               }
               // The merge queue's branch: what this entry adds on top of the base it was built on.
@@ -173,14 +200,8 @@ jobs:
             } else {
               done("true", `${env.EVENT} runs in full`);
             }
-            if (!files.length) done("true", "no changed file listed (empty commit?)");
-            // Only a release branch (the same two as fix-needs-guard's skipBranches): a dependency bump changes these files too and needs its tests.
-            if (env.RELEASE_FILES && env.EVENT === "pull_request" && /^(release-please--|changeset-release\/)/.test(env.HEAD_REF || "")) {
-              const releaseRe = new RegExp(env.RELEASE_FILES);
-              if (files.every((f) => releaseRe.test(f))) done("false", `${files.length} file(s) on a release branch, all match release-files: skip the heavy jobs`);
-            }
-            const needed = files.filter((f) => relevant.test(f) && !(ignore && ignore.test(f)));
-            done(needed.length ? "true" : "false", needed.length ? `needs the jobs: ${needed.slice(0, 5).join(", ")}` : `${files.length} file(s), none relevant`);
+            const verdict = verdictOf(files, env.EVENT === "pull_request" ? env.HEAD_REF : "");
+            done(verdict.code, verdict.why);
           } catch (error) {
             done("true", `gate failed open: ${error.message}`);
           }

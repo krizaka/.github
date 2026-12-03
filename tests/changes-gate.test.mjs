@@ -156,7 +156,8 @@ async function gateAsync(env) {
 }
 
 const sameTree = (overrides = {}) => ({
-  "/repos/krizaka/x/pulls/1114": { head: { sha: PR_HEAD } },
+  "/repos/krizaka/x/pulls/1114": { head: { sha: PR_HEAD, ref: "feat/x" } },
+  "/repos/krizaka/x/pulls/1114/files": [{ filename: "src/a.ts" }],
   [`/repos/krizaka/x/git/commits/${PR_HEAD}`]: { tree: { sha: "e".repeat(40) } },
   [`/repos/krizaka/x/git/commits/${QUEUED}`]: { tree: { sha: "e".repeat(40) } },
   "/repos/krizaka/x/actions/runs": { workflow_runs: [greenRun] },
@@ -254,4 +255,39 @@ test("proven-run is empty whenever the heavy jobs run or skip for another reason
   const optOut = await queue(sameTree(), { REUSE_PR_RUN: "false" });
   for (const r of [differentTree, docsOnly, optOut]) assert.equal(r.provenRun, "", r.log);
   assert.match(yml, /^ {6}proven-run:\n {8}description: .+\n {8}value: \$\{\{ jobs\.changes\.outputs\.proven-run \}\}$/m);
+});
+
+// krizaka-internal#5638: a docs-only pull request uploads no `sonar-coverage` artifact, so its queue entry must take the same docs-only
+// decision as the pull-request run (the light scan), never ask for that run's coverage.
+test("merge queue: a docs-only pull request is docs-only in the queue too, with no proven-run (no coverage artifact is asked for)", async () => {
+  const r = await queue(sameTree({ "/repos/krizaka/x/pulls/1114/files": [{ filename: "README.md" }, { filename: "docs/a.md" }] }));
+  assert.equal(r.code, "false", r.log);
+  assert.equal(r.provenRun, "", r.log);
+  assert.match(r.log, /same decision as the pull-request run/);
+});
+
+test("merge queue: a release pull request whose files all match release-files is docs-only in the queue too", async () => {
+  const files = JSON.parse(releaseFiles).map((filename) => ({ filename }));
+  const routes = { "/repos/krizaka/x/pulls/1114": { head: { sha: PR_HEAD, ref: releaseBranch } }, "/repos/krizaka/x/pulls/1114/files": files };
+  const r = await queue(sameTree(routes), { RELEASE_FILES: releasePat });
+  assert.equal(r.code, "false", r.log);
+  assert.equal(r.provenRun, "", r.log);
+});
+
+test("merge queue: a pull request with code keeps the proven run (its coverage artifact is still required)", async () => {
+  const r = await queue(sameTree({ "/repos/krizaka/x/pulls/1114/files": [{ filename: "README.md" }, { filename: "src/a.ts" }] }));
+  assert.equal(r.code, "false", r.log);
+  assert.equal(r.provenRun, "4242", r.log);
+});
+
+test("merge queue: the same files off a release branch are code, so the proven run stays", async () => {
+  const files = JSON.parse(releaseFiles).map((filename) => ({ filename }));
+  const r = await queue(sameTree({ "/repos/krizaka/x/pulls/1114/files": files }), { RELEASE_FILES: releasePat });
+  assert.equal(r.provenRun, "4242", r.log);
+});
+
+test("merge queue: pull-request files that cannot be read run everything (fail open)", async () => {
+  const r = await queue(sameTree({ "/repos/krizaka/x/pulls/1114/files": 500 }));
+  assert.equal(r.code, "true", r.log);
+  assert.equal(r.provenRun, "", r.log);
 });
