@@ -128,7 +128,7 @@ jobs:
   changes:
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@d0c5710d207b411f3e43e1d4069c48961556f75d # main (full-on-default-push, krizaka-internal#4310)
+    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (full-on-default-push, krizaka-internal#4310)
     with:
       ignore: ${{ inputs.ignore }}
       full-on-default-push: ${{ inputs.sonar }}
@@ -168,9 +168,9 @@ jobs:
                     # registry-parse:end
 
       # The repository's folders stay clean (docs/standards/repo-layout.md).
-      - uses: krizaka/.github/actions/repo-layout@10140f24680f66980862a3d90978c016942f74e8 # main
+      - uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
 
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
@@ -272,7 +272,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
-      - uses: krizaka/.github/actions/dup-check@10140f24680f66980862a3d90978c016942f74e8 # main
+      - uses: krizaka/.github/actions/dup-check@70d5ed78df30f9dfb955144a742f80287c46a35c # main
 
   # A docs-only change skips the heavy jobs, yet the required « SonarCloud Code Analysis » must still be posted by the SonarCloud app:
   # a light scan (checkout, no build, no tests, no coverage) does it, and its quality gate is real on the changed files (.github#330).
@@ -301,7 +301,7 @@ jobs:
       # Rules review of 2026-11-05: on a pull request only the Security rating blocks (sonar-gate.mjs reads the gate); elsewhere the full gate fails.
       - id: scan
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
@@ -360,7 +360,7 @@ jobs:
       # Rules review of 2026-11-05: on a pull request only the Security rating blocks (sonar-gate.mjs reads the gate); elsewhere the full gate fails.
       - id: scan
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
@@ -487,7 +487,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
