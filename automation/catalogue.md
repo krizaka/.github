@@ -1,8 +1,8 @@
 # Automation catalogue
 
-Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions/runs/47049212712 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
+Generated 2026-12-04T14:23:44.917Z by https://github.com/krizaka/.github/actions/runs/47353185919 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
 
-**1646 units.**
+**1691 units.**
 
 ## By kind
 
@@ -11,11 +11,11 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 | CI check | 473 |
 | agent hook | 35 |
 | cron | 73 |
-| deploy | 81 |
-| dev tool | 257 |
+| deploy | 80 |
+| dev tool | 256 |
 | generator | 88 |
 | git hook | 20 |
-| library | 609 |
+| library | 656 |
 | one-off | 10 |
 
 ## By type
@@ -29,7 +29,7 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 | hook-config | 5 |
 | launchagent | 2 |
 | npm-script | 160 |
-| script | 1127 |
+| script | 1172 |
 | template | 8 |
 | workflow | 263 |
 
@@ -37,7 +37,7 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 
 | Repository | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| krizaka-agents | 500 | 87 | 2 | 17 | 66 | 6 | 0 |
+| krizaka-agents | 545 | 84 | 2 | 16 | 70 | 6 | 0 |
 | krizaka-ui | 142 | 39 | 12 | 6 | 3 | 4 | 2 |
 | sovkora | 161 | 31 | 10 | 12 | 5 | 2 | 1 |
 | .github | 227 | 16 | 3 | 11 | 4 | 4 | 0 |
@@ -58,7 +58,7 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 
 ## Flags
 
-### Nothing calls it (274)
+### Nothing calls it (271)
 
 - `.github` `.github/workflows/cla.yml` (CI check, 58 lines)
 - `.github` `.github/workflows/journey-line.yml` (CI check, 40 lines)
@@ -100,7 +100,7 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 - `folioviv` `scripts/record-krizaka-first-client.mjs` (dev tool, 307 lines)
 - `folioviv` `scripts/setup-krizaka-shop.mjs` (dev tool, 161 lines)
 - `kridoc` `apps/web/package.json#db:rebuild` (dev tool, 1 lines)
-- … and 234 more in catalogue.json
+- … and 231 more in catalogue.json
 
 ### No test (55)
 
@@ -146,7 +146,7 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 - `krizaka-ui` `packages/sovkora-design-system/scripts/build-registry.mjs` (generator, 52 lines)
 - … and 15 more in catalogue.json
 
-### Regex over 80 characters (57)
+### Regex over 80 characters (56)
 
 - `krizaka-agents-site` `site/scripts/publication-rules.mjs` (library, 108 lines, longest regex 277)
 - `krizaka-ui` `apps/site/scripts/scan-ui-usage.mjs` (CI check, 134 lines, longest regex 214)
@@ -177,9 +177,8 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 - `sovkora` `scripts/lib/bakeoff/verify.mjs` (library, 136 lines, longest regex 100)
 - `.github` `scripts/scheduled-probe.mjs` (library, 60 lines, longest regex 98)
 - `krizaka-agents` `scripts/check-no-private.mjs` (CI check, 107 lines, longest regex 97)
-- `krizaka-agents` `tools/team_pr.py` (library, 248 lines, longest regex 95)
 - `sovkora` `scripts/lib/doc-patterns.mjs` (library, 91 lines, longest regex 95)
-- `krizaka-agents` `tools/team_brief_checks.py` (library, 407 lines, longest regex 94)
+- `krizaka-agents` `tools/team_brief_checks.py` (library, 424 lines, longest regex 94)
 - `krizaka-agents` `tools/train_auth_alerts.py` (library, 80 lines, longest regex 94)
 - `krizaka-com` `scripts/pr-assets.mjs` (library, 300 lines, longest regex 94)
 - `krizaka-ui` `tools/export-defaults.mjs` (generator, 142 lines, longest regex 94)
@@ -188,9 +187,10 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 - `krizaka-ts` `scripts/check-aws-sdk.mjs` (CI check, 58 lines, longest regex 91)
 - `sovkora` `scripts/architecture-target.mjs` (CI check, 153 lines, longest regex 88)
 - `.github` `scripts/pin-supply-chain.mjs` (CI check, 209 lines, longest regex 87)
-- … and 17 more in catalogue.json
+- `krizaka-ui` `packages/tokens/scripts/build.mjs` (generator, 769 lines, longest regex 87)
+- … and 16 more in catalogue.json
 
-### Over 400 lines (88)
+### Over 400 lines (92)
 
 - `.github` `actions/detect/detect.mjs` (CI check, 483 lines)
 - `.github` `scripts/conformance-checks.mjs` (library, 543 lines)
@@ -201,38 +201,38 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 - `krizaka-agents` `tools/agents_registry.py` (library, 555 lines)
 - `krizaka-agents` `tools/agy_guard.py` (git hook, 610 lines)
 - `krizaka-agents` `tools/alerts_db.py` (library, 551 lines)
-- `krizaka-agents` `tools/board-cache.py` (library, 436 lines)
+- `krizaka-agents` `tools/board-cache.py` (library, 500 lines)
 - `krizaka-agents` `tools/board-structure.py` (library, 403 lines)
 - `krizaka-agents` `tools/board-sync.py` (cron, 637 lines)
+- `krizaka-agents` `tools/chain.py` (library, 563 lines)
 - `krizaka-agents` `tools/codegraph-first-hook.py` (library, 471 lines)
-- `krizaka-agents` `tools/competence.py` (library, 409 lines)
-- `krizaka-agents` `tools/conflicts.py` (library, 800 lines)
-- `krizaka-agents` `tools/control.py` (library, 409 lines)
-- `krizaka-agents` `tools/coord/registry.py` (generator, 1127 lines)
-- `krizaka-agents` `tools/credential_age.py` (library, 566 lines)
+- `krizaka-agents` `tools/competence.py` (library, 411 lines)
+- `krizaka-agents` `tools/conflicts.py` (library, 793 lines)
+- `krizaka-agents` `tools/control.py` (library, 427 lines)
+- `krizaka-agents` `tools/coord/registry.py` (generator, 1125 lines)
+- `krizaka-agents` `tools/credential_age.py` (library, 563 lines)
 - `krizaka-agents` `tools/credential_rotation/adapters.py` (library, 619 lines)
-- `krizaka-agents` `tools/debt-meter.py` (cron, 413 lines)
-- `krizaka-agents` `tools/dispatch_plan.py` (library, 453 lines)
+- `krizaka-agents` `tools/debt-meter.py` (cron, 442 lines)
+- `krizaka-agents` `tools/dispatch_plan.py` (library, 479 lines)
 - `krizaka-agents` `tools/done_when.py` (library, 535 lines)
-- `krizaka-agents` `tools/engine.py` (library, 931 lines)
+- `krizaka-agents` `tools/engine.py` (library, 876 lines)
 - `krizaka-agents` `tools/events_db.py` (library, 786 lines)
 - `krizaka-agents` `tools/fake-github.py` (library, 782 lines)
 - `krizaka-agents` `tools/fmt.py` (git hook, 484 lines)
 - `krizaka-agents` `tools/freshness.py` (library, 534 lines)
 - `krizaka-agents` `tools/gh-identity-guard.py` (agent hook, 415 lines)
-- `krizaka-agents` `tools/git-guard.py` (git hook, 706 lines)
+- `krizaka-agents` `tools/git-guard.py` (git hook, 733 lines)
 - `krizaka-agents` `tools/how_docs.py` (library, 421 lines)
 - `krizaka-agents` `tools/install.py` (library, 723 lines)
 - `krizaka-agents` `tools/krizaka-precheck` (git hook, 1269 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/attention.py` (library, 459 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/fakes.py` (library, 569 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/model.py` (library, 661 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/roster.py` (library, 474 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/ui/app.py` (dev tool, 411 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/ui/views/overview.py` (dev tool, 714 lines)
-- `krizaka-agents` `tools/kz.py` (library, 1301 lines)
-- `krizaka-agents` `tools/kzconfig.py` (dev tool, 752 lines)
-- … and 48 more in catalogue.json
+- `krizaka-agents` `tools/krizaka_agents/console/attention.py` (library, 494 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/fakes.py` (library, 792 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/model.py` (library, 767 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/roster.py` (library, 494 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/sources/factory.py` (dev tool, 443 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/ui/app.py` (dev tool, 530 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/ui/views/overview.py` (dev tool, 790 lines)
+- … and 52 more in catalogue.json
 
 ### No header (34)
 
@@ -245,8 +245,8 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 - `folioviv` `scripts/lib/tool-path.mjs` (library, 27 lines)
 - `kridoc` `.github/workflows/ci.yml` (CI check, 49 lines)
 - `kridoc` `.github/workflows/drift.yml` (one-off, 22 lines)
-- `krizaka-agents` `.github/workflows/ci.yml` (CI check, 194 lines)
-- `krizaka-agents` `tools/krizaka_agents/console/ui/views/events.py` (library, 164 lines)
+- `krizaka-agents` `.github/workflows/ci.yml` (CI check, 198 lines)
+- `krizaka-agents` `tools/krizaka_agents/console/ui/views/events.py` (library, 167 lines)
 - `krizaka-agents` `tools/ports/adapters/storage.py` (dev tool, 65 lines)
 - `krizaka-agents` `tools/top` (library, 23 lines)
 - `krizaka-agents` `tools/wt-done` (dev tool, 3 lines)
@@ -298,7 +298,6 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 
 | Day | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2026-11-18 | 1249 | 213 | 57 | 46 | 43 | 31 | 19 |
 | 2026-11-19 | 1293 | 225 | 58 | 50 | 47 | 32 | 19 |
 | 2026-11-20 | 1309 | 227 | 58 | 52 | 51 | 32 | 21 |
 | 2026-11-21 | 1318 | 227 | 58 | 54 | 53 | 32 | 21 |
@@ -312,3 +311,4 @@ Generated 2026-12-03T06:21:24.340Z by https://github.com/krizaka/.github/actions
 | 2026-11-30 | 1591 | 269 | 56 | 57 | 81 | 34 | 20 |
 | 2026-12-02 | 1625 | 273 | 55 | 57 | 87 | 34 | 20 |
 | 2026-12-03 | 1646 | 274 | 55 | 57 | 88 | 34 | 20 |
+| 2026-12-04 | 1691 | 271 | 55 | 56 | 92 | 34 | 20 |
