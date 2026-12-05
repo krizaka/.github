@@ -123,7 +123,7 @@ jobs:
   # « Skipped », which branch protection counts as passing. Update mode (workflow_dispatch) always runs.
   changes:
     name: Changed files
-    uses: krizaka/.github/.github/workflows/changes.yml@10140f24680f66980862a3d90978c016942f74e8 # main
+    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -175,7 +175,7 @@ jobs:
       # An App token (not GITHUB_TOKEN) in update mode, so the push starts the branch's checks.
       - id: app
         if: ${{ inputs.update }}
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

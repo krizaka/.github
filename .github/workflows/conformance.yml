@@ -46,7 +46,7 @@ jobs:
       - id: probe
         # Before the scoped token: a read-only token on the whole installation lists the repositories it can see, so a stale name in
         # repos.json fails here with its name instead of the opaque 422 of create-github-app-token.
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -59,7 +59,7 @@ jobs:
           gh api --paginate /installation/repositories --jq '.repositories[].name' > "$RUNNER_TEMP/org-repos.txt"
           node scripts/conformance.mjs --check-org "$RUNNER_TEMP/org-repos.txt"
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -74,7 +74,7 @@ jobs:
       # A token of its own, so an app without that permission never stops the matrix: the cells are then unknown, never red.
       - id: secrets-app
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -119,7 +119,7 @@ jobs:
       # write on krizaka/.github only, to the data branch conformance-matrix (never main).
       - id: publish
         if: ${{ always() && github.event_name != 'pull_request' }}
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -173,7 +173,7 @@ jobs:
       - id: probe
         # Before the scoped token: a read-only token on the whole installation lists the repositories it can see, so a stale name in
         # repos.json fails here with its name instead of the opaque 422 of create-github-app-token.
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -186,7 +186,7 @@ jobs:
           gh api --paginate /installation/repositories --jq '.repositories[].name' > "$RUNNER_TEMP/org-repos.txt"
           node scripts/conformance.mjs --check-org "$RUNNER_TEMP/org-repos.txt"
       - id: read
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -196,7 +196,7 @@ jobs:
           permission-actions: read
           permission-metadata: read
       - id: publish
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

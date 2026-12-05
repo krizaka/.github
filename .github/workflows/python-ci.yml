@@ -108,7 +108,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@d0c5710d207b411f3e43e1d4069c48961556f75d # main (full-on-default-push, krizaka-internal#4310)
+    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (full-on-default-push, krizaka-internal#4310)
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -148,9 +148,9 @@ jobs:
       # The repository's folders stay clean (docs/standards/repo-layout.md): once per run, on the lint leg.
       - name: Repository layout
         if: ${{ steps.which.outputs.run == 'true' && matrix.task == 'lint' }}
-        uses: krizaka/.github/actions/repo-layout@10140f24680f66980862a3d90978c016942f74e8 # main
+        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: ${{ steps.which.outputs.run == 'true' && inputs.package-manager == 'uv' }}
         with:
           python-version: ${{ inputs.python-version }}
@@ -189,7 +189,7 @@ jobs:
 
       - name: Security tools
         if: ${{ steps.which.outputs.run == 'true' && inputs.security-tools }}
-        uses: krizaka/.github/actions/security-tools@10140f24680f66980862a3d90978c016942f74e8 # main
+        uses: krizaka/.github/actions/security-tools@70d5ed78df30f9dfb955144a742f80287c46a35c # main
 
       - name: Setup
         if: ${{ steps.which.outputs.run == 'true' && inputs.setup-command != '' }}
@@ -291,7 +291,7 @@ jobs:
       # Rules review of 2026-11-05: on a pull request only the Security rating blocks (sonar-gate.mjs reads the gate); elsewhere the full gate fails.
       - id: scan
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
