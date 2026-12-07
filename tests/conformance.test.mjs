@@ -512,3 +512,18 @@ test("adr-internal (krizaka-internal#3335): an ADR file in any repository other 
   assert.equal(await ok({ "docs/adr/ADR-001-dns-apply.md": "" }), false);
   assert.equal(await ok({ "docs/decisions/ADR-012-x.md": "" }), false);
 });
+
+test("own-test-run: a workflow that runs the test suite itself is red, the shared CI call is green (krizaka-internal#5427)", async () => {
+  const rule = loadRules().find((r) => r.id === "tests-in-shared-ci");
+  assert.equal(rule.check.type, "workflow-runs-no-tests");
+  const wf = (steps) => snapshotOf("ui", "npm", [".github/workflows/ci.yml"], async () => `name: CI\non: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n${steps}`);
+  const own = await runCheck(rule.check, wf("      - run: npm ci\n      - run: npm test\n"));
+  assert.equal(own.ok, false);
+  assert.match(own.why, /ci\.yml:8.*npm test/);
+  assert.equal((await runCheck(rule.check, wf("      - run: |\n          set -e\n          pytest -q tests\n"))).ok, false);
+  assert.equal((await runCheck(rule.check, wf("      - run: ./mvnw -B verify\n"))).ok, false);
+  assert.equal((await runCheck(rule.check, wf("      # npm test runs in the shared CI\n      - run: npm run build\n"))).ok, true);
+  assert.equal((await runCheck(rule.check, snap("ui", "npm", { ".github/workflows/ci.yml": call("krizaka-ci.yml") }))).ok, true);
+  const reusable = "name: component\non:\n  workflow_call:\njobs:\n  t:\n    steps:\n      - run: npm test\n";
+  assert.equal((await runCheck(rule.check, snap("sovkora", "api", { ".github/workflows/component.yml": reusable }))).ok, true);
+});

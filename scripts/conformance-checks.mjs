@@ -15,6 +15,7 @@ import { probeOnlyJobs } from "./scheduled-probe.mjs";
 import { tokenPermissionProblems } from "./token-permissions.mjs";
 import { callerPermissionProblems } from "./caller-permissions.mjs";
 import { orgSecretVerdict, secretUsage } from "./org-secrets.mjs";
+import { ownTestRuns } from "./own-test-runs.mjs";
 import { byCodePoint, isPackageManifest, isTestConfig, WORKFLOW_PATH } from "./conformance-basics.mjs";
 
 /** A workflow step that installs Playwright's browsers. */
@@ -215,6 +216,14 @@ const CHECKS = {
   "workflow-forbids": async (check, snap) => {
     const found = new RegExp(check.pattern).exec(await snap.workflows());
     return { ok: !found, why: found ? `a workflow has « ${found[0]} »` : "" };
+  },
+  // The test suite runs once, in the shared CI workflow (krizaka-internal#5427): no workflow of the repository runs it itself.
+  "workflow-runs-no-tests": async (_check, snap) => {
+    const problems = [];
+    for (const p of snap.paths.filter((x) => WORKFLOW_PATH.test(x))) {
+      for (const { line, command } of ownTestRuns((await snap.read(p)) ?? "")) problems.push(`${p}:${line} runs « ${command} »`);
+    }
+    return verdict(problems.length === 0, `${problems.length} own test run(s), e.g. ${problems.slice(0, 3).join("; ")}; call the shared CI workflow instead`);
   },
   // No scheduled workflow whose only job probes a live URL (krizaka-internal#4151): monitoring lives in DigitalOcean and Grafana.
   "scheduled-probe-only": async (_check, snap) => {

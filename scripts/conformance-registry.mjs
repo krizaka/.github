@@ -74,6 +74,7 @@ function checkShape({ id, check = {} }) {
     "workflow-matches": () => Boolean(check.pattern),
     "workflow-forbids": () => Boolean(check.pattern),
     "scheduled-probe-only": () => true,
+    "workflow-runs-no-tests": () => true,
     "token-permissions": () => true,
     "file-exists": () => Boolean(check.paths?.length),
     "file-matches": () => Boolean(check.path && check.pattern),
