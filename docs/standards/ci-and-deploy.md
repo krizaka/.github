@@ -127,11 +127,11 @@ Generated from the npm registry (`latest`) by the same workflow.
 | Package | Latest |
 | :--- | :--- |
 | `@krizaka/config` | 0.29.3 |
-| `@krizaka/ui` | 5.3.7 |
+| `@krizaka/ui` | 5.4.0 |
 | `@krizaka/query` | 0.3.1 |
 | `@krizaka/i18n` | 0.2.9 |
-| `@krizaka/tokens` | 5.3.7 |
-| `@krizaka/tailwind` | 5.3.7 |
+| `@krizaka/tokens` | 5.4.0 |
+| `@krizaka/tailwind` | 5.4.0 |
 | `@krizaka/icons` | 0.11.0 |
 | `@krizaka/fonts` | 0.5.4 |
 | `@krizaka/charts` | 1.0.3 |
