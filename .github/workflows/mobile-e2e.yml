@@ -157,7 +157,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@10140f24680f66980862a3d90978c016942f74e8 # main
+    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -222,7 +222,7 @@ jobs:
           cache: ${{ inputs.package-manager }}
           cache-dependency-path: ${{ inputs.lockfile-directory || inputs.app-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
 
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
