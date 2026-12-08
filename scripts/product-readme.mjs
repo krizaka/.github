@@ -212,6 +212,38 @@ export function applyBlocks(readme, blocks) {
   return result;
 }
 
+const TOP_FURNITURE = ["[![", "![", "<p", "</p", "<img", "<picture", "</picture", "<source", "<a ", "</a", "<div", "</div", "<br", "<!--"];
+
+/** The old title, badges and logo lines at the top of a hand-written README: the generated head replaces them. */
+function withoutOldHead(readme) {
+  const lines = readme.split("\n");
+  const h1 = lines.findIndex((l) => l.startsWith("# "));
+  const rest = h1 === -1 ? lines : lines.slice(h1 + 1);
+  const first = rest.findIndex((l) => l.trim() !== "" && !TOP_FURNITURE.some((m) => l.trimStart().startsWith(m)));
+  return (first === -1 ? "" : rest.slice(first).join("\n")).trim();
+}
+
+/**
+ * The standard skeleton around a hand-written README (`--init`): head, `## Quick start`, badges, `## Details` (the old body, its own
+ * « Quick start » demoted), footer. A README that already carries the markers only gets its blocks refreshed.
+ */
+export function scaffoldReadme(readme, blocks, { quickStart = "" } = {}) {
+  if (BLOCKS.some((name) => findBlock(readme, name))) return applyBlocks(readme, blocks);
+  const body = withoutOldHead(readme).replace(/^## Quick start[ \t]*$/m, "### Quick start");
+  const start = quickStart.trim() || "See [Details](#details).";
+  const details = body === "" ? "" : `\n\n${body}`;
+  return `${blocks.head}\n\n## Quick start\n\n${start}\n\n${blocks.badges}\n\n## Details${details}\n\n${blocks.footer}\n`;
+}
+
+/** The first shell block of the « Essential commands » section of AGENTS.md, or "" when there is none. */
+export function quickStartOf(agents) {
+  const at = agents.indexOf("## Essential commands");
+  if (at === -1) return "";
+  const open = agents.indexOf("```", at);
+  const close = open === -1 ? -1 : agents.indexOf("```", open + 3);
+  return close === -1 ? "" : agents.slice(open, close + 3);
+}
+
 function blockProblems(readme, blocks, spans) {
   const problems = [];
   for (const name of BLOCKS) {
@@ -248,6 +280,7 @@ function parseCliArgs(argv) {
       readme: { type: "string", default: DEFAULT_README },
       schema: { type: "string", default: DEFAULT_SCHEMA },
       check: { type: "boolean", default: false },
+      init: { type: "boolean", default: false },
       print: { type: "boolean", default: false },
     },
     strict: true,
@@ -337,6 +370,17 @@ function runRewrite(readmePath, blocks, io) {
   return 0;
 }
 
+function runInit(readmePath, blocks, io) {
+  if (!existsSync(readmePath)) {
+    io.stderr(`product-readme: README not found: ${readmePath}. Start from the blocks printed by --print.\n`);
+    return 1;
+  }
+  const agentsPath = join(dirname(readmePath), "AGENTS.md");
+  const quickStart = existsSync(agentsPath) ? quickStartOf(readFileSync(agentsPath, "utf8")) : "";
+  writeFileSync(readmePath, scaffoldReadme(readFileSync(readmePath, "utf8"), blocks, { quickStart }), "utf8");
+  return 0;
+}
+
 function detectDiskRepoInfo(cwd, variant) {
   const has = (rel) => existsSync(join(cwd, rel));
   const read = (rel) => (has(rel) ? readFileSync(join(cwd, rel), "utf8") : null);
@@ -376,6 +420,7 @@ export function main(argv, { cwd = process.cwd(), stdout = (t) => process.stdout
     stdout(`${BLOCKS.map((name) => blocks[name]).join("\n\n")}\n`);
     return 0;
   }
+  if (opts.init) return runInit(opts.readme, blocks, io);
   return opts.check ? runCheck(opts.readme, blocks, io) : runRewrite(opts.readme, blocks, io);
 }
 
