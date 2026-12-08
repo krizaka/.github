@@ -58,6 +58,7 @@ Each generated block sits between `<!-- product-readme:<block>:start … -->` an
 ```bash
 node scripts/product-readme.mjs --repo verikora            # rewrite the three blocks of ./README.md
 node scripts/product-readme.mjs --repo verikora --check    # exit 1: a block is stale or missing, or a section is missing
+node scripts/product-readme.mjs --repo verikora --init     # first time: wrap a hand-written README in the skeleton (old body goes under Details)
 node scripts/product-readme.mjs --repo verikora --print    # print the blocks, write nothing
 ```
 

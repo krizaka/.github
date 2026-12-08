@@ -3,7 +3,7 @@ import { symlinkSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { PathOutsideRootError, confinePath, FSL_LINE, SECTIONS, applyBlocks, main, problemsOf, renderBlocks, renderRepoBlocks, renderSchema } from "../scripts/product-readme.mjs";
+import { PathOutsideRootError, confinePath, FSL_LINE, SECTIONS, applyBlocks, main, problemsOf, renderBlocks, renderRepoBlocks, renderSchema, scaffoldReadme } from "../scripts/product-readme.mjs";
 import { KIND_VARIANTS, README_VARIANTS, activeRepositories, findRepository, resolveVariant } from "../scripts/readme-variants.mjs";
 import { KINDS } from "../scripts/gen-repos.mjs";
 
@@ -254,5 +254,52 @@ describe("variants and repos.json registry", () => {
     stderr = "";
     assert.equal(main(["--repo", "krizaka-ui", "--check"], { cwd: dir, stdout: () => {}, stderr: (t) => (stderr += t) }), 1);
     assert.match(stderr, /head block is stale/);
+  });
+});
+
+describe("scaffoldReadme (--init)", () => {
+  const old = "# Old name\n\n[![CI](a)](b)\n![x](y)\n\nWhat it does.\n\n## Quick start\n\nrun it\n\n## Layout\n\nfolders\n";
+  const scaffolded = scaffoldReadme(old, blocks, { quickStart: "```bash\nnpm test\n```" });
+  it("puts the generated blocks and both sections in the standard order", () => {
+    assert.deepEqual(problemsOf(scaffolded, blocks), []);
+  });
+  it("drops the old title and badges, keeps the prose and sections under Details, demoting a second Quick start", () => {
+    assert.doesNotMatch(scaffolded, /# Old name/);
+    assert.doesNotMatch(scaffolded, /\[!\[CI\]\(a\)\]/);
+    assert.match(scaffolded, /## Details\n\nWhat it does\./);
+    assert.match(scaffolded, /### Quick start\n\nrun it/);
+    assert.match(scaffolded, /## Layout/);
+    assert.match(scaffolded, /## Quick start\n\n```bash\nnpm test/);
+  });
+  it("drops badge lines further down, the generated badges replace them", () => {
+    const out = scaffoldReadme("# T\n\nBody\n\n[![CI](a)](b)\n[![Q](c)](d)\n\n| a | [![npm](x)](y) |\n", blocks);
+    assert.doesNotMatch(out, /\[!\[CI\]\(a\)|\[!\[Q\]\(c\)/);
+    assert.match(out, /\| a \| \[!\[npm\]/);
+  });
+  it("drops the old licence section: the footer says it", () => {
+    const out = scaffoldReadme("# T\n\nBody\n\n## License\n\nMIT\n\n## After\n\nkept\n", blocks);
+    assert.doesNotMatch(out, /## License|MIT/);
+    assert.match(out, /## After\n\nkept/);
+  });
+  it("is stable: scaffolding a scaffolded README changes nothing", () => {
+    assert.equal(scaffoldReadme(scaffolded, blocks, { quickStart: "x" }), scaffolded);
+  });
+  it("falls back to a pointer when there is no quick start", () => {
+    assert.match(scaffoldReadme("# T\n\nBody\n", blocks), /## Quick start\n\nSee \[Details\]\(#details\)\./);
+  });
+  it("--init writes the skeleton from the command line, then --check passes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pr-init-"));
+    writeFileSync(join(dir, "README.md"), "# Old\n\nBody\n");
+    const lib = findRepository(reposData, "krizaka-ui");
+    assert.equal(main(["--repo", "krizaka-ui", "--init"], { cwd: dir, stdout: () => {}, stderr: () => {} }), 0);
+    let stderr = "";
+    assert.equal(main(["--repo", "krizaka-ui", "--check"], { cwd: dir, stdout: () => {}, stderr: (t) => (stderr += t) }), 0, stderr);
+    assert.ok(lib);
+  });
+});
+
+describe("blocks are stable under prettier", () => {
+  it("leaves a blank line after each start marker, as prettier writes it", () => {
+    for (const name of ["head", "badges", "footer"]) assert.match(blocks[name], /^<!-- product-readme:\w+:start [^\n]*-->\n\n/);
   });
 });
