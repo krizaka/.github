@@ -271,6 +271,11 @@ describe("scaffoldReadme (--init)", () => {
     assert.match(scaffolded, /## Layout/);
     assert.match(scaffolded, /## Quick start\n\n```bash\nnpm test/);
   });
+  it("drops the old licence section: the footer says it", () => {
+    const out = scaffoldReadme("# T\n\nBody\n\n## License\n\nMIT\n\n## After\n\nkept\n", blocks);
+    assert.doesNotMatch(out, /## License|MIT/);
+    assert.match(out, /## After\n\nkept/);
+  });
   it("is stable: scaffolding a scaffolded README changes nothing", () => {
     assert.equal(scaffoldReadme(scaffolded, blocks, { quickStart: "x" }), scaffolded);
   });

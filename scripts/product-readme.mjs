@@ -223,13 +223,22 @@ function withoutOldHead(readme) {
   return (first === -1 ? "" : rest.slice(first).join("\n")).trim();
 }
 
+/** The hand-written licence section: the generated footer carries the licence line instead. */
+function withoutLicenceSection(body) {
+  const lines = body.split("\n");
+  const from = lines.findIndex((l) => /^## Licen[cs]e[ \t]*$/.test(l));
+  if (from === -1) return body;
+  const next = lines.findIndex((l, i) => i > from && l.startsWith("## "));
+  return [...lines.slice(0, from), ...(next === -1 ? [] : lines.slice(next))].join("\n").trim();
+}
+
 /**
  * The standard skeleton around a hand-written README (`--init`): head, `## Quick start`, badges, `## Details` (the old body, its own
  * « Quick start » demoted), footer. A README that already carries the markers only gets its blocks refreshed.
  */
 export function scaffoldReadme(readme, blocks, { quickStart = "" } = {}) {
   if (BLOCKS.some((name) => findBlock(readme, name))) return applyBlocks(readme, blocks);
-  const body = withoutOldHead(readme).replace(/^## Quick start[ \t]*$/m, "### Quick start");
+  const body = withoutLicenceSection(withoutOldHead(readme)).replace(/^## Quick start[ \t]*$/m, "### Quick start");
   const start = quickStart.trim() || "See [Details](#details).";
   const details = body === "" ? "" : `\n\n${body}`;
   return `${blocks.head}\n\n## Quick start\n\n${start}\n\n${blocks.badges}\n\n## Details${details}\n\n${blocks.footer}\n`;
