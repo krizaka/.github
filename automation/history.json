@@ -596,5 +596,28 @@
    "noHeader": 34,
    "copied": 20
   }
+ },
+ {
+  "date": "2026-12-08",
+  "units": 1748,
+  "byKind": {
+   "CI check": 476,
+   "agent hook": 35,
+   "cron": 74,
+   "deploy": 80,
+   "dev tool": 266,
+   "generator": 88,
+   "git hook": 20,
+   "library": 698,
+   "one-off": 11
+  },
+  "flags": {
+   "nothingCalls": 281,
+   "noTest": 57,
+   "regexOver80": 56,
+   "overSize": 101,
+   "noHeader": 33,
+   "copied": 20
+  }
  }
 ]
