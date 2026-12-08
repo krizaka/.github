@@ -271,6 +271,11 @@ describe("scaffoldReadme (--init)", () => {
     assert.match(scaffolded, /## Layout/);
     assert.match(scaffolded, /## Quick start\n\n```bash\nnpm test/);
   });
+  it("drops badge lines further down, the generated badges replace them", () => {
+    const out = scaffoldReadme("# T\n\nBody\n\n[![CI](a)](b)\n[![Q](c)](d)\n\n| a | [![npm](x)](y) |\n", blocks);
+    assert.doesNotMatch(out, /\[!\[CI\]|\[!\[Q\]/);
+    assert.match(out, /\| a \| \[!\[npm\]/);
+  });
   it("drops the old licence section: the footer says it", () => {
     const out = scaffoldReadme("# T\n\nBody\n\n## License\n\nMIT\n\n## After\n\nkept\n", blocks);
     assert.doesNotMatch(out, /## License|MIT/);

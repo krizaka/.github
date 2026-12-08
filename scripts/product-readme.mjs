@@ -223,6 +223,9 @@ function withoutOldHead(readme) {
   return (first === -1 ? "" : rest.slice(first).join("\n")).trim();
 }
 
+/** A line of badges only (`[![CI](…)](…)`): the generated badges block replaces them. */
+const withoutBadgeLines = (body) => body.split("\n").filter((l) => !l.startsWith("[![")).join("\n");
+
 /** The hand-written licence section: the generated footer carries the licence line instead. */
 function withoutLicenceSection(body) {
   const lines = body.split("\n");
@@ -238,7 +241,7 @@ function withoutLicenceSection(body) {
  */
 export function scaffoldReadme(readme, blocks, { quickStart = "" } = {}) {
   if (BLOCKS.some((name) => findBlock(readme, name))) return applyBlocks(readme, blocks);
-  const body = withoutLicenceSection(withoutOldHead(readme)).replace(/^## Quick start[ \t]*$/m, "### Quick start");
+  const body = withoutLicenceSection(withoutBadgeLines(withoutOldHead(readme))).replace(/^## Quick start[ \t]*$/m, "### Quick start");
   const start = quickStart.trim() || "See [Details](#details).";
   const details = body === "" ? "" : `\n\n${body}`;
   return `${blocks.head}\n\n## Quick start\n\n${start}\n\n${blocks.badges}\n\n## Details${details}\n\n${blocks.footer}\n`;
