@@ -24,7 +24,7 @@ Sober: no extra badge, no table of contents, no screenshot gallery. Private repo
 ## Variants by repository kind
 
 The closed set of variants and the mapping from `repos.json`'s `kind` live in one file:
-[scripts/readme-variants.mjs](../../scripts/readme-variants.mjs). Adding a kind is one edit there; an unknown kind is refused.
+[scripts/readme-variants.mjs](../../scripts/readme-variants.mjs). Adding a kind is one edit there (`KIND_VARIANTS`); a variant that keeps its own README when the repository is private (`infra`, `empty`) says `keepWhenPrivate`. An unknown kind is refused.
 
 | Variant | Matches | Mark | C1 schema | Default licence | Public family link |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -95,4 +95,4 @@ Inputs: `repo` (optional; defaults to `product` or `github.event.repository.name
 (default `docs/architecture/c1.mmd`), `readme` (default `README.md`).
 
 The conformance rule `product-readme` (`scripts/conformance-checks.mjs`, `docs/standards/rules.json`) fails any non-archived
-repository of `repos.json` whose README drifts or that does not call `product-readme.yml` on `pull_request` and `merge_group`.
+repository of `repos.json` whose README drifts, that is missing from `repos.json`, or that does not call `product-readme.yml` on `pull_request` and `merge_group`.

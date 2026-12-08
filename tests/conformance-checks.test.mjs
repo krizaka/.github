@@ -364,3 +364,20 @@ test("product-readme conformance check fails on a hand-drifted README and on an 
   assert.equal(unknownRes.ok, false);
   assert.match(unknownRes.why, /Unknown repository kind "cobol"/);
 });
+
+test("product-readme fails for a repository missing from repos.json, and the rule reaches every non-archived entry", async () => {
+  const reposData = readJson("repos.json");
+  const productsData = readJson("profile/products.json");
+  const missing = await runCheck(
+    { type: "product-readme", reposData, productsData },
+    snapshotOf("not-in-registry", "npm", ["README.md"], async () => "# x\n"),
+  );
+  assert.equal(missing.ok, false);
+  assert.match(missing.why, /repos\.json/);
+
+  const rule = loadRules().find((r) => r.id === "product-readme");
+  for (const entry of reposData.repositories.filter((r) => r.archived === false)) {
+    const snap = snapshotOf(entry.name, entry.kind, [], async () => null);
+    assert.equal(await appliesTo(rule, snap), true, `${entry.name} is reached by the product-readme rule`);
+  }
+});
