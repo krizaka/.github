@@ -188,6 +188,15 @@ describe("variants and repos.json registry", () => {
     }
   });
 
+  it("a kind added to KIND_VARIANTS alone is enough: private infra and empty repositories keep their variant, others turn internal", () => {
+    const priv = (kind) => ({ name: "x", kind, visibility: "private", role: "x" });
+    assert.equal(resolveVariant(priv("iac"), data).id, "infra");
+    assert.equal(resolveVariant(priv("none"), data).id, "empty");
+    assert.equal(resolveVariant(priv("npm"), data).id, "internal");
+    assert.equal(README_VARIANTS.infra.keepWhenPrivate, true);
+    assert.equal(README_VARIANTS.library.keepWhenPrivate, false);
+  });
+
   it("refuses an unknown repository kind", () => {
     assert.throws(
       () => resolveVariant({ name: "mystery", kind: "cobol", visibility: "public", role: "x" }, data),

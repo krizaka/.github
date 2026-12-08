@@ -16,6 +16,7 @@ export const README_VARIANTS = Object.freeze({
     mark: "product",
     defaultLicence: "fsl",
     familyText: "Part of the Krizaka family of products",
+    keepWhenPrivate: false,
   }),
   library: Object.freeze({
     id: "library",
@@ -24,6 +25,7 @@ export const README_VARIANTS = Object.freeze({
     mark: "krizaka",
     defaultLicence: "apache",
     familyText: "Part of the Krizaka open stack",
+    keepWhenPrivate: false,
   }),
   site: Object.freeze({
     id: "site",
@@ -32,6 +34,7 @@ export const README_VARIANTS = Object.freeze({
     mark: "krizaka",
     defaultLicence: "apache",
     familyText: "Part of the Krizaka organisation",
+    keepWhenPrivate: false,
   }),
   infra: Object.freeze({
     id: "infra",
@@ -40,6 +43,7 @@ export const README_VARIANTS = Object.freeze({
     mark: "krizaka",
     defaultLicence: "apache",
     familyText: "Part of the Krizaka organisation",
+    keepWhenPrivate: true,
   }),
   internal: Object.freeze({
     id: "internal",
@@ -48,6 +52,7 @@ export const README_VARIANTS = Object.freeze({
     mark: "krizaka",
     defaultLicence: "private",
     familyText: null,
+    keepWhenPrivate: false,
   }),
   empty: Object.freeze({
     id: "empty",
@@ -56,6 +61,7 @@ export const README_VARIANTS = Object.freeze({
     mark: "krizaka",
     defaultLicence: "private",
     familyText: "Part of the Krizaka organisation",
+    keepWhenPrivate: true,
   }),
 });
 
@@ -107,10 +113,8 @@ export function resolveVariant(entry, productsData) {
   if (productsData?.products && Object.hasOwn(productsData.products, entry.name)) {
     return README_VARIANTS.product;
   }
-  if (entry.kind === "iac") return README_VARIANTS.infra;
-  if (entry.kind === "none") return README_VARIANTS.empty;
-  if (entry.visibility === "private") return README_VARIANTS.internal;
-  return README_VARIANTS[KIND_VARIANTS[entry.kind]];
+  const byKind = README_VARIANTS[KIND_VARIANTS[entry.kind]];
+  return entry.visibility === "private" && !byKind.keepWhenPrivate ? README_VARIANTS.internal : byKind;
 }
 
 /** Detects the licence id from licence file text. */
