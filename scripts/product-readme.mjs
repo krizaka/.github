@@ -42,7 +42,8 @@ function markersFor(name) {
 
 function wrapBlock(name, body) {
   const { start, end } = markersFor(name);
-  return `${start}\n${body}\n${end}`;
+  // a blank line after the start marker: prettier adds one to Markdown, so the block stays stable once formatted
+  return `${start}\n\n${body}\n${end}`;
 }
 
 function findBlock(readme, name) {

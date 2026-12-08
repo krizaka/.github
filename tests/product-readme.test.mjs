@@ -297,3 +297,9 @@ describe("scaffoldReadme (--init)", () => {
     assert.ok(lib);
   });
 });
+
+describe("blocks are stable under prettier", () => {
+  it("leaves a blank line after each start marker, as prettier writes it", () => {
+    for (const name of ["head", "badges", "footer"]) assert.match(blocks[name], /^<!-- product-readme:\w+:start [^\n]*-->\n\n/);
+  });
+});
