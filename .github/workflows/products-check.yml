@@ -1,0 +1,42 @@
+# The product registry held true against GitHub (krizaka-internal#6087, S1): scripts/products.mjs --check.
+# Called by ci-gate.yml when a pull request changes products.json or repos.json (scripts/ci-scope.mjs, suite `products`), and weekly.
+name: products-check
+
+on:
+  schedule:
+    - cron: "53 7 * * 1"
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node --test --test-force-exit scripts/products.test.mjs
+      # The private repositories are visible to the app token only (the job's own token reads this repository).
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-metadata: read
+      - name: products.json against the org
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node scripts/products.mjs --check | tee -a "$GITHUB_STEP_SUMMARY"
