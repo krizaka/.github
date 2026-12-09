@@ -9,6 +9,7 @@ import { problemsOf as readmeProblemsOf, renderRepoBlocks } from "./product-read
 import { detectRepoInfo, findRepository, resolveVariant } from "./readme-variants.mjs";
 import { formatVerdict } from "./format-declared.mjs";
 import { jobsWithoutTimeout, configWithoutTestTimeout, nodeTestWithoutTimeout } from "./check-timeouts.mjs";
+import { commitsWithoutIdentity } from "./commit-identity-env.mjs";
 import { behind, compareVersions, pinsOf, versionsVerdict } from "./conformance-versions.mjs";
 import { candidateOf, isPublicSource, publicEmailHits } from "./public-email.mjs";
 import { probeOnlyJobs } from "./scheduled-probe.mjs";
@@ -37,7 +38,7 @@ export const isManifest = (path) => MANIFEST_FILES.some((name) => path === name 
 export const REUSABLE_WORKFLOW_REPOS = [".github", "sovkora"];
 /** `uses: krizaka/<repo>/.github/workflows/<file>.yml@`: a call to a reusable workflow of the org. */
 const WORKFLOW_USE = /uses:\s*krizaka\/([\w.-]+)\/\.github\/workflows\/([\w.-]+\.ya?ml)@/g;
-const callsOf = (text) =>
+export const callsOf = (text) =>
   new Set([...text.matchAll(WORKFLOW_USE)].filter((m) => REUSABLE_WORKFLOW_REPOS.includes(m[1])).map((m) => m[2]));
 
 /** The files a secret can be named in for a job: the workflows and the composite actions (`action.yml` anywhere). */
@@ -224,6 +225,14 @@ const CHECKS = {
       for (const { line, command } of ownTestRuns((await snap.read(p)) ?? "")) problems.push(`${p}:${line} runs « ${command} »`);
     }
     return verdict(problems.length === 0, `${problems.length} own test run(s), e.g. ${problems.slice(0, 3).join("; ")}; call the shared CI workflow instead`);
+  },
+  // Every step that commits imposes the bot identity by environment (krizaka-internal#5903): `git -c user.email=…` or a local config cannot change it.
+  "workflow-commit-identity": async (_check, snap) => {
+    const problems = [];
+    for (const p of snap.paths.filter((x) => WORKFLOW_PATH.test(x))) {
+      for (const { line } of commitsWithoutIdentity((await snap.read(p)) ?? "")) problems.push(`${p}:${line}`);
+    }
+    return verdict(problems.length === 0, `${problems.length} commit step(s) without GIT_AUTHOR_* and GIT_COMMITTER_*, e.g. ${problems.slice(0, 3).join(", ")}`);
   },
   // No scheduled workflow whose only job probes a live URL (krizaka-internal#4151): monitoring lives in DigitalOcean and Grafana.
   "scheduled-probe-only": async (_check, snap) => {

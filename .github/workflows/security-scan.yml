@@ -7,6 +7,8 @@
 #       uses: krizaka/.github/.github/workflows/security-scan.yml@<sha> # main
 #       permissions: { contents: read }
 #
+# Its job `commit trailers` (context `Security scan / commit trailers`) is required on main by the rule `commit-trailers-required`
+# (krizaka-internal#5903); a step that commits imposes the bot identity by environment (rule `ci-commit-identity`).
 # The same checks run earlier on the developer's machine through the pre-commit hooks (.pre-commit-hooks.yaml).
 name: Security scan
 

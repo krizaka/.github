@@ -1,6 +1,10 @@
 // The rule registry and the conformance matrix (krizaka/.github#393).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readJson, missingFromOrg, missingMessage, appliesTo, evaluate, loadRules, patternOf, render, runCheck, scopeOf, snapshotOf, summarise, validateRules } from "../scripts/conformance.mjs";
 
 const snap = (name, kind, files) => snapshotOf(name, kind, Object.keys(files), async (p) => files[p]);
@@ -345,7 +349,7 @@ test("rules review 2026-11-05: the same-day rollout is for the security rules on
   const { failing } = await import("../scripts/conformance.mjs");
   const all = loadRules();
   const security = all.filter((r) => r.security === true).map((r) => r.id).sort();
-  assert.deepEqual(security, ["dependabot-config", "email-verification", "main-protected", "org-secret-scoped", "scorecard", "security-scan", "token-permissions", "turnstile-server-side"]);
+  assert.deepEqual(security, ["ci-commit-identity", "commit-trailers-required", "dependabot-config", "email-verification", "main-protected", "org-secret-scoped", "scorecard", "security-scan", "token-permissions", "turnstile-server-side"]);
   for (const r of all) assert.ok(r.security === undefined || r.security === true, `${r.id}: security is true or absent`);
   const base = { id: "r", title: "t", issue: "krizaka/.github#1", check: { type: "file-exists", paths: ["x"] }, fix: { type: "manual" } };
   assert.match(validateRules([{ ...base, security: "yes" }]).join(), /security is true or absent/);
@@ -526,4 +530,70 @@ test("own-test-run: a workflow that runs the test suite itself is red, the share
   assert.equal((await runCheck(rule.check, snap("ui", "npm", { ".github/workflows/ci.yml": call("krizaka-ci.yml") }))).ok, true);
   const reusable = "name: component\non:\n  workflow_call:\njobs:\n  t:\n    steps:\n      - run: npm test\n";
   assert.equal((await runCheck(rule.check, snap("sovkora", "api", { ".github/workflows/component.yml": reusable }))).ok, true);
+});
+
+test("commit-trailers-required: the commit trailers check is required on main where security-scan.yml is called (krizaka-internal#5903)", async () => {
+  const rule = loadRules().find((r) => r.id === "commit-trailers-required");
+  assert.ok(rule, "rules.json carries commit-trailers-required");
+  assert.deepEqual(validateRules([rule]), []);
+  assert.equal(rule.check.type, "required-check");
+  assert.equal(rule.check.context, "Security scan / commit trailers");
+  const calling = snap("ui", "npm", { ".github/workflows/security.yml": call("security-scan.yml") });
+  assert.equal(await appliesTo(rule, calling), true);
+  assert.equal(await appliesTo(rule, snap("ui", "npm", { ".github/workflows/ci.yml": call("node-ci.yml") })), false);
+  const withRequired = (contexts) => ({ ...calling, requiredChecks: async () => contexts });
+  assert.equal((await runCheck(rule.check, withRequired(["Security scan / commit trailers", "ci / CI gate"]))).ok, true);
+  const missing = await runCheck(rule.check, withRequired(["Security scan / gitleaks (secrets)"]));
+  assert.equal(missing.ok, false);
+  assert.match(missing.why, /commit trailers/);
+});
+
+test("ci-commit-identity: a workflow step that commits without the identity environment is refused (krizaka-internal#5903)", async () => {
+  const rule = loadRules().find((r) => r.id === "ci-commit-identity");
+  assert.ok(rule, "rules.json carries ci-commit-identity");
+  assert.deepEqual(validateRules([rule]), []);
+  const names = ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"];
+  const env = names.map((n) => `          ${n}: bot\n`).join("");
+  const step = (envBlock, run) => `jobs:\n  j:\n    steps:\n      - name: Commit\n        env:\n${envBlock}        run: |\n          ${run}\n`;
+  const wf = (text) => snap("ui", "npm", { ".github/workflows/x.yml": text });
+  const bare = await runCheck(rule.check, wf(step("          T: 1\n", "git config user.email a@b.c && git commit -m x")));
+  assert.equal(bare.ok, false);
+  assert.match(bare.why, /x\.yml:8/);
+  assert.equal((await runCheck(rule.check, wf(step("          T: 1\n", 'git -c user.email=a@b.c commit -m x')))).ok, false);
+  assert.equal((await runCheck(rule.check, wf(step(env.replace("GIT_COMMITTER_EMAIL", "OTHER"), "git commit -m x")))).ok, false);
+  assert.equal((await runCheck(rule.check, wf(step(env, "git commit -m x")))).ok, true);
+  assert.equal((await runCheck(rule.check, wf(step("          T: 1\n", "git add . && git push")))).ok, true);
+  assert.equal((await runCheck(rule.check, wf(step("          T: 1\n", "# git commit comes later\n          echo ok")))).ok, true);
+});
+
+test("ci-commit-identity: every workflow of this repository that commits passes the rule, with an allow-listed bot (krizaka-internal#5903)", async () => {
+  const rule = loadRules().find((r) => r.id === "ci-commit-identity");
+  const dir = new URL("../.github/workflows/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+  const read = async (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const here = snapshotOf(".github", "npm", files.map((f) => `.github/workflows/${f}`), read);
+  assert.deepEqual(await runCheck(rule.check, here), { ok: true, why: "" });
+  const bots = readJson("scripts/commit-identities.json").bots;
+  const text = files.map((f) => readFileSync(new URL(f, dir), "utf8")).join("\n");
+  const emails = [...text.matchAll(/GIT_(?:AUTHOR|COMMITTER)_EMAIL(?::\s*|=)'?(\S+?)'?\s/g)].map((m) => m[1]);
+  assert.ok(emails.length >= 8, "the committing workflows set the identity");
+  for (const email of emails) assert.ok(bots.some((b) => b.emails.includes(email)), `${email} is a bot of commit-identities.json`);
+});
+
+test("ci-commit-identity: git imposes the environment identity over `-c user.email` and the local config (krizaka-internal#5903)", () => {
+  const bot = readJson("scripts/commit-identities.json").bots[0];
+  const dir = mkdtempSync(join(tmpdir(), "identity-"));
+  const git = (args, env = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", ...env } }).trim();
+  try {
+    git(["init", "-q"]);
+    git(["config", "user.email", "local@example.com"]);
+    git(["config", "user.name", "Local"]);
+    writeFileSync(join(dir, "a.txt"), "a");
+    git(["add", "a.txt"]);
+    const imposed = { GIT_AUTHOR_NAME: bot.login, GIT_AUTHOR_EMAIL: bot.emails[0], GIT_COMMITTER_NAME: bot.login, GIT_COMMITTER_EMAIL: bot.emails[0] };
+    git(["-c", "user.email=someone@example.com", "-c", "user.name=Someone", "commit", "-q", "-m", "x"], imposed);
+    assert.equal(git(["log", "-1", "--format=%an <%ae>|%cn <%ce>"]), `${bot.login} <${bot.emails[0]}>|${bot.login} <${bot.emails[0]}>`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
