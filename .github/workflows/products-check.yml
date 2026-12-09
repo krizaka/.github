@@ -34,7 +34,7 @@ jobs:
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
+          owner: ${{ github.repository_owner }} # zizmor: ignore[github-app] metadata: read of every repository of the org (the check compares products.json with all of them), nothing else
           permission-metadata: read
       - name: products.json against the org
         env:
