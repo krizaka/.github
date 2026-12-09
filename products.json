@@ -1,0 +1,190 @@
+{
+  "$schema": "./docs/standards/products.schema.json",
+  "_": "The one product registry (krizaka-internal#6087): changed by a pull request the founder reviews (CODEOWNERS). Held true against GitHub by scripts/products.mjs --check; stores no visibility and no SPDX id.",
+  "products": [
+    {
+      "id": "verikora",
+      "name": "Verikora",
+      "audience": "commercial",
+      "kind": "app",
+      "repos": [
+        {
+          "name": "verikora",
+          "code": "fair-source"
+        }
+      ]
+    },
+    {
+      "id": "folioviv",
+      "name": "Folioviv",
+      "audience": "commercial",
+      "kind": "app",
+      "repos": [
+        {
+          "name": "folioviv",
+          "code": "fair-source"
+        }
+      ]
+    },
+    {
+      "id": "sovkora",
+      "name": "Sovkora",
+      "audience": "commercial",
+      "kind": "app",
+      "repos": [
+        {
+          "name": "sovkora",
+          "code": "fair-source"
+        }
+      ]
+    },
+    {
+      "id": "kridoc",
+      "name": "Kridoc",
+      "audience": "commercial",
+      "kind": "app",
+      "repos": [
+        {
+          "name": "kridoc",
+          "code": "fair-source"
+        }
+      ]
+    },
+    {
+      "id": "agents",
+      "name": "Krizaka Agents",
+      "audience": "commercial",
+      "kind": "app",
+      "repos": [
+        {
+          "name": "krizaka-agents",
+          "code": "private"
+        },
+        {
+          "name": "krizaka-agents-site",
+          "code": "open-source"
+        }
+      ]
+    },
+    {
+      "id": "ui",
+      "name": "Krizaka UI",
+      "audience": "internal",
+      "kind": "library",
+      "repos": [
+        {
+          "name": "krizaka-ui",
+          "code": "open-source"
+        },
+        {
+          "name": "krizaka-ui-builder",
+          "code": "open-source"
+        }
+      ]
+    },
+    {
+      "id": "ts",
+      "name": "Krizaka TS",
+      "audience": "internal",
+      "kind": "library",
+      "repos": [
+        {
+          "name": "krizaka-ts",
+          "code": "open-source"
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "name": "Krizaka Java",
+      "audience": "internal",
+      "kind": "library",
+      "repos": [
+        {
+          "name": "krizaka-java",
+          "code": "open-source"
+        }
+      ]
+    },
+    {
+      "id": "rust",
+      "name": "Krizaka Rust",
+      "audience": "internal",
+      "kind": "library",
+      "repos": [
+        {
+          "name": "krizaka-rust",
+          "code": "open-source"
+        }
+      ]
+    },
+    {
+      "id": "krizaka",
+      "name": "Krizaka",
+      "audience": "public",
+      "kind": "site",
+      "repos": [
+        {
+          "name": "krizaka-com",
+          "code": "open-source"
+        },
+        {
+          "name": "krizaka-blog",
+          "code": "open-source"
+        },
+        {
+          "name": "krizaka-coming-soon",
+          "code": "private"
+        },
+        {
+          "name": "krizaka-social",
+          "code": "private"
+        }
+      ]
+    },
+    {
+      "id": "lab",
+      "name": "Krizaka Lab",
+      "audience": "public",
+      "kind": "site",
+      "repos": [
+        {
+          "name": "krizaka-lab",
+          "code": "open-source"
+        }
+      ]
+    },
+    {
+      "id": "platform",
+      "name": "Platform",
+      "audience": "internal",
+      "kind": "platform",
+      "repos": [
+        {
+          "name": ".github",
+          "code": "open-source"
+        },
+        {
+          "name": "krizaka-template",
+          "code": "open-source"
+        },
+        {
+          "name": "krizaka-infra",
+          "code": "private"
+        },
+        {
+          "name": "krizaka-internal",
+          "code": "private"
+        },
+        {
+          "name": "krizaka-restricted",
+          "code": "private"
+        },
+        {
+          "name": "krizaka-cla-signatures",
+          "code": "private"
+        }
+      ]
+    }
+  ]
+}

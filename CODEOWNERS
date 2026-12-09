@@ -3,3 +3,5 @@
 /policy.json                           @oussamaABID
 /docs/standards/policy.schema.json     @oussamaABID
 /CODEOWNERS                            @oussamaABID
+/products.json                         @oussamaABID
+/docs/standards/products.schema.json   @oussamaABID

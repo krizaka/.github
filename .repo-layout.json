@@ -17,6 +17,10 @@
       "why": "which documents a change of each kind must update, read by the docs-map check and by krizaka-agents through the local config key docsMap (ADR-026, krizaka-internal#2756)"
     },
     {
+      "path": "products.json",
+      "why": "the one product registry (12 products, their repositories), validated by docs/standards/products.schema.json and held true against GitHub by scripts/products.mjs --check (krizaka-internal#6088)"
+    },
+    {
       "path": "package.json",
       "why": "the node:test suites of scripts/ and tests/ run through the shared node-ci workflow, which installs from this lockfile and writes the lcov SonarCloud reads (krizaka-internal#3553)"
     },

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/krizaka/.github/blob/main/docs/standards/products.schema.json",
+  "title": "products.json",
+  "description": "The one product registry of the org (krizaka-internal#6087). The three closed sets live here and nowhere else: scripts/products.mjs reads them from $defs. Visibility and SPDX id are never stored: the check reads GitHub.",
+  "$defs": {
+    "audience": {
+      "description": "Who the product is for. A change to or from commercial is legal or money.",
+      "enum": ["internal", "public", "commercial"]
+    },
+    "productKind": {
+      "description": "What the product is.",
+      "enum": ["app", "site", "library", "platform"]
+    },
+    "code": {
+      "description": "The code class of a repository. A change is legal.",
+      "enum": ["private", "fair-source", "open-source"]
+    }
+  },
+  "type": "object",
+  "required": ["products"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "_": { "type": "string" },
+    "products": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "audience", "kind", "repos"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "name": { "type": "string", "minLength": 1 },
+          "audience": { "$ref": "#/$defs/audience" },
+          "kind": { "$ref": "#/$defs/productKind" },
+          "repos": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name", "code"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "code": { "$ref": "#/$defs/code" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

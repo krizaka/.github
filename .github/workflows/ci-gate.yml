@@ -33,6 +33,7 @@ jobs:
       selftest: ${{ steps.scope.outputs.selftest }}
       profile: ${{ steps.scope.outputs.profile }}
       registry: ${{ steps.scope.outputs.registry }}
+      products: ${{ steps.scope.outputs.products }}
       names: ${{ steps.scope.outputs.names }}
       roadmap: ${{ steps.scope.outputs.roadmap }}
       docs: ${{ steps.scope.outputs.docs }}
@@ -93,6 +94,16 @@ jobs:
       contents: read
     uses: ./.github/workflows/repos-registry.yml
 
+  products:
+    name: Product registry
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.products != 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/products-check.yml
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }} # reads the org's private repositories (metadata)
+
   names:
     name: Repository names
     needs: scope
@@ -146,7 +157,7 @@ jobs:
 
   gate:
     name: CI gate
-    needs: [scope, security, lint, selftest, profile, registry, names, roadmap, docs, publicissues, catalogue]
+    needs: [scope, security, lint, selftest, profile, registry, products, names, roadmap, docs, publicissues, catalogue]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

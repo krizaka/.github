@@ -28,6 +28,9 @@ test("a workflow change needs the lint suite; a reusable CI workflow also the se
 
 test("each suite is triggered by its own files", () => {
   assert.ok(scope(["repos.json"]).registry);
+  assert.ok(scope(["repos.json"]).products, "repos.json is checked against products.json");
+  assert.ok(scope(["products.json"]).products);
+  assert.ok(!scope(["README.md"]).products);
   assert.ok(scope(["profile/README.md"]).names);
   assert.ok(scope(["profile/README.md"]).profile);
   assert.ok(scope(["scripts/roadmap-sync.mjs"]).roadmap);

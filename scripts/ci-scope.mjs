@@ -52,6 +52,15 @@ export const SUITES = {
     "tests/rename-repo.test.mjs",
     ".github/workflows/repos-registry.yml",
   ],
+  products: [
+    "products.json",
+    "repos.json",
+    "docs/standards/products.schema.json",
+    "scripts/products.mjs",
+    "scripts/products.test.mjs",
+    "actions/licence-check/policy.json",
+    ".github/workflows/products-check.yml",
+  ],
   names: [
     "docs/standards/repositories.md",
     "profile/README.md",
