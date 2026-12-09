@@ -21,6 +21,41 @@
       }
     },
     {
+      "id": "commit-trailers-required",
+      "security": true,
+      "title": "Every commit carries one of our identities: the commit trailers check of the security scan is required on main",
+      "issue": "krizaka/krizaka-internal#5903",
+      "applies": {
+        "when": [
+          {
+            "workflowCalls": "security-scan.yml"
+          }
+        ]
+      },
+      "check": {
+        "type": "required-check",
+        "context": "Security scan / commit trailers"
+      },
+      "fix": {
+        "type": "manual",
+        "note": "add `Security scan / commit trailers` to the required checks of main (ruleset or branch protection); the job lives in security-scan.yml and reports in the merge queue"
+      }
+    },
+    {
+      "id": "ci-commit-identity",
+      "security": true,
+      "title": "A workflow step that commits imposes the bot identity by environment (GIT_AUTHOR_* and GIT_COMMITTER_*), so no `-c user.email=…` or local config can change it",
+      "issue": "krizaka/krizaka-internal#5903",
+      "applies": {},
+      "check": {
+        "type": "workflow-commit-identity"
+      },
+      "fix": {
+        "type": "manual",
+        "note": "give the step an `env:` with GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL set to a bot of scripts/commit-identities.json (see .github/workflows/docs-current.yml)"
+      }
+    },
+    {
       "id": "shared-ci",
       "title": "CI and Sonar through the shared workflow of the repository's stack",
       "issue": "krizaka/.github#393",

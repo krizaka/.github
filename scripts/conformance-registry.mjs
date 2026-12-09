@@ -4,7 +4,7 @@
 // OWNER krizaka/.github (lane platform), ADR-026 phase D. Entry point: scripts/conformance.mjs.
 
 import { readFileSync } from "node:fs";
-import { patternOf } from "./conformance-checks.mjs";
+import { callsOf, patternOf } from "./conformance-checks.mjs";
 import { byCodePoint, CHECK_TYPES, FIX_TYPES, sha256, WORKFLOW_PATH } from "./conformance-basics.mjs";
 
 export const HERE = new URL("../", import.meta.url);
@@ -75,6 +75,7 @@ function checkShape({ id, check = {} }) {
     "workflow-forbids": () => Boolean(check.pattern),
     "scheduled-probe-only": () => true,
     "workflow-runs-no-tests": () => true,
+    "workflow-commit-identity": () => true,
     "token-permissions": () => true,
     "file-exists": () => Boolean(check.paths?.length),
     "file-matches": () => Boolean(check.path && check.pattern),
@@ -167,6 +168,7 @@ async function holds(w, snap, lists) {
   if (w.pathEndsWith) return snap.paths.some((p) => p === w.pathEndsWith || p.endsWith(`/${w.pathEndsWith}`));
   if (w.fileExists) return snap.paths.includes(w.fileExists);
   if (w.fileMatches) return new RegExp(w.fileMatches.pattern).test((await snap.read(w.fileMatches.path)) ?? "");
+  if (w.workflowCalls) return callsOf(await snap.workflows()).has(w.workflowCalls);
   if (w.inList) return (lists[w.inList] ?? []).includes(snap.name);
   return false;
 }
