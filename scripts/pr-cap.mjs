@@ -13,6 +13,7 @@
 // `train.fixMainExempt` is true, neither checked nor counted. The pure rules are exported and tested (tests/pr-cap.test.mjs).
 import { pathToFileURL } from "node:url";
 
+import { montrealTime } from "./montreal-time.mjs";
 import { loadPolicy } from "./policy.mjs";
 import { ALERT_LABEL, findByKey, withMarker } from "./red-run-issue.mjs";
 
@@ -112,7 +113,7 @@ export function trackingBody(byRepo, now = Date.now(), rules = rulesFromPolicy()
         ...over.map((o) => `| ${o.repo} | ${o.lane} | ${o.count} | ${oldest(o)} |`),
       ]
     : [quietLine(rules)];
-  return [...lines, "", `Counts per repository: ${counts || "none"}`, "", `Updated by .github/workflows/pr-cap.yml (${new Date(now).toISOString().slice(0, 16)}Z).`].join("\n");
+  return [...lines, "", `Counts per repository: ${counts || "none"}`, "", `Updated by .github/workflows/pr-cap.yml (${montrealTime(now)}).`].join("\n");
 }
 
 async function api(path, { method = "GET", body } = {}) {

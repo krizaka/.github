@@ -6,6 +6,7 @@
 //   GH_TOKEN=... node scripts/conformance-publish.mjs matrix.md matrix.json [--dry-run]
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { montrealTime } from "./montreal-time.mjs";
 
 export const REPO = "krizaka/.github";
 export const BRANCH = "conformance-matrix";
@@ -14,7 +15,7 @@ export const URL_MD = `https://github.com/${REPO}/blob/${BRANCH}/${FILES.md}`;
 
 /** The markdown page: when, which run, then the matrix. */
 export const pageOf = ({ generatedAt, runUrl, matrix }) =>
-  `# Conformance matrix\n\nGenerated ${generatedAt} by ${runUrl || "a local run"} from \`docs/standards/rules.json\` against main of every active repository of \`repos.json\`. Machine-readable: [matrix.json](matrix.json).\n\n${matrix.trim()}\n`;
+  `# Conformance matrix\n\nGenerated ${montrealTime(generatedAt)} by ${runUrl || "a local run"} from \`docs/standards/rules.json\` against main of every active repository of \`repos.json\`. Machine-readable: [matrix.json](matrix.json).\n\n${matrix.trim()}\n`;
 
 export async function gh(path, init = {}) {
   const res = await fetch(`https://api.github.com${path}`, {
