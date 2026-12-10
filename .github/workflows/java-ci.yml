@@ -120,7 +120,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (full-on-default-push, krizaka-internal#4310)
+    uses: krizaka/.github/.github/workflows/changes.yml@df00eeeef1538efd84920e96140b9936da679681 # main (full-on-default-push, krizaka-internal#4310)
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -159,7 +159,7 @@ jobs:
       # The repository's folders stay clean (docs/standards/repo-layout.md): the component as checked out, before it moves.
       - name: Repository layout (component)
         if: ${{ inputs.workspace-component != '' }}
-        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/repo-layout@df00eeeef1538efd84920e96140b9936da679681 # main
         with:
           working-directory: incoming
 
@@ -184,7 +184,7 @@ jobs:
 
       - name: Repository layout
         if: ${{ inputs.workspace-component == '' }}
-        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/repo-layout@df00eeeef1538efd84920e96140b9936da679681 # main
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -222,7 +222,7 @@ jobs:
           p.write_text(xml.replace("</settings>", block + "</settings>"))
           PY
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ inputs.workspace-component != '' }}
         with:
           node-version: "22"
