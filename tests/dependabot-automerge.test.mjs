@@ -22,3 +22,9 @@ test("the caller template is read-only at the top and writes only on its job (Sc
   // Each write carries its reason on its line (the conformance rule token-permissions, krizaka-internal#4204).
   assert.match(template.slice(template.indexOf("\njobs:")), /permissions:\n {6}contents: write # \S.*\n {6}pull-requests: write # \S.*\n/);
 });
+
+test("dependabot_zone_is_montreal", () => {
+  const zones = [...read(".github/dependabot.yml").matchAll(/timezone: (\S+)/g)].map((m) => m[1]);
+  assert.equal(zones.length, 4);
+  assert.deepEqual([...new Set(zones)], ["America/Toronto"]);
+});

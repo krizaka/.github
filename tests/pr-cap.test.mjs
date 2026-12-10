@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { pageOf } from "../scripts/conformance-publish.mjs";
 import { exemptReason, laneOf, overCap, rulesFromPolicy, TRACKING_REPO, trackingBody, trackingWrite, verdict } from "../scripts/pr-cap.mjs";
 import { findByKey } from "../scripts/red-run-issue.mjs";
 
@@ -110,4 +111,16 @@ test("the report finds its own tracking issue again by its key, and writes nothi
   const issues = [{ number: 9, body: "another alert" }, { number: 2792, body: written.body.body }];
   assert.equal(findByKey(issues, "pr-cap").number, 2792);
   assert.equal(trackingWrite({ org: "krizaka", issue: undefined, over: false, body: "table" }), null);
+});
+
+test("footer_is_montreal_time_with_zone", () => {
+  const winter = trackingBody({}, Date.parse("2026-12-10T15:30:00Z"), RULES);
+  assert.match(winter, /\(2026-12-10 10:30 HNE\)/);
+  const summer = trackingBody({}, Date.parse("2026-07-10T15:30:00Z"), RULES);
+  assert.match(summer, /\(2026-07-10 11:30 HAE\)/);
+});
+
+test("conformance_page_is_montreal_time", () => {
+  const page = pageOf({ generatedAt: "2026-12-10T03:30:00.000Z", runUrl: null, matrix: "m" });
+  assert.match(page, /Generated 2026-12-09 22:30 HNE by/);
 });

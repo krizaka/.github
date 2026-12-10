@@ -25,7 +25,7 @@ test("the issue follows the title standard and carries the run and the end of th
 test("the matrix page says when and by which run; it is published on its data branch", () => {
   assert.equal(BRANCH, "conformance-matrix");
   const page = pageOf({ generatedAt: "2026-11-01T06:00:00Z", runUrl: "https://x/run/2", matrix: "| rule | green | red |\n" });
-  assert.match(page, /Generated 2026-11-01T06:00:00Z by https:\/\/x\/run\/2/);
+  assert.match(page, /Generated 2026-11-01 01:00 HNE by https:\/\/x\/run\/2/);
   assert.match(page, /\| rule \| green \| red \|/);
 });
 
