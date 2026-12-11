@@ -128,7 +128,7 @@ jobs:
   changes:
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (full-on-default-push, krizaka-internal#4310)
+    uses: krizaka/.github/.github/workflows/changes.yml@df00eeeef1538efd84920e96140b9936da679681 # main (full-on-default-push, krizaka-internal#4310)
     with:
       ignore: ${{ inputs.ignore }}
       full-on-default-push: ${{ inputs.sonar }}
@@ -168,7 +168,7 @@ jobs:
                     # registry-parse:end
 
       # The repository's folders stay clean (docs/standards/repo-layout.md).
-      - uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/repo-layout@df00eeeef1538efd84920e96140b9936da679681 # main
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -206,7 +206,7 @@ jobs:
       # A repository's own scripts (node:test, say) are code SonarCloud measures too: the caller's command runs here and writes a
       # report (lcov) that the caller adds to `sonar-coverage-paths`. The command comes from the caller's workflow file, never from
       # the pull request's text: it goes through `env:`, not into the `run:` line.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ inputs.extra-coverage-command != '' }}
         with:
           node-version: "22"
@@ -269,10 +269,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
-      - uses: krizaka/.github/actions/dup-check@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/dup-check@df00eeeef1538efd84920e96140b9936da679681 # main
 
   # A docs-only change skips the heavy jobs, yet the required « SonarCloud Code Analysis » must still be posted by the SonarCloud app:
   # a light scan (checkout, no build, no tests, no coverage) does it, and its quality gate is real on the changed files (.github#330).
