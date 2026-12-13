@@ -1,6 +1,6 @@
 # Automation catalogue
 
-Generated 2026-12-12T21:38:46.919Z by https://github.com/krizaka/.github/actions/runs/49029422548 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
+Generated 2026-12-13T20:58:06.479Z by https://github.com/krizaka/.github/actions/runs/49162815677 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
 
 **1813 units.**
 
@@ -299,7 +299,6 @@ Generated 2026-12-12T21:38:46.919Z by https://github.com/krizaka/.github/actions
 
 | Day | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2026-11-28 | 1517 | 264 | 56 | 57 | 72 | 34 | 20 |
 | 2026-11-29 | 1551 | 267 | 56 | 57 | 78 | 34 | 20 |
 | 2026-11-30 | 1591 | 269 | 56 | 57 | 81 | 34 | 20 |
 | 2026-12-02 | 1625 | 273 | 55 | 57 | 87 | 34 | 20 |
@@ -313,3 +312,4 @@ Generated 2026-12-12T21:38:46.919Z by https://github.com/krizaka/.github/actions
 | 2026-12-10 | 1785 | 289 | 56 | 56 | 107 | 33 | 20 |
 | 2026-12-11 | 1804 | 292 | 57 | 57 | 110 | 35 | 20 |
 | 2026-12-12 | 1813 | 291 | 57 | 57 | 114 | 35 | 20 |
+| 2026-12-13 | 1813 | 291 | 57 | 57 | 114 | 35 | 20 |
