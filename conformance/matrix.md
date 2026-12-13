@@ -1,6 +1,6 @@
 # Conformance matrix
 
-Generated 2026-12-12 16:42 HNE by https://github.com/krizaka/.github/actions/runs/49029422548 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
+Generated 2026-12-13 16:02 HNE by https://github.com/krizaka/.github/actions/runs/49162815677 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
 
 | rule | pass | fail | unknown | manual |
 |---|---:|---:|---:|---:|
@@ -69,8 +69,8 @@ Generated 2026-12-12 16:42 HNE by https://github.com/krizaka/.github/actions/run
 
 | repo | commit | failing rules | unknown |
 |---|---|---|---|
-| .github | e21b09b | commit-trailers-required, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
-| folioviv | 645f8ff | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
+| .github | 84243e9 | commit-trailers-required, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
+| folioviv | f65d704 | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
 | kridoc | fbfb80e | commit-trailers-required, agents-anti-slop, product-readme | none |
 | krizaka-agents | 08b1bb6 | commit-trailers-required, shared-ci, no-inline-sonar, dependabot-automerge, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, tests-in-shared-ci, product-readme | none |
 | krizaka-agents-site | fb55a3c | commit-trailers-required, time-limits, playwright-locked, tests-in-shared-ci, product-readme | none |
@@ -89,7 +89,7 @@ Generated 2026-12-12 16:42 HNE by https://github.com/krizaka/.github/actions/run
 | krizaka-ts | d7f9848 | commit-trailers-required, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current | none |
 | krizaka-ui | 651d4c6 | agents-anti-slop, release-propagation, formatter, prepush-format-security, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, product-readme | none |
 | krizaka-ui-builder | 90711b1 | agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
-| sovkora | e6c26ba | commit-trailers-required, ci-commit-identity, no-departed-product, feature-surfaces, journeys, time-limits, docs-map, tests-in-shared-ci, product-readme | none |
+| sovkora | 29ec558 | commit-trailers-required, ci-commit-identity, no-departed-product, feature-surfaces, journeys, time-limits, docs-map, tests-in-shared-ci, product-readme | none |
 | verikora | 41cce28 | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, no-self-issues, token-permissions, product-readme | none |
 
 Out of scope (paused or archived): krizaka-cla-signatures, krizaka-internal, krizaka-restricted, krizaka-template, krizaka-template-desktop, krizaka-template-web.
