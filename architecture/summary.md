@@ -1,13 +1,13 @@
-# Architecture as code (ADR-027) — 2026-12-12
+# Architecture as code (ADR-027) — 2026-12-13
 
 **8 / 18** active repositories in sync with `main` · **102** drift items · homes: 7 ok, 6 missing, 0 invalid.
 
-Drift by kind: undocumented 96, phantom 0, reached 0, gone 0, missing 6, invalid 0. Read from krizaka/.github at `e21b09b`, LikeC4 1.61.1, @krizaka/org 1.14.1.
+Drift by kind: undocumented 96, phantom 0, reached 0, gone 0, missing 6, invalid 0. Read from krizaka/.github at `84243e9`, LikeC4 1.61.1, @krizaka/org 1.14.1.
 
 | repository | commit | verdict | why |
 | :-- | :-- | :-- | :-- |
-| .github | `e21b09b` | pass |  |
-| folioviv | `645f8ff` | fail | undocumented: folioviv is on main and no current element binds it; undocumented: folioviv/apps/desktop is on main and no current element binds it; undocumented: folioviv/apps/mobile is on main and no current element binds it (+2) |
+| .github | `84243e9` | pass |  |
+| folioviv | `f65d704` | fail | undocumented: folioviv is on main and no current element binds it; undocumented: folioviv/apps/desktop is on main and no current element binds it; undocumented: folioviv/apps/mobile is on main and no current element binds it (+2) |
 | kridoc | `fbfb80e` | pass |  |
 | krizaka-agents-site | `fb55a3c` | fail | undocumented: krizaka-agents-site is on main and no current element binds it |
 | krizaka-blog | `357fa68` | fail | undocumented: krizaka-blog is on main and no current element binds it; missing: krizaka-blog is the home of blog and has no docs/architecture/*.c4 |
@@ -18,7 +18,7 @@ Drift by kind: undocumented 96, phantom 0, reached 0, gone 0, missing 6, invalid
 | krizaka-ts | `d7f9848` | fail | undocumented: krizaka-ts is on main and no current element binds it; undocumented: krizaka-ts/packages/api-keys is on main and no current element binds it; undocumented: krizaka-ts/packages/architecture is on main and no current element binds it (+29) |
 | krizaka-ui | `651d4c6` | fail | undocumented: krizaka-ui/apps/site is on main and no current element binds it; undocumented: krizaka-ui/apps/storybook is on main and no current element binds it; undocumented: krizaka-ui/packages/a11y-audit is on main and no current element binds it (+20) |
 | krizaka-ui-builder | `90711b1` | fail | undocumented: krizaka-ui-builder is on main and no current element binds it; undocumented: krizaka-ui-builder/packages/core is on main and no current element binds it |
-| sovkora | `e6c26ba` | pass |  |
+| sovkora | `29ec558` | pass |  |
 | verikora | `41cce28` | pass |  |
 
 | system | home | model | repositories bound |
