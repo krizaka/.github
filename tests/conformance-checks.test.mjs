@@ -163,7 +163,7 @@ test("playwright-locked is in the registry, valid and advisory (not a security r
   assert.deepEqual(validateRules([rule]), []);
 });
 
-// main-protected (krizaka-restricted#368): main has a ruleset or branch protection that requires a pull request, refuses a force
+// main-protected (krizaka-internal#6814): main has a ruleset or branch protection that requires a pull request, refuses a force
 // push and refuses deletion. The fixtures are what GitHub answers: the active rules of main (`/rules/branches/main`) and the classic
 // protection (`/branches/main/protection`, null on its 404 « Branch not protected »).
 const MAIN_PROTECTED = loadRules().find((r) => r.id === "main-protected");
@@ -227,7 +227,7 @@ test("guardOf: the merge guard and the protection of main read from the rules an
   assert.equal(guardOf([{ type: "required_status_checks", parameters: { strict_required_status_checks_policy: true } }], null).strict, true);
 });
 
-// org-secret-scoped (krizaka-restricted#372): through runCheck on a snapshot, the org secrets this repository sees are passed in.
+// org-secret-scoped (krizaka-internal#6818): through runCheck on a snapshot, the org secrets this repository sees are passed in.
 const SCOPED = { type: "org-secret-scoped" };
 const secretSnap = (files, seen) =>
   snapshotOf("krizaka-x", "node", Object.keys(files).sort(), async (p) => files[p] ?? null, { orgSecrets: seen && (async () => seen), reusable: async () => null });
@@ -270,7 +270,7 @@ test("repos.json lists the two repositories the matrix missed, so main-protected
   const { active, paused } = scopeOf(readJson("repos.json").repositories);
   const doors = doorsOf(readJson("repos.json").repositories).map((r) => r.name);
   for (const n of ["krizaka-agents-site", "krizaka-social"]) assert.ok(active.some((r) => r.name === n), n);
-  for (const n of ["krizaka-restricted", "krizaka-cla-signatures"]) assert.ok(doors.includes(n) && paused.some((r) => r.name === n), n);
+  for (const n of ["krizaka-cla-signatures"]) assert.ok(doors.includes(n) && paused.some((r) => r.name === n), n);
 });
 
 test("org-secret-scoped reaches a paused repository too: it still sees the org secrets", () => {

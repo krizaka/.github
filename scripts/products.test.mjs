@@ -202,11 +202,11 @@ test("the schema refuses a value outside its closed sets, and reads them from $d
   assert.deepEqual(schemaProblems(registry(), schema), []);
 });
 
-test("products.json is valid against its schema and holds 12 products and 22 repositories", () => {
+test("products.json is valid against its schema and holds 12 products and 21 repositories", () => {
   const file = loadRegistry();
   assert.deepEqual(schemaProblems(file, loadSchema()), []);
   assert.equal(file.products.length, 12);
-  assert.equal(file.products.flatMap((p) => p.repos).length, 22);
+  assert.equal(file.products.flatMap((p) => p.repos).length, 21);
   assert.ok(
     !/"(visibility|spdx)"/.test(
       readFileSync(new URL("../products.json", import.meta.url), "utf8"),
