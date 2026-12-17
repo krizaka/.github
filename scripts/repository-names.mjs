@@ -15,11 +15,10 @@ const SHARED_REPOSITORIES = new Set([
   "krizaka-lab",
   "krizaka-agents",
   "krizaka-internal",
-  "krizaka-restricted",
   "krizaka-cla-signatures",
   // The coming-soon faces of the commercial domains (krizaka-internal#2372): shared by the three products until each opens.
   "krizaka-coming-soon",
-  // The public documentation site of Krizaka Agents and the internal publisher of the scheduled social posts (krizaka-restricted#368).
+  // The public documentation site of Krizaka Agents and the internal publisher of the scheduled social posts (krizaka-internal#6814).
   "krizaka-agents-site",
   "krizaka-social",
 ]);

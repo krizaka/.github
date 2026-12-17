@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WHY  Applies docs/standards/org-secrets-scope.json to the org's Actions secrets (krizaka-restricted#372, slice 2).
+// WHY  Applies docs/standards/org-secrets-scope.json to the org's Actions secrets (krizaka-internal#6818, slice 2).
 // WHAT Dry-run by default: per secret, the visibility before/after and the repositories added/removed.
 //        GH_TOKEN=<app token> node scripts/org-secrets-apply.mjs            prints the diff
 //        GH_TOKEN=<app token> node scripts/org-secrets-apply.mjs --apply    writes, one secret at a time, re-reading after each, stopping at the first mismatch

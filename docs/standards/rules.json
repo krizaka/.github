@@ -740,7 +740,7 @@
       "security": true,
       "everyRepo": true,
       "title": "Every repository has main protected: a ruleset or branch protection that requires a pull request, refuses a force push and refuses deletion",
-      "issue": "krizaka/krizaka-restricted#368",
+      "issue": "krizaka/krizaka-internal#6814",
       "applies": {},
       "check": {
         "type": "main-protected"
@@ -755,14 +755,14 @@
       "security": true,
       "everyRepo": true,
       "title": "No repository sees an org secret it does not use: each org Actions secret is scoped to the repositories whose workflows (or the org reusable workflows they call with secrets: inherit) name it",
-      "issue": "krizaka/krizaka-restricted#372",
+      "issue": "krizaka/krizaka-internal#6818",
       "applies": {},
       "check": {
         "type": "org-secret-scoped"
       },
       "fix": {
         "type": "manual",
-        "note": "fix = set the secret to selected repositories (slice 2 of krizaka-restricted#372): the inventory (node scripts/org-secrets-inventory.mjs) names who uses it; founder or CTO change, never an agent"
+        "note": "fix = set the secret to selected repositories (slice 2 of krizaka-internal#6818): the inventory (node scripts/org-secrets-inventory.mjs) names who uses it; founder or CTO change, never an agent"
       }
     },
     {

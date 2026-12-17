@@ -112,7 +112,7 @@ export function scopeOf(repositories) {
 }
 
 /**
- * The paused repositories still in the org: a door too (krizaka-restricted holds the sensitive issues). Only a rule marked
+ * The paused repositories still in the org: a door too. Only a rule marked
  * `"everyRepo": true` (main-protected) reaches them; the other rules keep them out of scope.
  */
 export function doorsOf(repositories) {

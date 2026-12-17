@@ -1,4 +1,4 @@
-// Who uses each org secret (krizaka-restricted#372): the usage reader counts every way a secret reaches a job, and a repository
+// Who uses each org secret (krizaka-internal#6818): the usage reader counts every way a secret reaches a job, and a repository
 // that sees an org secret none of its workflows use is red. A wrong « unused » breaks a release once the secret is scoped (slice 2),
 // so every doubt counts as used.
 import test from "node:test";

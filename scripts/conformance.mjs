@@ -17,7 +17,7 @@
 // nothing readable: never pass, never fail), `manual` (no deterministic check exists: never shown as pass) or `n/a`.
 //
 // Active = repos.json minus archived, `Archive` and `Paused` repositories, which are listed out of scope (never « exceptions »).
-// Exception: a rule marked `everyRepo` (main-protected, krizaka-restricted#368) also reaches the `Paused` ones, still in the org: a paused repository is a door.
+// Exception: a rule marked `everyRepo` (main-protected, krizaka-internal#6814) also reaches the `Paused` ones, still in the org: a paused repository is a door.
 // Split by job (ADR-026 phase D): conformance-basics (shared constants), -registry (rules, scope, snapshot), -checks (one handler per check
 // type), -live (reading GitHub), -report (markdown and JSON); this file evaluates the matrix and runs it. Owner: krizaka/.github (lane platform).
 // Reads GitHub with GH_TOKEN / GITHUB_TOKEN (the app token for the private ones).

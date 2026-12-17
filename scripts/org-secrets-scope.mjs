@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// WHY  Each org secret must reach only the repositories that use it (audit finding A-10, krizaka-restricted#372, slice 2). The scope
+// WHY  Each org secret must reach only the repositories that use it (audit finding A-10, krizaka-internal#6818, slice 2). The scope
 //      is a reviewed file, docs/standards/org-secrets-scope.json, built from the usage and checked against it, not remembered.
 // WHAT Pure: `buildScope` (usage → desired scope), `renderScope`, `scopeDiff` (live → desired), `checkScope` (file ↔ usage).
 //      CLI (GH_TOKEN = app token with organization secrets: read, live reads):
 //        node scripts/org-secrets-scope.mjs --write   regenerates the file from the live usage
 //        node scripts/org-secrets-scope.mjs --check   exit 1 when the file differs from the live usage
-//      A secret nobody uses is `selected` with zero repositories (not deleted: its revocation is the rotation of krizaka-restricted#383).
+//      A secret nobody uses is `selected` with zero repositories (not deleted: its revocation is the rotation of krizaka-internal#6829).
 //      A repository whose usage could not be read counts as a user of every secret: a wrong « unused » breaks a release. Names only.
 // OWNER krizaka/.github (lane security).
 import { readFileSync, writeFileSync } from "node:fs";

@@ -1,4 +1,4 @@
-// The reviewed scope of the org secrets (krizaka-restricted#372, slice 2): the scope is built from the usage, the diff against the
+// The reviewed scope of the org secrets (krizaka-internal#6818, slice 2): the scope is built from the usage, the diff against the
 // live state says what the apply changes, and the check fails when the checked-in file differs from the usage. Pure functions, no network.
 import test from "node:test";
 import assert from "node:assert/strict";

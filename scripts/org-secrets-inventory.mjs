@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WHY  Slice 2 of krizaka-restricted#372 scopes each org secret to the repositories that use it; the CTO reads this table first.
+// WHY  Slice 2 of krizaka-internal#6818 scopes each org secret to the repositories that use it; the CTO reads this table first.
 // WHAT Reads live, read-only, the org's Actions secrets (names, visibility, selected repositories) and the workflows of every
 //      repository of repos.json that is not archived, and prints: secret → visibility → who uses it (the file that proves it) →
 //      who sees it without using it, then the `secrets: inherit` callers. Names only: GitHub never returns a value.

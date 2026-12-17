@@ -19,7 +19,7 @@ exception: it is named after the product alone, with no role suffix.
   `krizaka-com` (company site), `krizaka-blog`, `krizaka-infra` (IaC), `krizaka-lab` (the family lab) (no end-to-end repository: journeys live in each product, `e2e/journeys`); or
   `krizaka-<capability>` for a shared service. The current capabilities are `desktop` (the shared Tauri crate) and
   `composer` (Krizaka Composer, the Krizaka fork of Puck published as `@krizaka/composer`: the visual page editor,
-  folioviv ADR-010). Company repositories: `krizaka-agents`, `krizaka-internal`, `krizaka-restricted`,
+  folioviv ADR-010). Company repositories: `krizaka-agents`, `krizaka-internal`,
   `krizaka-cla-signatures`, `krizaka-coming-soon`, `krizaka-agents-site` (the public documentation site of the agents) and `krizaka-social` (the scheduled social posts).
 - **Templates:** `krizaka-template-<target>` (`web`, `desktop`).
 
@@ -50,7 +50,6 @@ rule. GitHub redirects every old name; the old → new table is `docs/standards/
 | `krizaka-internal` | Internal issues and notes (private) | **Paused** (issues only, no code: out of the matrix) |
 | `krizaka-java` | Shared Java build | Complies |
 | `krizaka-lab` | The family lab: UI, motion, Java, AI and data experiments; publishes nothing (formerly krizaka-motion) | Complies |
-| `krizaka-restricted` | Restricted issues (founder and company bots only) | **Paused** (issues only, no code: out of the matrix) |
 | `krizaka-template-desktop` | Template | **Archive** (left the org, replaced by `krizaka-template`: out of the matrix) |
 | `krizaka-template-web` | Template | **Archive** (left the org, replaced by `krizaka-template`: out of the matrix) |
 | `krizaka-rust` | Shared Rust building blocks | Complies |
