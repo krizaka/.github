@@ -1,6 +1,6 @@
 # Conformance matrix
 
-Generated 2026-12-13 16:02 HNE by https://github.com/krizaka/.github/actions/runs/49162815677 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
+Generated 2026-12-17 07:32 HNE by https://github.com/krizaka/.github/actions/runs/50052481711 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
 
 | rule | pass | fail | unknown | manual |
 |---|---:|---:|---:|---:|
@@ -11,7 +11,7 @@ Generated 2026-12-13 16:02 HNE by https://github.com/krizaka/.github/actions/run
 | no-inline-sonar | 15 | 2 | 0 | 0 |
 | scorecard | 14 | 0 | 0 | 0 |
 | dependabot-config | 18 | 0 | 0 | 0 |
-| dependabot-automerge | 15 | 3 | 0 | 0 |
+| dependabot-automerge | 16 | 2 | 0 | 0 |
 | visual-regression | 2 | 0 | 0 | 0 |
 | agents-anti-slop | 10 | 8 | 0 | 0 |
 | edit-hook | 17 | 1 | 0 | 0 |
@@ -34,8 +34,8 @@ Generated 2026-12-13 16:02 HNE by https://github.com/krizaka/.github/actions/run
 | agents-template | 16 | 1 | 0 | 0 |
 | journeys | 0 | 3 | 0 | 0 |
 | merged-result-tested | 17 | 0 | 0 | 0 |
-| main-protected | 22 | 0 | 0 | 0 |
-| org-secret-scoped | 21 | 1 | 0 | 0 |
+| main-protected | 21 | 0 | 0 | 0 |
+| org-secret-scoped | 20 | 1 | 0 | 0 |
 | required-checks-profile | 14 | 3 | 0 | 0 |
 | merge-resolution | 14 | 3 | 0 | 0 |
 | fail-closed-sg | 7 | 0 | 0 | 0 |
@@ -62,37 +62,36 @@ Generated 2026-12-13 16:02 HNE by https://github.com/krizaka/.github/actions/run
 | pages-site-shared-workflow | 2 | 3 | 0 | 0 |
 | playwright-locked | 16 | 2 | 0 | 0 |
 | no-scheduled-url-probe | 17 | 0 | 0 | 0 |
-| tests-in-shared-ci | 11 | 6 | 0 | 0 |
+| tests-in-shared-ci | 12 | 5 | 0 | 0 |
 | token-permissions | 17 | 1 | 0 | 0 |
-| product-readme | 2 | 20 | 0 | 0 |
-| **all** | **565** | **144** | **0** | **0** |
+| product-readme | 2 | 19 | 0 | 0 |
+| **all** | **565** | **141** | **0** | **0** |
 
 | repo | commit | failing rules | unknown |
 |---|---|---|---|
-| .github | 84243e9 | commit-trailers-required, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
-| folioviv | f65d704 | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
-| kridoc | fbfb80e | commit-trailers-required, agents-anti-slop, product-readme | none |
-| krizaka-agents | 08b1bb6 | commit-trailers-required, shared-ci, no-inline-sonar, dependabot-automerge, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, tests-in-shared-ci, product-readme | none |
+| .github | 3532369 | commit-trailers-required, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
+| folioviv | bccd085 | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
+| kridoc | b331e5e | commit-trailers-required, agents-anti-slop, product-readme | none |
+| krizaka-agents | 1ab28fd | commit-trailers-required, shared-ci, no-inline-sonar, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
 | krizaka-agents-site | fb55a3c | commit-trailers-required, time-limits, playwright-locked, tests-in-shared-ci, product-readme | none |
 | krizaka-blog | 357fa68 | commit-trailers-required, release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
 | krizaka-cla-signatures | 80e8eb8 | product-readme | none |
 | krizaka-com | 42f8ca6 | commit-trailers-required, ci-commit-identity, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, product-status-word, site-no-raw-colour, site-bird-from-org, product-readme | none |
-| krizaka-coming-soon | 4843838 | commit-trailers-required, agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
-| krizaka-infra | c32610a | commit-trailers-required, time-limits, no-self-issues, docs-map, tests-in-shared-ci, product-readme | none |
-| krizaka-internal | 219d763 | product-readme | none |
+| krizaka-coming-soon | c45e690 | commit-trailers-required, agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
+| krizaka-infra | 8fad36d | commit-trailers-required, time-limits, no-self-issues, docs-map, tests-in-shared-ci, product-readme | none |
+| krizaka-internal | a5f553b | product-readme | none |
 | krizaka-java | ae2cfe5 | commit-trailers-required, release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, tests-in-shared-ci, product-readme | none |
-| krizaka-lab | ffc7b50 | release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
-| krizaka-restricted | 916f1a0 | product-readme | none |
+| krizaka-lab | a1164f2 | release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
 | krizaka-rust | e680e45 | no-inline-sonar, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, tests-in-shared-ci, product-readme | none |
 | krizaka-social | 527642c | commit-trailers-required, dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
 | krizaka-template | 836db58 | product-readme | none |
-| krizaka-ts | d7f9848 | commit-trailers-required, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current | none |
-| krizaka-ui | 651d4c6 | agents-anti-slop, release-propagation, formatter, prepush-format-security, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, product-readme | none |
+| krizaka-ts | d8f16d5 | commit-trailers-required, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current | none |
+| krizaka-ui | 752fa95 | agents-anti-slop, release-propagation, formatter, prepush-format-security, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, product-readme | none |
 | krizaka-ui-builder | 90711b1 | agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
-| sovkora | 29ec558 | commit-trailers-required, ci-commit-identity, no-departed-product, feature-surfaces, journeys, time-limits, docs-map, tests-in-shared-ci, product-readme | none |
-| verikora | 41cce28 | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, no-self-issues, token-permissions, product-readme | none |
+| sovkora | 60266b1 | commit-trailers-required, ci-commit-identity, no-departed-product, feature-surfaces, journeys, time-limits, docs-map, tests-in-shared-ci, product-readme | none |
+| verikora | 978e90f | commit-trailers-required, release-propagation, journeys, required-checks-report-in-queue, no-self-issues, token-permissions, product-readme | none |
 
-Out of scope (paused or archived): krizaka-cla-signatures, krizaka-internal, krizaka-restricted, krizaka-template, krizaka-template-desktop, krizaka-template-web.
+Out of scope (paused or archived): krizaka-cla-signatures, krizaka-internal, krizaka-template, krizaka-template-desktop, krizaka-template-web.
 
 Same-day rollout (security rules): security-scan, commit-trailers-required, ci-commit-identity, scorecard, dependabot-config, turnstile-server-side, email-verification, main-protected, org-secret-scoped, token-permissions. The other rules are reported here, never fanned out.
 
@@ -103,7 +102,7 @@ Same-day rollout (security rules): security-scan, commit-trailers-required, ci-c
 | .github | @krizaka/org 1.13.0, @krizaka/architecture 0.4.0 | @krizaka/org 1.13.0 → 1.14.1 |
 | folioviv | @krizaka/app-client 0.3.2, @krizaka/config 0.29.3, @krizaka/discovery 0.1.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.11.0, @krizaka/intl 0.4.1, @krizaka/query 0.4.0, @krizaka/tokens 5.9.1, @krizaka/ui 5.9.1, @krizaka/api-keys 0.3.1, @krizaka/auth 0.14.0, @krizaka/brief 0.1.1, @krizaka/charts 1.0.3, @krizaka/email 1.2.3, @krizaka/email-verification 0.1.1, @krizaka/fonts 0.5.4, @krizaka/org 1.2.0, @krizaka/organize 0.5.1, @krizaka/payments 0.7.2, @krizaka/privacy 0.2.4, @krizaka/rate-limit 0.3.1, @krizaka/realtime 0.2.2, @krizaka/settings 0.7.0, @krizaka/storage 0.11.4, @krizaka/tailwind 5.9.1, @krizaka/webhooks 0.3.4, @krizaka/a11y-audit 0.2.0, @krizaka/page-audit 0.8.1, @krizaka/db 0.3.1 | @krizaka/api-keys 0.3.1 → 0.3.2, @krizaka/auth 0.14.0 → 0.14.1, @krizaka/brief 0.1.1 → 0.1.2, @krizaka/org 1.2.0 → 1.14.1, @krizaka/organize 0.5.1 → 0.6.0, @krizaka/payments 0.7.2 → 0.8.0, @krizaka/privacy 0.2.4 → 0.2.5, @krizaka/settings 0.7.0 → 0.7.1, @krizaka/storage 0.11.4 → 0.14.0, @krizaka/webhooks 0.3.4 → 0.3.6, @krizaka/page-audit 0.8.1 → 0.8.3 |
 | kridoc | @krizaka/api-keys 0.3.2, @krizaka/audit 0.1.8, @krizaka/auth 0.14.0, @krizaka/config 0.25.0, @krizaka/db 0.3.1, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.4, @krizaka/icons 0.11.0, @krizaka/org 1.12.0, @krizaka/query 0.3.0, @krizaka/rate-limit 0.3.1, @krizaka/settings 0.7.1, @krizaka/storage 0.13.0, @krizaka/tailwind 5.4.1, @krizaka/time 0.2.0, @krizaka/tokens 5.4.1, @krizaka/ui 5.4.1 | @krizaka/auth 0.14.0 → 0.14.1, @krizaka/config 0.25.0 → 0.29.3, @krizaka/i18n 0.2.4 → 0.2.9, @krizaka/org 1.12.0 → 1.14.1, @krizaka/query 0.3.0 → 0.4.0, @krizaka/storage 0.13.0 → 0.14.0 |
-| krizaka-agents | @krizaka/config 0.29.3, @krizaka/charts 1.0.3, @krizaka/fonts 0.5.4, @krizaka/query 0.4.0, @krizaka/tailwind 5.9.1, @krizaka/tokens 5.9.1, @krizaka/ui 5.9.1 | current |
+| krizaka-agents | @krizaka/config 0.29.3, @krizaka/fonts 0.5.4, @krizaka/query 0.4.0, @krizaka/tailwind 5.9.1, @krizaka/tokens 5.9.1, @krizaka/ui 5.9.1 | current |
 | krizaka-agents-site | @krizaka/fonts 0.5.4, @krizaka/icons 0.11.0, @krizaka/org 1.14.1, @krizaka/tailwind 5.3.3, @krizaka/tokens 5.3.3, @krizaka/ui 5.3.3 | @krizaka/tailwind 5.3.3 → 5.10.0, @krizaka/tokens 5.3.3 → 5.10.0, @krizaka/ui 5.3.3 → 5.10.0 |
 | krizaka-blog | @krizaka/architecture 0.3.0, @krizaka/charts 1.1.0, @krizaka/config 0.10.0, @krizaka/email 1.2.3, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.12.0, @krizaka/org 1.13.0, @krizaka/query 0.4.0, @krizaka/rate-limit 0.2.0, @krizaka/tailwind 5.10.0, @krizaka/tokens 5.10.0, @krizaka/ui 5.10.0 | @krizaka/architecture 0.3.0 → 0.4.0, @krizaka/config 0.10.0 → 0.29.3, @krizaka/org 1.13.0 → 1.14.1, @krizaka/rate-limit 0.2.0 → 0.3.1 |
 | krizaka-com | @krizaka/a11y-audit 0.2.0, @krizaka/charts 1.1.0, @krizaka/config 0.29.3, @krizaka/discovery 0.1.4, @krizaka/email-verification 0.1.1, @krizaka/fonts 0.5.4, @krizaka/i18n 0.2.9, @krizaka/icons 0.12.0, @krizaka/org 1.14.1, @krizaka/query 0.4.0, @krizaka/rate-limit 0.3.1, @krizaka/tailwind 5.10.0, @krizaka/time 0.2.0, @krizaka/tokens 5.10.0, @krizaka/ui 5.10.0, @krizaka/visits 0.1.0 | @krizaka/visits 0.1.0 → 0.3.0 |
