@@ -1,6 +1,6 @@
 // No pull request, commit or comment carries a « Generated with » line (org rule). A workflow that writes one into a PR body
 // reached a product repo's PR list (krizaka-internal#6485). This guard refuses the phrase in any workflow file and names the file.
-//   node scripts/check-no-generated-with.mjs [workflow-dir]   (default .github/workflows)
+//   node scripts/check-no-generated-with.mjs   (reads .github/workflows)
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -36,7 +36,7 @@ export function readWorkflows(dir) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const problems = generatedWithProblems(readWorkflows(process.argv[2] ?? ".github/workflows"));
+  const problems = generatedWithProblems(readWorkflows(".github/workflows"));
   for (const p of problems) console.log(`::error::${p}`);
   console.log(problems.length ? `${problems.length} workflow line(s) carry a « Generated with » line` : "no workflow carries a « Generated with » line");
   process.exit(problems.length ? 1 : 0);
