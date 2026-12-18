@@ -140,7 +140,7 @@ jobs:
           git commit -q -m "chore(media): $PRODUCT download videos, recorded by the e2e tests" -m "Automated by krizaka/.github app-videos (krizaka/.github#315)."
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$branch"
           if [ -z "$(gh pr list --repo "$REPO" --head "$branch" --json number -q '.[0].number')" ]; then
-            body="$(printf '%s\n\n%s\n' "The download page's videos, re-recorded by the e2e tests on main and uploaded to Bunny (hashed, immutable). Only the manifest changes. Old objects are listed in the run's log, never deleted." '🤖 Generated with [Claude Code](https://claude.com/claude-code)')"
+            body="The download page's videos, re-recorded by the e2e tests on main and uploaded to Bunny (hashed, immutable). Only the manifest changes. Old objects are listed in the run's log, never deleted."
             gh pr create --repo "$REPO" --head "$branch" --base main \
               --title "chore(media): $PRODUCT download videos (recorded by the e2e tests)" --body "$body"
           fi
