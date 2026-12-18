@@ -241,3 +241,22 @@ test("movePins reads the callee from this checkout: the real node-ci.yml asks ac
   movePins(root, NEW);
   assert.match(readFileSync(file, "utf8"), /actions: read {2}# asked by node-ci\.yml/);
 });
+
+// A pin PR moves every reference to the krizaka/.github sha: the `uses:` lines and the `ref:` of a checkout of krizaka/.github (krizaka-internal#7221).
+test("movePins also moves the ref of a checkout of krizaka/.github, and leaves the ref of another repository's checkout", () => {
+  const root = mkdtempSync(join(tmpdir(), "pins-ref-"));
+  mkdirSync(join(root, ".github/workflows"), { recursive: true });
+  const step = (repository, order) => {
+    const rows = [`          repository: ${repository}`, `          ref: ${OLD} # main`];
+    return `      - uses: actions/checkout@${OLD} # v7\n        with:\n${(order === "ref-first" ? rows.reverse() : rows).join("\n")}\n          path: x\n`;
+  };
+  const wf = `jobs:\n  a:\n    uses: krizaka/.github/.github/workflows/node-ci.yml@${OLD} # main\n  b:\n    steps:\n${step("krizaka/.github")}${step("krizaka/.github", "ref-first")}${step("krizaka/other")}`;
+  writeFileSync(join(root, ".github/workflows/ci.yml"), wf);
+  assert.equal(movePins(root, NEW).length, 1);
+  const after = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.match(after, new RegExp(`node-ci.yml@${NEW} # main`), "the uses: line moves");
+  assert.equal(after.split(`ref: ${NEW} # main`).length - 1, 2, "both checkouts of krizaka/.github move their ref, comment kept");
+  assert.equal(after.split(`ref: ${OLD} # main`).length - 1, 1, "the checkout of another repository keeps its ref");
+  assert.match(after, new RegExp(`krizaka/other\\n\\s+ref: ${OLD}`));
+  assert.equal(movePins(root, NEW).length, 0, "idempotent");
+});

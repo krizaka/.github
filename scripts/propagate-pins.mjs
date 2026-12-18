@@ -109,13 +109,39 @@ const localCallee = (file) => {
   return existsSync(path) ? readFileSync(path, "utf8") : null;
 };
 
+/** The lines of the `with:` block around line `at`: its siblings of the same indent, up and down. */
+function siblingRange(lines, at) {
+  const indent = /^ */.exec(lines[at])[0].length;
+  const sameBlock = (i) => lines[i].trim() !== "" && /^ */.exec(lines[i])[0].length >= indent && !/^\s*- /.test(lines[i]);
+  let from = at;
+  let to = at;
+  while (from > 0 && sameBlock(from - 1)) from -= 1;
+  while (to < lines.length - 1 && sameBlock(to + 1)) to += 1;
+  return { from, to, indent };
+}
+
+/** Moves the `ref:` (a full sha) of each checkout step whose `repository:` is krizaka/<source> to `sha`; a checkout of another repository keeps its ref. */
+export function moveCheckoutRefs(text, sha, source = ".github") {
+  const lines = text.split("\n");
+  const repository = new RegExp(`^\\s+repository:\\s*["']?krizaka/${source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(#.*)?$`);
+  const ref = /^(\s+ref:\s*["']?)[0-9a-f]{40}(["']?\s*(#.*)?)$/;
+  lines.forEach((line, at) => {
+    if (!repository.test(line)) return;
+    const { from, to, indent } = siblingRange(lines, at);
+    for (let i = from; i <= to; i++) {
+      if (/^ */.exec(lines[i])[0].length === indent) lines[i] = lines[i].replace(ref, (_, head, tail) => `${head}${sha}${tail}`);
+    }
+  });
+  return lines.join("\n");
+}
+
 /** Moves every pin of krizaka/.github to `sha`, granting what the moved callees ask (grantAskedScopes); returns the files changed. */
 export function movePins(root, sha, source = ".github", readCallee = localCallee) {
   const pin = pinPattern(source);
   const changed = [];
   for (const file of pinFiles(root)) {
     const before = readFileSync(file, "utf8");
-    const moved = before.replace(pin, (_, head) => `${head}${sha}`);
+    const moved = moveCheckoutRefs(before.replace(pin, (_, head) => `${head}${sha}`), sha, source);
     const after = source === ".github" && moved !== before ? grantAskedScopes(moved, readCallee) : moved;
     if (after !== before) {
       writeFileSync(file, after);
