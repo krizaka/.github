@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generatedWithProblems, readWorkflows } from "./check-no-generated-with.mjs";
+import { generatedWithProblems, readWorkflows } from "../scripts/check-no-generated-with.mjs";
 
 test("a workflow with a Generated-with line is refused, naming the file and line", () => {
   const files = [{ path: "wf/a.yml", text: "run: |\n  body='🤖 Generated with [Claude Code](x)'\n" }];
