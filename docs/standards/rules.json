@@ -166,15 +166,40 @@
       "issue": "krizaka/.github#393",
       "applies": {},
       "check": {
-        "type": "file-exists",
-        "paths": [
-          ".github/dependabot.yml",
-          ".github/dependabot.yaml"
+        "type": "all-of",
+        "checks": [
+          {
+            "type": "file-exists",
+            "paths": [
+              ".github/dependabot.yml",
+              ".github/dependabot.yaml"
+            ]
+          },
+          {
+            "type": "dependabot-labels",
+            "paths": [
+              ".github/dependabot.yml",
+              ".github/dependabot.yaml"
+            ]
+          }
         ]
       },
       "fix": {
         "type": "manual",
-        "note": "one .github/dependabot.yml with the ecosystems of the repository (github-actions always)"
+        "note": "one .github/dependabot.yml with the ecosystems of the repository (github-actions always); each updates entry has labels: [area:deps, type:chore, repo:<repo>, lane:<lane>] (krizaka-internal#7078)"
+      }
+    },
+    {
+      "id": "org-labels",
+      "title": "The repository holds every label of LABELS.md (created by the org label sync)",
+      "issue": "krizaka/krizaka-internal#7078",
+      "applies": {},
+      "check": {
+        "type": "labels-present"
+      },
+      "fix": {
+        "type": "manual",
+        "note": "run the Label sync workflow of krizaka/.github (scripts/org-labels.mjs sync); it creates the missing labels with the colour and description of LABELS.md"
       }
     },
     {
