@@ -1,21 +1,21 @@
 # Automation catalogue
 
-Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions/runs/50290937020 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
+Generated 2026-12-19T11:33:03.366Z by https://github.com/krizaka/.github/actions/runs/50482107043 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
 
-**1235 units.**
+**1244 units.**
 
 ## By kind
 
 | Kind | Units |
 | :-- | :-- |
-| CI check | 469 |
+| CI check | 471 |
 | agent hook | 18 |
 | cron | 26 |
 | deploy | 80 |
-| dev tool | 219 |
-| generator | 81 |
+| dev tool | 221 |
+| generator | 82 |
 | git hook | 18 |
-| library | 307 |
+| library | 311 |
 | one-off | 17 |
 
 ## By type
@@ -26,19 +26,19 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 | agent-hook | 17 |
 | entrypoint | 9 |
 | hook-config | 6 |
-| npm-script | 161 |
-| script | 742 |
+| npm-script | 162 |
+| script | 749 |
 | template | 8 |
-| workflow | 270 |
+| workflow | 271 |
 
 ## By repository
 
 | Repository | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | krizaka-ui | 144 | 39 | 12 | 6 | 3 | 4 | 2 |
-| sovkora | 161 | 31 | 10 | 12 | 5 | 2 | 1 |
-| krizaka-agents | 67 | 32 | 0 | 4 | 0 | 7 | 0 |
-| .github | 232 | 16 | 3 | 12 | 5 | 4 | 0 |
+| sovkora | 167 | 32 | 10 | 12 | 5 | 4 | 1 |
+| krizaka-agents | 69 | 32 | 0 | 4 | 0 | 7 | 0 |
+| .github | 233 | 17 | 3 | 12 | 5 | 4 | 0 |
 | folioviv | 102 | 24 | 4 | 2 | 2 | 3 | 2 |
 | verikora | 117 | 24 | 3 | 0 | 1 | 2 | 3 |
 | krizaka-com | 94 | 16 | 1 | 2 | 2 | 1 | 2 |
@@ -56,7 +56,7 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 
 ## Flags
 
-### Nothing calls it (224)
+### Nothing calls it (226)
 
 - `.github` `.github/workflows/cla.yml` (CI check, 58 lines)
 - `.github` `.github/workflows/journey-line.yml` (CI check, 40 lines)
@@ -65,6 +65,7 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 - `.github` `actions/setup/install.sh` (dev tool, 34 lines)
 - `.github` `actions/sonar-ratchet/action.yml` (CI check, 36 lines)
 - `.github` `package.json#precheck` (CI check, 1 lines)
+- `.github` `scripts/check-no-generated-with.mjs` (generator, 43 lines)
 - `.github` `scripts/check-ui-drift.mjs` (CI check, 99 lines)
 - `.github` `scripts/code-names/lib.mjs` (dev tool, 179 lines)
 - `.github` `scripts/conformance-fanout.mjs` (generator, 180 lines)
@@ -97,8 +98,7 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 - `folioviv` `scripts/record-hero.mjs` (dev tool, 223 lines)
 - `folioviv` `scripts/record-journey.mjs` (dev tool, 305 lines)
 - `folioviv` `scripts/record-krizaka-first-client.mjs` (dev tool, 307 lines)
-- `folioviv` `scripts/setup-krizaka-shop.mjs` (dev tool, 161 lines)
-- … and 184 more in catalogue.json
+- … and 186 more in catalogue.json
 
 ### No test (52)
 
@@ -214,7 +214,7 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 - `sovkora` `scripts/gpu-dev.sh` (CI check, 434 lines)
 - `verikora` `scripts/demo-documents/catalogue.mjs` (library, 471 lines)
 
-### No header (35)
+### No header (37)
 
 - `.github` `actions/app-videos/action.yml` (CI check, 62 lines)
 - `.github` `actions/cdn-purge/action.yml` (deploy, 32 lines)
@@ -225,10 +225,10 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 - `folioviv` `scripts/lib/tool-path.mjs` (library, 27 lines)
 - `kridoc` `.github/workflows/ci.yml` (CI check, 51 lines)
 - `kridoc` `.github/workflows/drift.yml` (one-off, 22 lines)
-- `krizaka-agents` `.github/workflows/ci.yml` (CI check, 263 lines)
+- `krizaka-agents` `.github/workflows/ci.yml` (CI check, 270 lines)
 - `krizaka-agents` `install.sh` (dev tool, 3 lines)
-- `krizaka-agents` `tools/githooks/run` (git hook, 88 lines)
-- `krizaka-agents` `tools/heavy-lock.sh` (dev tool, 154 lines)
+- `krizaka-agents` `tools/githooks/run` (git hook, 95 lines)
+- `krizaka-agents` `tools/heavy-lock.sh` (dev tool, 158 lines)
 - `krizaka-agents` `tools/kz-config` (dev tool, 7 lines)
 - `krizaka-agents` `tools/pr-cost.sh` (dev tool, 31 lines)
 - `krizaka-agents` `tools/secret.sh` (library, 132 lines)
@@ -247,7 +247,9 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 - `krizaka-ui` `tools/ci-filter.mjs` (CI check, 30 lines)
 - `krizaka-ui` `tools/consumer-smoke/next/app/api/events/route.ts` (library, 13 lines)
 - `krizaka-ui` `tools/consumer-smoke/next/lib/i18n.ts` (library, 10 lines)
-- `sovkora` `apps/web/scripts/public-routes.mjs` (library, 48 lines)
+- `sovkora` `apps/web/scripts/public-capture.mjs` (library, 30 lines)
+- `sovkora` `apps/web/scripts/public-links.mjs` (library, 57 lines)
+- `sovkora` `apps/web/scripts/public-routes.mjs` (library, 56 lines)
 - `sovkora` `scripts/lib/walk.mjs` (library, 27 lines)
 - `verikora` `scripts/demo-documents/index.mjs` (library, 43 lines)
 - `verikora` `scripts/demo-documents/render.mjs` (library, 82 lines)
@@ -279,7 +281,6 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 
 | Day | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2026-12-02 | 1625 | 273 | 55 | 57 | 87 | 34 | 20 |
 | 2026-12-03 | 1646 | 274 | 55 | 57 | 88 | 34 | 20 |
 | 2026-12-04 | 1691 | 271 | 55 | 56 | 92 | 34 | 20 |
 | 2026-12-05 | 1711 | 273 | 55 | 56 | 95 | 34 | 20 |
@@ -293,3 +294,4 @@ Generated 2026-12-18T12:02:26.666Z by https://github.com/krizaka/.github/actions
 | 2026-12-13 | 1813 | 291 | 57 | 57 | 114 | 35 | 20 |
 | 2026-12-17 | 1233 | 225 | 52 | 44 | 23 | 36 | 20 |
 | 2026-12-18 | 1235 | 224 | 52 | 45 | 23 | 35 | 20 |
+| 2026-12-19 | 1244 | 226 | 52 | 45 | 23 | 37 | 20 |
