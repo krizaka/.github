@@ -563,7 +563,8 @@ test("visual regression warns on a pull request and blocks only the release to p
   const compare = job.slice(job.indexOf("- id: compare"), job.indexOf("- name: How to read"));
   assert.match(compare, /::warning/, "a difference on a pull request is a warning");
   assert.match(compare, /differs=true/, "the difference is recorded so the diffs are published");
-  assert.match(compare, /\[ "\$BLOCKING" = "true" \] && exit 1/, "a blocking run still fails");
+  assert.match(compare, /\[ "\$BLOCKING" = "true" \] && \{ echo "::error title=Visual regression::\$summary"; exit 1; \}/, "a blocking run still fails on an image diff");
+  assert.match(compare, /\[ "\$errors" -gt 0 \]/, "an error that is not an image diff fails the check on a pull request too");
   // The diffs are published whether the run failed (blocking) or warned.
   const upload = job.slice(job.indexOf("actions/upload-artifact@"));
   assert.match(upload, /if: \$\{\{ !inputs\.update && \(failure\(\) \|\| steps\.compare\.outputs\.differs == 'true'\) \}\}/);

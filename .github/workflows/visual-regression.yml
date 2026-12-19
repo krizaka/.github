@@ -240,11 +240,26 @@ jobs:
             bash -c "$TEST_COMMAND --update-snapshots"
             exit 0
           fi
-          if bash -c "$TEST_COMMAND"; then exit 0; fi
-          echo "differs=true" >> "$GITHUB_OUTPUT"
-          [ "$BLOCKING" = "true" ] && exit 1
-          # Rules review of 2026-11-05: on a pull request a difference warns; only the release to production blocks.
-          echo "::warning title=Visual regression::The journeys differ from the baselines. Not blocking on a pull request; the release to production blocks. The diffs are in the artifact visual-diffs."
+          report="$(mktemp "$RUNNER_TEMP/visual-report.XXXXXX")"
+          if bash -c "$TEST_COMMAND" 2>&1 | tee "$report"; then exit 0; fi
+          # One failure block per journey ("  1) [project] > file > title"): an image diff or any other error.
+          read -r diffs errors <<< "$(awk '
+            function close_block() { if (open) { if (diff) d++; else e++ } }
+            /^[[:space:]]+[0-9]+\) / { close_block(); open = 1; diff = 0; next }
+            open && (/Screenshot comparison failed/ || (/Error: expect\(/ && /toHaveScreenshot/)) { diff = 1 }
+            END { close_block(); print d + 0, e + 0 }' "$report")"
+          # Nothing parsed although the command failed: the run itself broke (crash, no test found).
+          [ $((diffs + errors)) -eq 0 ] && errors=1
+          summary="$diffs journeys differ from the baselines (image diff), $errors journeys failed with an error (timeout, navigation, crash, no test run)."
+          [ "$diffs" -gt 0 ] && echo "differs=true" >> "$GITHUB_OUTPUT"
+          if [ "$errors" -gt 0 ]; then
+            # A run that errors did not check anything: a green check would be a false proof.
+            echo "::error title=Visual regression did not run::$summary An error is not a visual difference; it fails the check."
+            exit 1
+          fi
+          [ "$BLOCKING" = "true" ] && { echo "::error title=Visual regression::$summary"; exit 1; }
+          # Rules review of 2026-11-05: on a pull request an image difference warns; only the release to production blocks.
+          echo "::warning title=Visual regression::$summary Not blocking on a pull request; the release to production blocks. The diffs are in the artifact visual-diffs."
       - name: How to read a difference
         if: ${{ !inputs.update && (failure() || steps.compare.outputs.differs == 'true') }}
         run: |
