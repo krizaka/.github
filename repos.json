@@ -159,17 +159,6 @@
       "status": "Complies"
     },
     {
-      "name": "krizaka-restricted",
-      "owner": "krizaka",
-      "role": "Restricted issues (founder and company bots only)",
-      "team": "krizaka",
-      "kind": "none",
-      "deploy": [],
-      "archived": false,
-      "visibility": "private",
-      "status": "Paused (issues only, no code: out of the matrix)"
-    },
-    {
       "name": "krizaka-rust",
       "owner": "krizaka",
       "role": "Shared Rust building blocks",

@@ -1,4 +1,4 @@
-// WHY  An org secret with `visibility: all` reaches every repository, the public ones too (audit finding A-10, krizaka-restricted#372).
+// WHY  An org secret with `visibility: all` reaches every repository, the public ones too (audit finding A-10, krizaka-internal#6818).
 //      Before a secret is scoped to the repositories that use it (slice 2), this says who uses each one, and the matrix fails a
 //      repository that sees a secret it does not use. A wrong « unused » breaks a release once the secret is scoped: every doubt counts as used.
 // WHAT Pure: `secretRefs`, `inheritCalls`, `secretUsage` (the usage of one repository), `seenBy`, `orgSecretVerdict`, `inventoryRows`, `renderInventory`.
@@ -125,7 +125,7 @@ export function seenBy(orgSecrets, repo) {
   return orgSecrets.filter((s) => s.visibility === "all" || (s.visibility === "private" && repo.private) || (s.visibility === "selected" && (s.repos ?? []).includes(repo.name)));
 }
 
-export const FIX = "fix = set the secret to selected repositories (slice 2 of krizaka-restricted#372)";
+export const FIX = "fix = set the secret to selected repositories (slice 2 of krizaka-internal#6818)";
 
 /** Red when the repository sees an org secret it does not use; unknown (never red) when a usage could not be read. */
 export function orgSecretVerdict(seen, usage) {

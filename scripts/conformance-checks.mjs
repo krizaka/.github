@@ -337,13 +337,13 @@ const CHECKS = {
     if (!snap.mergeGuard) return unread("the merge guard of main");
     return mergedResultVerdict(await snap.mergeGuard());
   },
-  // main is protected (krizaka-restricted#368): a ruleset or branch protection that requires a pull request, refuses a force push and
+  // main is protected (krizaka-internal#6814): a ruleset or branch protection that requires a pull request, refuses a force push and
   // refuses deletion. The same reader as merged-result; `mergeGuard` is absent offline: nothing to prove.
   "main-protected": async (_check, snap) => {
     if (!snap.mergeGuard) return unread("the protection of main");
     return mainProtectedVerdict(await snap.mergeGuard());
   },
-  // No repository sees an org secret it does not use (krizaka-restricted#372): its workflows and composite actions name it, or a reusable
+  // No repository sees an org secret it does not use (krizaka-internal#6818): its workflows and composite actions name it, or a reusable
   // workflow of the org it calls with `secrets: inherit` does (read at the pinned ref). `orgSecrets` is absent offline: nothing to prove.
   "org-secret-scoped": async (_check, snap) => {
     if (!snap.orgSecrets) return unread("the org secrets");

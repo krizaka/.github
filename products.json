@@ -177,10 +177,6 @@
           "code": "private"
         },
         {
-          "name": "krizaka-restricted",
-          "code": "private"
-        },
-        {
           "name": "krizaka-cla-signatures",
           "code": "private"
         }
