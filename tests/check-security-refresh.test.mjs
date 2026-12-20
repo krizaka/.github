@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,4 +47,19 @@ test("two builds on one day read the upgrade layer from the cache: same scope, s
   assert.doesNotMatch(action, /scope=[^\n]*(github\.sha|run_id|date)/);
   const refresh = action.match(/id: refresh[\s\S]*?run: (.*)/)[1];
   assert.equal(refresh, 'echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"');
+});
+
+test("with a fixed clock, one day gives one value and the next day another", () => {
+  const dir = mkdtempSync(join(tmpdir(), "clock-"));
+  const run = (day) => {
+    const shim = join(dir, "date");
+    writeFileSync(shim, `#!/bin/sh\necho ${day}\n`, { mode: 0o755 });
+    const out = join(dir, "out");
+    writeFileSync(out, "");
+    const step = action.match(/id: refresh[\s\S]*?run: (.*)/)[1];
+    execFileSync("bash", ["-c", step], { env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: out } });
+    return readFileSync(out, "utf8").trim();
+  };
+  assert.equal(run("2026-12-19"), run("2026-12-19"));
+  assert.notEqual(run("2026-12-19"), run("2026-12-20"));
 });
