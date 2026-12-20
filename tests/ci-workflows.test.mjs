@@ -2,7 +2,7 @@
 // No YAML dependency: the workflows are read as text; the gate's script is cut out of the file and run under bash.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -710,4 +710,66 @@ test("node-ci: a proven queue entry analyses with the pull-request run's coverag
   for (const other of jobs(src).filter((j) => j.id !== "sonar")) assert.doesNotMatch(other.text, /actions: read/, other.id);
   assert.match(job("container"), /needs\.changes\.outputs\.proven-run != ''/);
   assert.match(job("verify"), /name: sonar-coverage\n(?: {10}.*\n)*? {10}retention-days: 7$/m, "the coverage outlives a PR enqueued the next day");
+});
+
+// --- mobile-e2e.yml: a capture named by a flow is a proof (krizaka-internal#7402).
+/** The Python capture check embedded in mobile-e2e.yml, written to a temp folder. */
+function captureChecker(dir) {
+  const src = read("mobile-e2e");
+  const start = src.indexOf("<<'PY'\n", src.indexOf("check-captures.py")) + 7;
+  const body = src.slice(start, src.indexOf("\n          PY\n", start));
+  const path = join(dir, "check-captures.py");
+  writeFileSync(path, body.split("\n").map((l) => l.slice(10)).join("\n"));
+  return path;
+}
+
+function captureFixture(pngs) {
+  const dir = mkdtempSync(join(tmpdir(), "captures-"));
+  const flows = join(dir, "flows");
+  const shots = join(dir, "shots");
+  mkdirSync(join(flows, "sub"), { recursive: true });
+  mkdirSync(shots);
+  writeFileSync(join(flows, "login.yaml"), "appId: x\nname: login\ntags:\n  - smoke\n---\n- launchApp\n- takeScreenshot: login-home\n- runFlow: sub/profile.yaml\n");
+  writeFileSync(join(flows, "sub", "profile.yaml"), "appId: x\n---\n- takeScreenshot:\n    path: profile-page\n");
+  writeFileSync(join(flows, "paid.yaml"), "appId: x\ntags: [manual]\n---\n- takeScreenshot: paid-result\n");
+  for (const name of pngs) writeFileSync(join(shots, `${name}.png`), "");
+  return { dir, flows, shots };
+}
+
+function runCaptureCheck(pngs, { exclude = "manual", include = "" } = {}) {
+  const { dir, flows, shots } = captureFixture(pngs);
+  const result = spawnSync("python3", ["-I", captureChecker(dir), flows, shots, exclude, include], { encoding: "utf8" });
+  return { status: result.status, out: result.stdout };
+}
+
+test("mobile-e2e captures: a capture named by a selected flow or its sub-flow with no PNG fails the job and is named", () => {
+  const missing = runCaptureCheck(["login-home"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.out, /::error::the capture 'profile-page' of the flow login\.yaml has no PNG/);
+  assert.doesNotMatch(missing.out, /login-home' of the flow/);
+  const cleared = runCaptureCheck(["login-home", "profile-page"]);
+  assert.equal(cleared.status, 0);
+  assert.match(cleared.out, /\| `profile-page` \| `login\.yaml` \| present \|/);
+});
+
+test("mobile-e2e captures: a flow excluded by its tag needs no capture, an included tag selects", () => {
+  assert.equal(runCaptureCheck(["login-home", "profile-page"]).out.includes("paid-result"), false);
+  const all = runCaptureCheck(["login-home", "profile-page"], { exclude: "" });
+  assert.equal(all.status, 1);
+  assert.match(all.out, /paid-result/);
+  assert.equal(runCaptureCheck(["login-home", "profile-page"], { include: "smoke" }).status, 0);
+});
+
+test("mobile-e2e: animations default to off as today (scales set to 0, runner disables them); true leaves them alone", () => {
+  const src = read("mobile-e2e");
+  assert.match(src, /animations:\n\s+description:[^\n]*\n\s+type: boolean\n\s+default: false/);
+  assert.match(src, /retention-days:\n\s+description:[^\n]*\n\s+type: number\n\s+default: 90/);
+  assert.match(src, /retention-days: \$\{\{ inputs\.retention-days \}\}/);
+  assert.match(src, /disable-animations: \$\{\{ !inputs\.animations \}\}/);
+  assert.doesNotMatch(src, /disable-animations: true/);
+  // The only place a scale is set to 0 is under the `animations` guard.
+  const puts = src.split("\n").filter((l) => /settings put global "\$scale" 0/.test(l));
+  assert.equal(puts.length, 1);
+  assert.match(src, /if \[ "\$ANIMATIONS" != "true" \]; then\n\s+for scale in [^\n]+settings put global "\$scale" 0/);
+  assert.match(src, /ANIMATIONS: \$\{\{ inputs\.animations \}\}/);
 });

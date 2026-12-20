@@ -6,7 +6,7 @@ The download page of a product (Verikora, Folioviv, Sovkora) shows short videos 
 so they follow the product (krizaka/.github#315).
 
 1. **Record** in the e2e job, on demo personas and demo data only (no personal data, no secret on screen, the dev banner visible):
-   - Maestro: `startRecording: android-documents` ... `stopRecording` in a flow (the file lands in the test output, so in the `maestro-e2e` artifact of `mobile-e2e.yml`);
+   - Maestro: `startRecording: android-documents` ... `stopRecording` in a flow (the file lands in the test output, so in the `maestro-e2e` artifact of `mobile-e2e.yml`; a showcase call sets `animations: true` so the motion is filmed, and every `takeScreenshot` it names must produce its PNG or the job fails);
    - Playwright: `recordVideo` on a showcase journey, saved as `web-<flow>.webm` and uploaded as an artifact.
    Names are `<platform>-<flow>` (`web`, `android`, `ios`, `mac`...).
 2. **Publish** on `main` only, after the e2e jobs are green: call `.github/workflows/app-videos.yml` (see its header). It transcodes
