@@ -163,7 +163,18 @@ export async function liveSnapshot({ name, kind }, org = "krizaka") {
     const meta = await api(`/repos/${org}/${name}`, undefined, record);
     return seenBy(all, { name, private: meta?.visibility !== "public" });
   };
-  snap = snapshotOf(name, kind, paths, raw, { commit, scan, published, requiredChecks, mergeGuard, reusable, orgSecrets, latest: (pin) => latestOf(pin, api) });
+  // The labels the repository holds (names only), read live; the check is unread when the token cannot list them.
+  const labels = async () => {
+    const names = [];
+    for (let page = 1; page <= 20; page++) {
+      const batch = await api(`/repos/${org}/${name}/labels?per_page=100&page=${page}`, undefined, record);
+      if (!batch) throw new Error("labels not readable");
+      names.push(...batch.map((l) => l.name));
+      if (batch.length < 100) break;
+    }
+    return names;
+  };
+  snap = snapshotOf(name, kind, paths, raw, { commit, scan, published, requiredChecks, mergeGuard, reusable, orgSecrets, labels, latest: (pin) => latestOf(pin, api) });
   return snap;
 }
 
