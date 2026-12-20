@@ -233,3 +233,12 @@ test("readLive reads each owner's repositories and the licence of the public one
   assert.equal(live.get("z").archived, true);
   assert.equal(live.get("x").spdx, "MIT");
 });
+
+test("the agents site is a Krizaka site and the social publisher an internal platform tool", () => {
+  const { products } = loadRegistry();
+  const owner = (repo) => products.find((p) => p.repos.some((r) => r.name === repo));
+  assert.equal(owner("krizaka-agents-site").id, "krizaka");
+  assert.equal(owner("krizaka-agents-site").kind, "site");
+  assert.equal(owner("krizaka-social").id, "platform");
+  assert.deepEqual(products.find((p) => p.id === "agents").repos.map((r) => r.name), ["krizaka-agents"]);
+});
