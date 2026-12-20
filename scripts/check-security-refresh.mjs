@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const UPGRADE = /\b(?:apk\s+(?:[\w-]+\s+)*upgrade|apt(?:-get)?\s+(?:[\w-]+\s+)*upgrade|apt(?:-get)?\s+(?:[\w-]+\s+)*dist-upgrade)\b/;
+const UPGRADE = /\bap(?:k|t|t-get)\s[\w\s-]*upgrade\b/;
 const DECLARE = /^\s*ARG\s+SECURITY_REFRESH\b/;
 const NEW_STAGE = /^\s*FROM\b/i;
 
@@ -36,9 +36,11 @@ export function check(root) {
   );
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const problems = check(process.argv[2] ?? ".");
-  for (const p of problems) console.error(`::error::${p}`);
-  if (problems.length) process.exit(1);
-  console.log("security refresh: every package upgrade is below its ARG SECURITY_REFRESH");
+function main(root = ".") {
+  const problems = check(root);
+  if (problems.length === 0) return console.log("security refresh: every package upgrade is below its ARG SECURITY_REFRESH");
+  process.exitCode = 1;
+  console.error(problems.map((p) => `::error::${p}`).join("\n"));
 }
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) main(process.argv[2]);
