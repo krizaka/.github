@@ -22,7 +22,7 @@ export function upgradesWithoutRefresh(text) {
 
 function dockerfiles(dir, found = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === "node_modules" || e.name === ".git" || e.name === "fixtures") continue;
+    if (e.name === "node_modules" || e.name === ".git") continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) dockerfiles(p, found);
     else if (/^Dockerfile(\..+)?$|\.Dockerfile$/.test(e.name)) found.push(p);
