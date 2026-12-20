@@ -20,6 +20,73 @@ everywhere. The [Krizaka Roadmap](https://github.com/orgs/krizaka/projects/4) mi
 | **Resolution** | `duplicate` · `invalid` · `wontfix` · `question` | Why an issue was closed without a change. |
 | **Automation** | `dependencies` · `javascript` · `github_actions` · `autorelease: *` | Set by Dependabot and release-please — not by hand. |
 
+## Label catalogue
+
+The machine-readable list the org label sync reads (`scripts/org-labels.mjs`, `.github/workflows/label-sync.yml`): every repository of [repos.json](repos.json) holds each row, created when missing, with this colour and description; the conformance rule `org-labels` is red for a repository that lacks one. `repo:<repo>` is one label per repository. A Dependabot PR carries `area:deps`, `type:chore`, `repo:<repo>` and `lane:<lane>` (rule `dependabot-config`).
+
+| Label | Colour | Description |
+| :--- | :--- | :--- |
+| `type:feature` | 1d76db | What kind of work it is |
+| `type:bug` | 1d76db | What kind of work it is |
+| `type:chore` | 1d76db | What kind of work it is |
+| `type:docs` | 1d76db | What kind of work it is |
+| `type:design` | 1d76db | What kind of work it is |
+| `type:marketing` | 1d76db | What kind of work it is |
+| `type:ops` | 1d76db | What kind of work it is |
+| `type:epic` | 1d76db | What kind of work it is |
+| `priority:P0` | d93f0b | Priority of the work |
+| `priority:P1` | d93f0b | Priority of the work |
+| `priority:P2` | d93f0b | Priority of the work |
+| `priority:P3` | d93f0b | Priority of the work |
+| `product:krizaka` | 5319e7 | The product the work belongs to |
+| `product:sovkora` | 5319e7 | The product the work belongs to |
+| `product:site` | 5319e7 | The product the work belongs to |
+| `area:infra` | 0e8a16 | The part of the system or business it touches |
+| `area:release` | 0e8a16 | The part of the system or business it touches |
+| `area:security` | 0e8a16 | The part of the system or business it touches |
+| `area:compliance` | 0e8a16 | The part of the system or business it touches |
+| `area:legal` | 0e8a16 | The part of the system or business it touches |
+| `area:accounts` | 0e8a16 | The part of the system or business it touches |
+| `area:payments` | 0e8a16 | The part of the system or business it touches |
+| `area:billing` | 0e8a16 | The part of the system or business it touches |
+| `area:media` | 0e8a16 | The part of the system or business it touches |
+| `area:mobile` | 0e8a16 | The part of the system or business it touches |
+| `area:notifications` | 0e8a16 | The part of the system or business it touches |
+| `area:ui` | 0e8a16 | The part of the system or business it touches |
+| `area:frontend` | 0e8a16 | The part of the system or business it touches |
+| `area:backend` | 0e8a16 | The part of the system or business it touches |
+| `area:ai` | 0e8a16 | The part of the system or business it touches |
+| `area:content` | 0e8a16 | The part of the system or business it touches |
+| `area:growth` | 0e8a16 | The part of the system or business it touches |
+| `area:docs` | 0e8a16 | The part of the system or business it touches |
+| `area:quality` | 0e8a16 | The part of the system or business it touches |
+| `area:dx` | 0e8a16 | The part of the system or business it touches |
+| `area:architecture` | 0e8a16 | The part of the system or business it touches |
+| `area:apps` | 0e8a16 | The part of the system or business it touches |
+| `area:deps` | 0e8a16 | The part of the system or business it touches |
+| `owner:oussama` | b60205 | A manual action only the founder can do |
+| `status:blocked` | b60205 | Waiting on something outside the issue |
+| `draft` | cfd3d7 | On hold: the issue is not complete |
+| `wip` | cfd3d7 | On hold: the issue is not complete |
+| `dev-preview` | fbca04 | A gap against the dev-preview standard |
+| `guard-exempt` | fbca04 | A fix PR that adds no guard, with its reason |
+| `good first issue` | 7057ff | Community |
+| `help wanted` | 7057ff | Community |
+| `duplicate` | ffffff | Why an issue was closed without a change |
+| `invalid` | ffffff | Why an issue was closed without a change |
+| `wontfix` | ffffff | Why an issue was closed without a change |
+| `question` | ffffff | Why an issue was closed without a change |
+| `dependencies` | 0366d6 | Set by Dependabot |
+| `javascript` | 0366d6 | Set by Dependabot |
+| `github_actions` | 0366d6 | Set by Dependabot |
+| `lane:platform` | c5def5 | The lane of the repository (tools/repos.json of krizaka-agents) |
+| `lane:verikora` | c5def5 | The lane of the repository (tools/repos.json of krizaka-agents) |
+| `lane:folioviv` | c5def5 | The lane of the repository (tools/repos.json of krizaka-agents) |
+| `lane:sovkora` | c5def5 | The lane of the repository (tools/repos.json of krizaka-agents) |
+| `lane:security` | c5def5 | The lane of the repository (tools/repos.json of krizaka-agents) |
+| `lane:demandes` | c5def5 | The lane of the repository (tools/repos.json of krizaka-agents) |
+| `repo:<repo>` | ededed | The repository the work is in (one label per repository) |
+
 Replaced on 2026-10-11 (issues migrated): `P0`/`P1`/`P2` → `priority:*`; `bug` → `type:bug`; `enhancement` →
 `type:feature`; `documentation` → `type:docs`; `backend`/`frontend`/`architecture`/`dx`/`payments`/`security`/`media-engine`
 → `area:*`; `prod-readiness` → the milestones.

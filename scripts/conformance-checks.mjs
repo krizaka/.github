@@ -18,6 +18,7 @@ import { callerPermissionProblems } from "./caller-permissions.mjs";
 import { orgSecretVerdict, secretUsage } from "./org-secrets.mjs";
 import { ownTestRuns } from "./own-test-runs.mjs";
 import { byCodePoint, isPackageManifest, isTestConfig, WORKFLOW_PATH } from "./conformance-basics.mjs";
+import { dependabotLabelProblems, labelsFor, missingLabels, ownCatalogue } from "./org-labels.mjs";
 
 /** A workflow step that installs Playwright's browsers. */
 const PLAYWRIGHT_INSTALL = /playwright(?:@[\w.^~-]+)?\s+install\b/;
@@ -312,6 +313,19 @@ const CHECKS = {
     const workflows = await Promise.all(snap.paths.filter((p) => WORKFLOW_PATH.test(p)).map(async (p) => ({ path: p, text: (await snap.read(p)) ?? "" })));
     const mergeQueue = snap.mergeGuard ? (await snap.mergeGuard()).mergeQueue : false;
     return queueReportsVerdict(await snap.requiredChecks(), workflows, { mergeQueue });
+  },
+  // The repository holds every label of LABELS.md (krizaka-internal#7078). `labels` is absent offline: nothing to prove.
+  "labels-present": async (_check, snap) => {
+    if (!snap.labels) return unread("the labels of the repository");
+    const missing = missingLabels(labelsFor(ownCatalogue(), snap.name), await snap.labels());
+    return verdict(missing.length === 0, `${missing.length} label(s) missing, e.g. ${missing.slice(0, 5).join(", ")}; run the label sync`);
+  },
+  // Each `updates` entry of dependabot.yml names area:deps, type:chore, repo:<repo> and lane:<lane> (krizaka-internal#7078).
+  "dependabot-labels": async (check, snap) => {
+    const path = check.paths.find((p) => snap.paths.includes(p));
+    if (!path) return { ok: false, why: `no ${check.paths[0]}` };
+    const problems = dependabotLabelProblems((await snap.read(path)) ?? "", { repo: snap.name, lane: snap.lane });
+    return verdict(problems.length === 0, `${path}: ${problems.slice(0, 3).join("; ")}`);
   },
   // Every language of the repository has its formatter declared and run in CI (krizaka-internal#2813): scripts/format-declared.mjs.
   "format-declared": async (_check, snap) => formatVerdict(snap),
