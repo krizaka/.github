@@ -707,7 +707,7 @@ jobs:
         run: |
           major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')"
           [ "${major:-0}" -ge 26 ] || { echo "::error::Xcode 26 or later is needed, got ${major:-none}"; exit 1; }
-          workspace="$(ls -d ./*.xcworkspace | head -1)"
+          workspace="$(find . -maxdepth 1 -name "*.xcworkspace" | head -1)"
           scheme="$(basename "$workspace" .xcworkspace)"
           xcodebuild build -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 40
 
@@ -742,7 +742,7 @@ jobs:
           # One booted simulator: Maestro picks it without a device flag.
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
-          app="$(ls -d "$RUNNER_TEMP"/derived/Build/Products/Release-iphonesimulator/*.app | head -1)"
+          app="$(find "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)"
           xcrun simctl install "$udid" "$app"
           args=(--format junit --output "$OUT/junit.xml" --test-output-dir "$OUT/screenshots" -e "PERSONA_EMAIL=$DEMO_ACCOUNT_EMAIL" -e "PERSONA_PASSWORD=$DEMO_ACCOUNT_PASSWORD")
           [ -n "$EXCLUDE_TAGS" ] && args+=(--exclude-tags "$EXCLUDE_TAGS")
