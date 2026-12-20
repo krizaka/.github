@@ -39,3 +39,11 @@ test("check names the file and line of a Dockerfile in the tree", () => {
   writeFileSync(join(dir, "Dockerfile"), "FROM alpine\nARG SECURITY_REFRESH\nRUN apk upgrade\n");
   assert.deepEqual(check(dir), []);
 });
+
+test("two builds on one day read the upgrade layer from the cache: same scope, same argument, layers exported on main", () => {
+  assert.match(action, /cache-from: type=gha,scope=\$\{\{ github\.repository \}\}-container/);
+  assert.match(action, /cache-to: .*refs\/heads\/main.*mode=max,scope=\{0\}-container/);
+  assert.doesNotMatch(action, /scope=[^\n]*(github\.sha|run_id|date)/);
+  const refresh = action.match(/id: refresh[\s\S]*?run: (.*)/)[1];
+  assert.equal(refresh, 'echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"');
+});
