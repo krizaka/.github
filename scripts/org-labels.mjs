@@ -132,7 +132,10 @@ async function main(argv) {
     create: (repo, l) => github(base(repo), { method: "POST", body: l }),
     update: (repo, l) => github(`${base(repo)}/${encodeURIComponent(l.name)}`, { method: "PATCH", body: { color: l.color, description: l.description } }),
   });
-  for (const [repo, r] of Object.entries(out)) console.log(`${repo}: ${r.error ? `not synced (${r.error})` : `${r.created} created, ${r.updated} updated`}`);
+  for (const [repo, r] of Object.entries(out)) {
+    const result = r.error ? `not synced (${r.error})` : `${r.created} created, ${r.updated} updated`;
+    console.log(`${repo}: ${result}`);
+  }
   if (Object.values(out).some((r) => r.error)) process.exitCode = 1;
 }
 
