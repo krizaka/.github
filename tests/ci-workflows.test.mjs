@@ -52,7 +52,8 @@ for (const name of WORKFLOWS) {
     assert.ok(gate, "a gate job exists");
     assert.match(gate.text, /^ {4}if: \$\{\{ always\(\) \}\}$/m);
     const needs = gate.text.match(/^ {4}needs: \[(.*)\]$/m)[1].split(",").map((s) => s.trim());
-    const ids = jobs(src).map((j) => j.id).filter((id) => id !== "gate");
+    // The optional `ios` job of mobile-e2e is not in the gate until it has been green on main for a while (krizaka-internal#7403).
+    const ids = jobs(src).map((j) => j.id).filter((id) => id !== "gate" && id !== "ios");
     assert.deepEqual(needs.sort(), ids.sort(), "the gate waits for every other job");
   });
 
