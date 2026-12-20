@@ -17,7 +17,7 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "ci(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1
 
   # krizaka-deploy's one runtime dependency (the YAML parser), locked in deploy/package-lock.json.
@@ -34,7 +34,7 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1
 
   # The architecture tool's dependencies (@krizaka/org, the LikeC4 language services), locked in its package-lock.json: the daily
@@ -52,7 +52,7 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1
 
   # The automation catalogue's two runtime dependencies (the TypeScript compiler and the YAML parser), locked in its package-lock.json.
@@ -74,5 +74,5 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1

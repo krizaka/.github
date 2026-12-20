@@ -87,7 +87,7 @@ test("conditions: kinds, pnpm workspaces, Expo apps, release consumers", async (
 test("the matrix counts red and green per rule and lists what is out of scope", async () => {
   const rules = loadRules().filter((r) => ["security-scan", "dependabot-config"].includes(r.id));
   const cells = await evaluate(rules, [
-    snap("ok", "app", { ".github/workflows/s.yml": call("security-scan.yml"), ".github/dependabot.yml": "v" }),
+    snap("ok", "app", { ".github/workflows/s.yml": call("security-scan.yml"), ".github/dependabot.yml": "version: 2\nupdates:\n  - package-ecosystem: npm\n    labels: [\"area:deps\", \"type:chore\", \"repo:ok\", \"lane:platform\"]\n" }),
     snap("bad", "app", {}),
   ]);
   const summary = summarise(rules, cells);
@@ -365,7 +365,7 @@ test("rules review 2026-11-05: the same-day rollout is for the security rules on
 const fixture = () => {
   const files = {
     ".github/workflows/s.yml": call("security-scan.yml"),
-    ".github/dependabot.yml": "version: 2\n",
+    ".github/dependabot.yml": "version: 2\nupdates:\n  - package-ecosystem: npm\n    labels: [\"area:deps\", \"type:chore\", \"repo:good\", \"lane:platform\"]\n",
     "apps/web/lib/privacy-officer.test.ts": "it('names the officer', () => expect(page).toMatch('confidentialite@krizaka.com'))\n",
     "apps/web/app/[locale]/privacy/page.tsx": "export default function Page() {}\n",
     "docs/rules-register.md": "x\n<!-- org-rules:start -->\n| `security-scan` | a |\n| `privacy-officer` | b |\n<!-- org-rules:end -->\n",
@@ -409,7 +409,7 @@ test("a repository that cannot be read is unknown in every cell, never pass nor 
     throw new Error("socket hang up");
   });
   const out = await evaluate(rules, [throwing]);
-  assert.equal(out.t["dependabot-config"].status, "pass", "file-exists reads no content");
+  assert.equal(out.t["dependabot-config"].status, "unknown", "the labels are read from the file: unreadable is unknown, never pass");
   assert.equal(out.t["security-scan"].status, "fail", "no workflow tracked: a real fail");
   const reading = snapshotOf("r", "app", [".github/workflows/ci.yml"], async () => {
     throw new Error("socket hang up");
