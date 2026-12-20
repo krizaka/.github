@@ -713,13 +713,14 @@ test("node-ci: a proven queue entry analyses with the pull-request run's coverag
 });
 
 // --- mobile-e2e.yml: a capture named by a flow is a proof (krizaka-internal#7402).
-/** The Python capture check embedded in mobile-e2e.yml, written to a temp folder. */
+/** The Python capture check (the workflow-level `CHECK_CAPTURES_PY` variable of mobile-e2e.yml, shared by both jobs), written to a temp folder. */
 function captureChecker(dir) {
   const src = read("mobile-e2e");
-  const start = src.indexOf("<<'PY'\n", src.indexOf("check-captures.py")) + 7;
-  const body = src.slice(start, src.indexOf("\n          PY\n", start));
+  const start = src.indexOf("  CHECK_CAPTURES_PY: |\n") + "  CHECK_CAPTURES_PY: |\n".length;
+  const lines = src.slice(start).split("\n");
+  const end = lines.findIndex((l) => l !== "" && !l.startsWith("    "));
   const path = join(dir, "check-captures.py");
-  writeFileSync(path, body.split("\n").map((l) => l.slice(10)).join("\n"));
+  writeFileSync(path, `${lines.slice(0, end).map((l) => l.slice(4)).join("\n")}\n`);
   return path;
 }
 
@@ -772,4 +773,60 @@ test("mobile-e2e: animations default to off as today (scales set to 0, runner di
   assert.equal(puts.length, 1);
   assert.match(src, /if \[ "\$ANIMATIONS" != "true" \]; then\n\s+for scale in [^\n]+settings put global "\$scale" 0/);
   assert.match(src, /ANIMATIONS: \$\{\{ inputs\.animations \}\}/);
+});
+
+// --- mobile-e2e.yml: the same flows on an iPhone simulator, opt-in (krizaka-internal#7403).
+const iosJob = () => jobs(read("mobile-e2e")).find((j) => j.id === "ios");
+
+test("mobile-e2e ios: the input is off by default, so no macOS job starts unless a caller asks", () => {
+  const src = read("mobile-e2e");
+  assert.match(src, /\n {6}ios:\n {8}description:[^\n]*\n {8}type: boolean\n {8}default: false/);
+  assert.match(src, /\n {6}ios-include-tags:\n {8}description:[^\n]*\n {8}type: string\n {8}default: ""/);
+  assert.match(src, /\n {6}ios-setup-command:\n {8}description:[^\n]*\n {8}type: string\n {8}default: ""/);
+  const job = iosJob().text;
+  assert.match(job, /runs-on: macos-/);
+  assert.match(job, /inputs\.ios\b/);
+  // The Android job never runs on a Mac and the only Mac job is this one.
+  assert.equal((src.match(/runs-on: macos-/g) ?? []).length, 1);
+});
+
+test("mobile-e2e ios: on a PR it needs the `ios` label, on main it runs; a merge-queue entry never starts it", () => {
+  const cond = iosJob().text.match(/^ {4}if: (.+)$/m)[1];
+  assert.match(cond, /inputs\.ios/);
+  assert.match(cond, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(cond, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/);
+  assert.match(cond, /needs\.changes\.outputs\.code != 'false'/);
+});
+
+test("mobile-e2e ios: the gate stays green when the ios job is skipped, and does not depend on it yet", () => {
+  const gate = jobs(read("mobile-e2e")).find((j) => j.id === "gate").text;
+  assert.doesNotMatch(gate, /ios/);
+  assert.equal(runGate("mobile-e2e", E2E({ CODE: "false", E2E: "skipped" })).status, 0);
+});
+
+test("mobile-e2e ios: a timeout, every action pinned by SHA, an unsigned simulator build, Maestro sha256-checked", () => {
+  const job = iosJob().text;
+  assert.match(job, /^ {4}timeout-minutes: \$\{\{ inputs\.timeout-minutes \}\}$/m);
+  for (const m of job.matchAll(/^\s+- uses: (\S+)|^\s+uses: (\S+)/gm)) assert.match(m[1] ?? m[2], /@[0-9a-f]{40}$/, "every action is pinned");
+  assert.match(job, /expo prebuild --platform ios/);
+  assert.match(job, /xcodebuild[^\n]*-sdk iphonesimulator/);
+  assert.match(job, /CODE_SIGNING_ALLOWED=NO/);
+  assert.match(job, /sha256 -c|shasum -a 256 -c/);
+  assert.match(job, /xcrun simctl boot/);
+  assert.doesNotMatch(job, /docker|postgres/i, "the Android setup (Postgres in Docker) is not reused");
+});
+
+test("mobile-e2e ios: the flows selected by ios-include-tags run, then the capture check, then the artifact maestro-e2e-ios", () => {
+  const job = iosJob().text;
+  assert.match(job, /INCLUDE_TAGS: \$\{\{ inputs\.ios-include-tags \}\}/);
+  assert.match(job, /SETUP: \$\{\{ inputs\.ios-setup-command \}\}/);
+  assert.match(job, /maestro test/);
+  assert.ok(job.indexOf("maestro test") < job.indexOf("check-captures.py"), "captures are checked after the flows");
+  assert.match(job, /uses: actions\/upload-artifact@[0-9a-f]{40}[^\n]*\n\s+if: \$\{\{ always\(\) \}\}\n\s+with:\n\s+name: maestro-e2e-ios/);
+});
+
+test("mobile-e2e ios: the demo account is masked and scrubbed here too", () => {
+  const job = iosJob().text;
+  assert.match(job, /::add-mask::\$password/);
+  assert.match(job, /Scrub the demo account from the reports/);
 });
