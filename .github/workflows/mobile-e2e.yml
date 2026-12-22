@@ -405,7 +405,7 @@ jobs:
           # sha256 of maestro.zip of cli-2.11.0 (GitHub release digest); bump the version and this line together.
           expected=5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
           [ "$MAESTRO_VERSION" = "2.11.0" ] || { echo "::error::no sha256 pinned for Maestro $MAESTRO_VERSION"; exit 1; }
-          curl --proto "=https" --tlsv1.2 -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          curl --proto "=https" --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
           echo "$expected  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
           echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
@@ -724,7 +724,7 @@ jobs:
           # Same pin as the Android job (2.11.0 fits an Xcode 26 simulator); an Xcode 27 simulator needs 2.12.0 and its new sha256.
           expected=5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
           [ "$MAESTRO_VERSION" = "2.11.0" ] || { echo "::error::no sha256 pinned for Maestro $MAESTRO_VERSION"; exit 1; }
-          curl --proto "=https" --tlsv1.2 -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          curl --proto "=https" --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
           echo "$expected  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
           echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
