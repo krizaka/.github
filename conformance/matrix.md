@@ -1,6 +1,6 @@
 # Conformance matrix
 
-Generated 2026-12-21 09:26 HNE by https://github.com/krizaka/.github/actions/runs/50820759199 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
+Generated 2026-12-22 08:38 HNE by https://github.com/krizaka/.github/actions/runs/51070263515 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
 
 | rule | pass | fail | unknown | manual |
 |---|---:|---:|---:|---:|
@@ -70,27 +70,27 @@ Generated 2026-12-21 09:26 HNE by https://github.com/krizaka/.github/actions/run
 
 | repo | commit | failing rules | unknown |
 |---|---|---|---|
-| .github | 660fa3b | commit-trailers-required, org-labels, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
-| folioviv | f72b902 | commit-trailers-required, dependabot-config, org-labels, release-propagation, journeys, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
-| kridoc | 72d05aa | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, product-readme | none |
-| krizaka-agents | e9a1792 | commit-trailers-required, shared-ci, no-inline-sonar, dependabot-config, org-labels, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
-| krizaka-agents-site | a9aae3d | commit-trailers-required, dependabot-config, org-labels, time-limits, tests-in-shared-ci, product-readme | none |
-| krizaka-blog | d693d6c | commit-trailers-required, dependabot-config, org-labels, release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
+| .github | 1afcafd | commit-trailers-required, org-labels, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
+| folioviv | 928224c | commit-trailers-required, dependabot-config, org-labels, release-propagation, journeys, required-checks-report-in-queue, public-no-amount, product-status-word, no-public-email, product-readme | none |
+| kridoc | b2073c2 | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, product-readme | none |
+| krizaka-agents | 6893711 | commit-trailers-required, shared-ci, no-inline-sonar, dependabot-config, org-labels, agents-anti-slop, no-departed-product, prepush-format-security, agents-template, org-secret-scoped, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
+| krizaka-agents-site | 225c71e | commit-trailers-required, dependabot-config, org-labels, time-limits, tests-in-shared-ci, product-readme | none |
+| krizaka-blog | 9fb2b88 | commit-trailers-required, dependabot-config, org-labels, release-propagation, time-limits, site-kit-current, site-no-raw-colour, product-readme | none |
 | krizaka-cla-signatures | 80e8eb8 | product-readme | none |
-| krizaka-com | b3745a5 | commit-trailers-required, ci-commit-identity, dependabot-config, org-labels, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, product-status-word, site-no-raw-colour, site-bird-from-org, product-readme | none |
-| krizaka-coming-soon | c3ff3bb | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
-| krizaka-infra | b992a1c | commit-trailers-required, dependabot-config, org-labels, time-limits, no-self-issues, docs-map, tests-in-shared-ci, product-readme | none |
-| krizaka-internal | ae51a79 | product-readme | none |
-| krizaka-java | 740a743 | commit-trailers-required, dependabot-config, org-labels, release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, tests-in-shared-ci, product-readme | none |
-| krizaka-lab | 5094a6b | dependabot-config, org-labels, release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
-| krizaka-rust | 916855d | no-inline-sonar, dependabot-config, org-labels, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, tests-in-shared-ci, product-readme | none |
-| krizaka-social | e00dfbc | commit-trailers-required, dependabot-config, org-labels, dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
-| krizaka-template | e05aa5b | product-readme | none |
-| krizaka-ts | d9b465b | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current | none |
-| krizaka-ui | ca53380 | dependabot-config, org-labels, agents-anti-slop, release-propagation, formatter, prepush-format-security, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, product-readme | none |
-| krizaka-ui-builder | 2c21bf3 | dependabot-config, org-labels, agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
+| krizaka-com | dbaf25d | commit-trailers-required, ci-commit-identity, dependabot-config, org-labels, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, product-status-word, site-no-raw-colour, site-bird-from-org, product-readme | none |
+| krizaka-coming-soon | 3b06e13 | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, release-propagation, required-checks-report-in-queue, site-kit-current, product-readme | none |
+| krizaka-infra | 7e7d62a | commit-trailers-required, dependabot-config, org-labels, time-limits, no-self-issues, docs-map, tests-in-shared-ci, product-readme | none |
+| krizaka-internal | b9d9a4b | product-readme | none |
+| krizaka-java | 825594f | commit-trailers-required, dependabot-config, org-labels, release-propagation, time-limits, site-kit-current, pages-site-shared-workflow, tests-in-shared-ci, product-readme | none |
+| krizaka-lab | 449a453 | dependabot-config, org-labels, release-propagation, time-limits, required-checks-report-in-queue, docs-map, site-kit-current, pages-site-shared-workflow, product-readme | none |
+| krizaka-rust | 872a221 | no-inline-sonar, dependabot-config, org-labels, time-limits, required-checks-report-in-queue, docs-map, pages-site-shared-workflow, tests-in-shared-ci, product-readme | none |
+| krizaka-social | b7f2a9b | commit-trailers-required, dependabot-config, org-labels, dependabot-automerge, agents-anti-slop, edit-hook, formatter, prepush-format-security, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, product-readme | none |
+| krizaka-template | a910a7a | product-readme | none |
+| krizaka-ts | a5267dc | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, release-propagation, time-limits, required-checks-report-in-queue, site-kit-current | none |
+| krizaka-ui | ae09357 | dependabot-config, org-labels, agents-anti-slop, release-propagation, formatter, prepush-format-security, time-limits, required-checks-report-in-queue, site-kit-current, site-no-raw-colour, product-readme | none |
+| krizaka-ui-builder | 801b215 | dependabot-config, org-labels, agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
 | sovkora | 42157a0 | commit-trailers-required, ci-commit-identity, org-labels, formatter, prepush-format-security, journeys, no-self-issues, tests-in-shared-ci, token-permissions | none |
-| verikora | 9671884 | commit-trailers-required, dependabot-config, org-labels, release-propagation, journeys, required-checks-report-in-queue, no-self-issues, token-permissions, product-readme | none |
+| verikora | 2c1acdd | commit-trailers-required, dependabot-config, org-labels, release-propagation, journeys, required-checks-report-in-queue, no-self-issues, token-permissions, product-readme | none |
 
 Out of scope (paused or archived): krizaka-cla-signatures, krizaka-internal, krizaka-template, krizaka-template-desktop, krizaka-template-web.
 
