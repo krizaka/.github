@@ -9,7 +9,8 @@
     "version",
     "train",
     "observability",
-    "sonar"
+    "sonar",
+    "org"
   ],
   "properties": {
     "$schema": {
@@ -408,6 +409,58 @@
           "enum": [
             "private"
           ]
+        }
+      }
+    },
+    "org": {
+      "description": "The organization's GitHub settings (krizaka-internal#6825, finding A-14 of the 2026-11-18 asset audit): which Actions may run and whether members may create public repositories. Compared with the live org by scripts/org-settings-drift.mjs, read-only; an org owner applies the settings, never the check. The target values are the founder's decision: TO VALIDATE.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actions",
+        "membersCanCreatePublicRepositories"
+      ],
+      "properties": {
+        "actions": {
+          "description": "The Actions permissions of the organization, as `GET /orgs/krizaka/actions/permissions` and its `selected-actions` answer them.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowedActions",
+            "githubOwnedAllowed",
+            "verifiedAllowed",
+            "patternsAllowed"
+          ],
+          "properties": {
+            "allowedActions": {
+              "description": "Which actions and reusable workflows the org's repositories may use: all, local_only (this org's own) or selected (the allow-list below).",
+              "type": "string",
+              "enum": [
+                "all",
+                "local_only",
+                "selected"
+              ]
+            },
+            "githubOwnedAllowed": {
+              "description": "With allowedActions selected: whether actions created by GitHub (actions/*) are allowed.",
+              "type": "boolean"
+            },
+            "verifiedAllowed": {
+              "description": "With allowedActions selected: whether actions of GitHub Marketplace verified creators are allowed.",
+              "type": "boolean"
+            },
+            "patternsAllowed": {
+              "description": "With allowedActions selected: the extra patterns allowed besides the two switches above. none: the list is empty. A pattern is added here (a founder-reviewed schema change, CODEOWNERS) and in the org setting in the same hour; the check counts the live patterns, it never prints them.",
+              "type": "string",
+              "enum": [
+                "none"
+              ]
+            }
+          }
+        },
+        "membersCanCreatePublicRepositories": {
+          "description": "Whether the organization's members may create public repositories. false: only an owner makes a repository public.",
+          "type": "boolean"
         }
       }
     }

@@ -57,5 +57,14 @@
       }
     },
     "privateRepositoryProject": "private"
+  },
+  "org": {
+    "actions": {
+      "allowedActions": "selected",
+      "githubOwnedAllowed": true,
+      "verifiedAllowed": false,
+      "patternsAllowed": "none"
+    },
+    "membersCanCreatePublicRepositories": false
   }
 }
