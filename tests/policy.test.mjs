@@ -142,3 +142,30 @@ test("observability: a live environment has its console, a to-create one has non
     assert.equal(env.state === "live", "console" in env, `${name}: live ⇔ console`);
   }
 });
+
+// Org settings (krizaka-internal#6825, finding A-14): the Actions and repository-creation settings, written as data.
+test("org: a policy without the org section, or without one of its keys, is refused", () => {
+  const { org, ...noOrg } = good;
+  assert.match(problems(schema, noOrg).join(), /« org » is required/);
+  const { membersCanCreatePublicRepositories, ...partial } = good.org;
+  assert.match(problems(schema, { ...good, org: partial }).join(), /« membersCanCreatePublicRepositories » is required/);
+  const { allowedActions, ...noMode } = good.org.actions;
+  assert.match(problems(schema, { ...good, org: { ...good.org, actions: noMode } }).join(), /« allowedActions » is required/);
+});
+
+test("org: the committed section says selected actions, GitHub-owned only, no public repository by members", () => {
+  const policy = loadPolicy();
+  assert.equal(getValue(policy, "org.actions.allowedActions"), "selected");
+  assert.equal(getValue(policy, "org.actions.githubOwnedAllowed"), true);
+  assert.equal(getValue(policy, "org.actions.verifiedAllowed"), false);
+  assert.equal(getValue(policy, "org.actions.patternsAllowed"), "none");
+  assert.equal(getValue(policy, "org.membersCanCreatePublicRepositories"), false);
+});
+
+test("org: a mode out of its set, a wrong type and an unknown key are refused", () => {
+  const withActions = (patch) => ({ ...good, org: { ...good.org, actions: { ...good.org.actions, ...patch } } });
+  assert.match(problems(schema, withActions({ allowedActions: "everything" })).join(), /must be one of all, local_only, selected/);
+  assert.match(problems(schema, withActions({ verifiedAllowed: "no" })).join(), /expected boolean/);
+  assert.match(problems(schema, withActions({ extra: 1 })).join(), /unknown key « extra »/);
+  assert.match(problems(schema, { ...good, org: { ...good.org, membersCanCreatePublicRepositories: 1 } }).join(), /expected boolean/);
+});
