@@ -1,8 +1,8 @@
 # Automation catalogue
 
-Generated 2026-12-21T14:21:30.952Z by https://github.com/krizaka/.github/actions/runs/50820759199 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
+Generated 2026-12-22T13:33:13.227Z by https://github.com/krizaka/.github/actions/runs/51070263515 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
 
-**1245 units.**
+**1246 units.**
 
 ## By kind
 
@@ -15,7 +15,7 @@ Generated 2026-12-21T14:21:30.952Z by https://github.com/krizaka/.github/actions
 | dev tool | 220 |
 | generator | 82 |
 | git hook | 18 |
-| library | 311 |
+| library | 312 |
 | one-off | 17 |
 
 ## By type
@@ -27,7 +27,7 @@ Generated 2026-12-21T14:21:30.952Z by https://github.com/krizaka/.github/actions
 | entrypoint | 9 |
 | hook-config | 6 |
 | npm-script | 164 |
-| script | 745 |
+| script | 746 |
 | template | 8 |
 | workflow | 274 |
 
@@ -40,7 +40,7 @@ Generated 2026-12-21T14:21:30.952Z by https://github.com/krizaka/.github/actions
 | .github | 234 | 17 | 3 | 12 | 5 | 4 | 0 |
 | krizaka-agents | 67 | 30 | 0 | 4 | 0 | 7 | 0 |
 | folioviv | 102 | 24 | 4 | 2 | 2 | 3 | 2 |
-| verikora | 117 | 24 | 3 | 0 | 1 | 2 | 3 |
+| verikora | 118 | 24 | 3 | 0 | 1 | 2 | 3 |
 | krizaka-com | 94 | 16 | 1 | 2 | 2 | 1 | 2 |
 | krizaka-blog | 68 | 10 | 3 | 1 | 3 | 0 | 1 |
 | krizaka-ts | 61 | 5 | 3 | 1 | 1 | 1 | 4 |
@@ -279,7 +279,6 @@ Generated 2026-12-21T14:21:30.952Z by https://github.com/krizaka/.github/actions
 
 | Day | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2026-12-05 | 1711 | 273 | 55 | 56 | 95 | 34 | 20 |
 | 2026-12-06 | 1726 | 274 | 56 | 56 | 96 | 34 | 20 |
 | 2026-12-07 | 1739 | 282 | 57 | 56 | 97 | 34 | 20 |
 | 2026-12-08 | 1748 | 281 | 57 | 56 | 101 | 33 | 20 |
@@ -293,3 +292,4 @@ Generated 2026-12-21T14:21:30.952Z by https://github.com/krizaka/.github/actions
 | 2026-12-19 | 1244 | 226 | 52 | 45 | 23 | 37 | 20 |
 | 2026-12-20 | 1249 | 226 | 52 | 45 | 23 | 37 | 20 |
 | 2026-12-21 | 1245 | 223 | 52 | 45 | 23 | 37 | 18 |
+| 2026-12-22 | 1246 | 223 | 52 | 45 | 23 | 37 | 18 |
