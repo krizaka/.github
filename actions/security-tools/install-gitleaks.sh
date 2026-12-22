@@ -42,7 +42,7 @@ else
   verified || { rm -f "${archive}"; echo "gitleaks ${version}: sha256 mismatch" >&2; exit 1; }
 fi
 
-work="$(mktemp -d)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/gitleaks.XXXXXX")"
 tar -xzf "${archive}" -C "${work}" gitleaks
 # shellcheck disable=SC2086 # sudo_cmd is empty or the single word "sudo"
 ${sudo_cmd} install -m 755 "${work}/gitleaks" "${dest}/gitleaks"
