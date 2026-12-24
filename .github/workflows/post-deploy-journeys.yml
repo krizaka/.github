@@ -129,6 +129,7 @@ jobs:
           JOURNEY_PERSONA_PASSWORD: ${{ secrets.persona-password }}
           JOURNEY_PAYMENTS_KEY: ${{ secrets.payments-test-key }}
           TOOLS: ${{ github.workspace }}/.org-tools
+        shell: bash
         run: node "${TOOLS}/scripts/journeys.mjs" preflight 2>&1 | tee -a "${RUNNER_TEMP}/journeys.log"
 
       - name: Wait until the deploy serves the commit
@@ -137,6 +138,7 @@ jobs:
           VERSION_URL: ${{ inputs.version-url }}
           EXPECT: ${{ inputs.expect }}
           TOOLS: ${{ github.workspace }}/.org-tools
+        shell: bash
         run: node "${TOOLS}/scripts/post-deploy.mjs" wait --version-url "${VERSION_URL}" --expect "${EXPECT}" 2>&1 | tee -a "${RUNNER_TEMP}/journeys.log"
 
       - name: Set up the runner
@@ -160,6 +162,7 @@ jobs:
       - name: The verdict, from the report (nothing ran, skipped, flaky are red)
         env:
           TOOLS: ${{ github.workspace }}/.org-tools
+        shell: bash
         run: node "${TOOLS}/scripts/journeys.mjs" report --json journeys-report.json --out "${RUNNER_TEMP}/summary.md" 2>&1 | tee -a "${RUNNER_TEMP}/journeys.log"
 
       - name: Upload the report and the films

@@ -30,6 +30,7 @@ jobs:
       - name: Measure (per-repository and per-job, bounded collection)
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           node scripts/ci-speed.mjs --jobs --json > ci-speed.json
           node scripts/ci-speed.mjs --from ci-speed.json | tee -a "$GITHUB_STEP_SUMMARY"

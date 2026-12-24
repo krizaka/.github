@@ -54,6 +54,7 @@ jobs:
           owner: krizaka # zizmor: ignore[github-app] the check reads the visibility of every repository of the org, by design
           permission-metadata: read
       - id: drift
+        shell: bash
         run: node scripts/sonar-drift.mjs 2>&1 | tee drift.log; exit "${PIPESTATUS[0]}" # zizmor: ignore[github-app] the token is read-only (metadata)
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
