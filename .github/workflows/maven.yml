@@ -132,6 +132,8 @@ jobs:
     with:
       ignore: ${{ inputs.ignore }}
       full-on-default-push: ${{ inputs.sonar }}
+      # No job here reads `proven-run`: a queue entry proven by a pull-request run would get the light scan (no coverage) under the full gate.
+      reuse-pr-run: false
 
   verify:
     name: Verify (tests, javadoc, sources)

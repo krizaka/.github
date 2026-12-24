@@ -669,6 +669,17 @@ test("node-ci: a proven queue entry analyses with the pull-request run's coverag
   assert.match(job("verify"), /name: sonar-coverage\n(?: {10}.*\n)*? {10}retention-days: 7$/m, "the coverage outlives a PR enqueued the next day");
 });
 
+// The light scan has no coverage and, outside a pull request, the full gate: on a proven queue entry (`code` is false) it would
+// fail the new-code coverage condition. A workflow either keeps it off such an entry, or does not reuse the pull-request run.
+for (const name of ["node-ci", "maven"]) {
+  test(`${name}: a merge-queue entry proven by a pull-request run never gets the light scan`, () => {
+    const job = (id) => jobs(read(name)).find((j) => j.id === id).text;
+    const lightSkipsProven = /needs\.changes\.outputs\.proven-run == ''/.test(job("sonar-light"));
+    const neverReuses = /^ {6}reuse-pr-run: false$/m.test(job("changes"));
+    assert.ok(lightSkipsProven || neverReuses, `${name}: sonar-light runs on a proven entry`);
+  });
+}
+
 // --- mobile-e2e.yml: a capture named by a flow is a proof (krizaka-internal#7402).
 /** The Python capture check (the workflow-level `CHECK_CAPTURES_PY` variable of mobile-e2e.yml, shared by both jobs), written to a temp folder. */
 function captureChecker(dir) {
