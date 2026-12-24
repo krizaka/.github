@@ -9,6 +9,7 @@
 // `--update` lowers counts and records a new rule at its current count; it never raises one.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 export function countRuff(text) {
   const counts = {};
@@ -56,17 +57,18 @@ export function compare(baseline, current) {
 const PARSERS = { ruff: countRuff, clippy: countClippy, pyright: countPyright };
 
 function main(argv) {
-  const [tool, input, ...rest] = argv;
-  if (!PARSERS[tool] || !input) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { file: { type: "string", default: "lang-ratchet.json" }, update: { type: "boolean", default: false } } });
+  const [tool, input] = positionals;
+  if (!PARSERS[tool] || !input || positionals.length > 2) {
     console.error("usage: lang-ratchet.mjs <ruff|clippy|pyright> <report> [--file lang-ratchet.json] [--update]");
     return 2;
   }
-  const file = rest.includes("--file") ? rest[rest.indexOf("--file") + 1] : "lang-ratchet.json";
+  const { file } = values;
   const current = PARSERS[tool](readFileSync(input, "utf8"));
   const all = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
   const mine = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(`${tool}:`)));
   const { failures, next } = compare(mine, current);
-  if (rest.includes("--update")) {
+  if (values.update) {
     const others = Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(`${tool}:`)));
     const merged = Object.fromEntries(Object.entries({ ...others, ...next }).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b)));
     writeFileSync(file, `${JSON.stringify(merged, null, 2)}\n`);
