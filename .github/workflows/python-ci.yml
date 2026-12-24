@@ -108,7 +108,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@6dede84de0530a554394b95b88b60e47646e7e17 # main (full-on-default-push, krizaka-internal#4310)
+    uses: krizaka/.github/.github/workflows/changes.yml@f1f1bced05ab3a50ac8586f663e65bc46534f489 # main (full-on-default-push, krizaka-internal#4310)
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -148,7 +148,7 @@ jobs:
       # The repository's folders stay clean (docs/standards/repo-layout.md): once per run, on the lint leg.
       - name: Repository layout
         if: ${{ steps.which.outputs.run == 'true' && matrix.task == 'lint' }}
-        uses: krizaka/.github/actions/repo-layout@6dede84de0530a554394b95b88b60e47646e7e17 # main
+        uses: krizaka/.github/actions/repo-layout@f1f1bced05ab3a50ac8586f663e65bc46534f489 # main
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: ${{ steps.which.outputs.run == 'true' && inputs.package-manager == 'uv' }}
@@ -189,7 +189,7 @@ jobs:
 
       - name: Security tools
         if: ${{ steps.which.outputs.run == 'true' && inputs.security-tools }}
-        uses: krizaka/.github/actions/security-tools@6dede84de0530a554394b95b88b60e47646e7e17 # main
+        uses: krizaka/.github/actions/security-tools@f1f1bced05ab3a50ac8586f663e65bc46534f489 # main
 
       - name: Setup
         if: ${{ steps.which.outputs.run == 'true' && inputs.setup-command != '' }}

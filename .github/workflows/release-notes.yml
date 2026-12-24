@@ -42,7 +42,7 @@ jobs:
           node-version: 22
 
       - id: notes
-        uses: krizaka/.github/actions/release-notes@6dede84de0530a554394b95b88b60e47646e7e17 # main
+        uses: krizaka/.github/actions/release-notes@f1f1bced05ab3a50ac8586f663e65bc46534f489 # main
         with:
           token: ${{ github.token }}
 
