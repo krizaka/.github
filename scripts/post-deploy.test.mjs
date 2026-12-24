@@ -89,8 +89,7 @@ test("the reusable workflow waits, pings the changed URLs only, checks the live 
   assert.ok(workflow.indexOf("post-deploy.mjs changed") < workflow.indexOf("post-deploy.mjs indexnow"));
   assert.ok(workflow.indexOf("post-deploy.mjs indexnow") < workflow.indexOf("krizaka-seo-family --base"));
   assert.match(workflow, /krizaka-seo-family --base "\$\{SITE\}" --host "\$\{SITE\}"/);
-  assert.match(workflow, /issues: write/);
-  assert.match(workflow, /repos\/krizaka\/krizaka-internal\/issues/);
+  assert.match(workflow, /uses: krizaka\/\.github\/actions\/alert-issue@[0-9a-f]{40} # main/, "the alert is filed in krizaka-internal by the shared action");
   assert.doesNotMatch(workflow, /repos\/\$\{GITHUB_REPOSITORY\}\/issues/, "never on the site's own repository");
   assert.doesNotMatch(workflow, /\bsleep\s+\d/, "no fixed sleep");
   assert.doesNotMatch(workflow, /gh issue (list|create)|gh search/, "REST only (GraphQL quota)");

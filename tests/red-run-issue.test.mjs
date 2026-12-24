@@ -170,3 +170,23 @@ test("actions/alert-issue passes the alert key to the script", () => {
   assert.match(action, /ALERT_KEY: \$\{\{ inputs\.alert-key \}\}/);
   assert.match(action, /--alert-key/);
 });
+
+// The three alert workflows wrote their own filer and looked for the open issue in one page of 100 (krizaka-internal has
+// thousands of open issues): an alert older than that page was opened again. They file through actions/alert-issue, one key per site.
+const ALERT_WORKFLOWS = {
+  "post-deploy": { title: "fix(deploy): post-deploy check failing: ${host}", key: /key=post-deploy\/\$\{host\}/ },
+  "post-deploy-journeys": { title: "fix(journeys): post-deploy journeys red: ${PRODUCT} ${TARGET}", key: /key=post-deploy-journeys\/\$\{PRODUCT\}\/\$\{TARGET\}/ },
+  "seo-family": { title: "fix(seo): SEO family check failing: ${{ matrix.host }}", key: /alert-key: seo-family\/\$\{\{ matrix\.host \}\}/ },
+};
+
+for (const [name, want] of Object.entries(ALERT_WORKFLOWS)) {
+  test(`${name}.yml files its alert through actions/alert-issue with one key per site, its title unchanged`, () => {
+    const text = readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+    assert.match(text, /uses: krizaka\/\.github\/actions\/alert-issue@[0-9a-f]{40} # main/);
+    assert.match(text, /^ {10}alert-key: \S/m, "an alert key");
+    assert.match(text, want.key);
+    assert.ok(text.includes(want.title), `the title « ${want.title} »`);
+    assert.doesNotMatch(text, /per_page=100|gh issue list|gh api "?repos\/krizaka\/krizaka-internal\/issues/, "no hand-written lookup or filer");
+    assert.doesNotMatch(text, /issues: write/, "the caller grants nothing for the alert: the action mints its own token");
+  });
+}

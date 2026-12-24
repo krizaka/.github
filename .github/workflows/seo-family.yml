@@ -1,6 +1,6 @@
 # The Krizaka family SEO guard, daily (krizaka-com AGENTS §2.4).
-# Runs `krizaka-seo-family` (shipped by @krizaka/config at an exact version) against every indexed site and opens (or comments on) one issue
-# per site when it fails. Since 2026-10-21 (epic #119) the products' public addresses are www.<product>.com (indexed)
+# Runs `krizaka-seo-family` (shipped by @krizaka/config at an exact version) against every indexed site and files one alert
+# per site in krizaka-internal when it fails (actions/alert-issue). Since 2026-10-21 (epic #119) the products' public addresses are www.<product>.com (indexed)
 # and dev.<product>.com is checked as a development host (the dev app itself since 2026-11-06): robots Disallow, noindex. The live DigitalOcean spec has twice drifted to APP_SEARCH_INDEXING=off (noindex +
 # Disallow: /), which hid a site from Google: this is the alarm. Fix the live spec with doctl and the repo's .do/app.yaml.
 name: SEO family
@@ -59,24 +59,12 @@ jobs:
           HOST: ${{ matrix.host }}
           ARGS: ${{ matrix.args }}
 
-      - id: alert-app
-        if: steps.seo.outputs.code != '0'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: krizaka-internal
-          permission-issues: write
-
-      - name: Open or update the internal issue on failure (never a public one)
+      - name: The alert's body
         if: steps.seo.outputs.code != '0'
         env:
-          GH_TOKEN: ${{ steps.alert-app.outputs.token }}
           HOST: ${{ matrix.host }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title=".github · fix(seo): SEO family check failing: ${HOST}"
           {
             echo "The daily check of \`${HOST}\` failed (${RUN_URL})."
             echo
@@ -86,9 +74,17 @@ jobs:
             head -c 6000 seo.log
             echo '```'
           } > body.md
-          n=$(gh issue list --repo krizaka/krizaka-internal --state open --search "\"$title\" in:title" --json number -q '.[0].number')
-          if [ -n "$n" ]; then gh issue comment "$n" --repo krizaka/krizaka-internal --body-file body.md
-          else gh api repos/krizaka/krizaka-internal/issues -f title="$title" -f "labels[]=repo:.github" -f "labels[]=lane:platform" -f "labels[]=type:fix" -F body=@body.md; fi
+
+      - name: File the alert in krizaka-internal (one per site; never a public issue)
+        if: steps.seo.outputs.code != '0'
+        uses: krizaka/.github/actions/alert-issue@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          title: ".github · fix(seo): SEO family check failing: ${{ matrix.host }}"
+          body-file: body.md
+          labels: repo:.github,lane:platform,type:fix
+          alert-key: seo-family/${{ matrix.host }}
 
       - name: Fail the job
         if: steps.seo.outputs.code != '0'
