@@ -91,3 +91,16 @@ test("curl check: this repository's own actions and workflows are clean", () => 
   assert.deepEqual(check(root), []);
   assert.deepEqual(curlProblems("# curl x\n"), []);
 });
+
+test("security-tools action: no step leaves a post hook, since security-scan's zizmor job deletes the action's folder before the job ends", () => {
+  // A post hook (actions/cache's save) runs after `rm -rf .krizaka-guards` and fails: « Can't find 'action.yml' » (.github#993).
+  // restore and save are their own steps; any other action used here must be judged against that job first.
+  const POST_FREE = ["actions/cache/restore@", "actions/cache/save@"];
+  const action = readFileSync(join(root, "actions/security-tools/action.yml"), "utf8");
+  const uses = [...action.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
+  assert.ok(uses.length > 0, "the action restores the gitleaks archive from the cache");
+  assert.deepEqual(
+    uses.filter((u) => !POST_FREE.some((p) => u.startsWith(p))),
+    [],
+  );
+});
