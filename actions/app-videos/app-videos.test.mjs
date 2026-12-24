@@ -105,7 +105,7 @@ test("the manifest names the pull zone the clips were uploaded to", async () => 
   };
   const other = await published({ MEDIA_CDN_HOSTNAME: "cdn.example" });
   assert.equal(other.cdn, "https://cdn.example");
-  assert.ok(other.sent.every((l) => l.includes("https://cdn.example/")), "the same host as the lines it logs");
+  assert.ok(other.sent.every((l) => new URL(l.match(/https:\/\/\S+/)[0]).host === "cdn.example"), "the same host as the lines it logs");
   assert.equal((await published({})).cdn, "https://krizaka-assets.b-cdn.net");
 });
 

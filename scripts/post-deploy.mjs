@@ -13,7 +13,6 @@
    Pure helpers are exported and tested (tests/post-deploy.test.mjs). Nothing here reads a secret: the IndexNow key is public by design. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
 
 /** The `<url>` entries of a sitemap as { loc: lastmod }. */
 export function sitemapEntries(xml) {
@@ -109,29 +108,22 @@ export async function waitForBuild({
   );
 }
 
-/** The flags of the three commands; a command reads its own and says which one it misses. */
-const FLAGS = {
-  "version-url": { type: "string" },
-  expect: { type: "string" },
-  "timeout-min": { type: "string", default: "25" },
-  "interval-s": { type: "string", default: "20" },
-  site: { type: "string" },
-  state: { type: "string" },
-  out: { type: "string", default: "changed.json" },
-  key: { type: "string" },
-  urls: { type: "string" },
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : process.argv[i + 1];
 };
-const need = (flags, name) => {
-  if (!flags[name]) throw new Error(`--${name} is required`);
-  return flags[name];
+const need = (name) => {
+  const v = arg(name);
+  if (!v) throw new Error(`--${name} is required`);
+  return v;
 };
 
-async function cmdWait(flags) {
+async function cmdWait() {
   const tries = await waitForBuild({
-    url: need(flags, "version-url"),
-    expect: need(flags, "expect"),
-    timeoutMs: Number(flags["timeout-min"]) * 60000,
-    intervalMs: Number(flags["interval-s"]) * 1000,
+    url: need("version-url"),
+    expect: need("expect"),
+    timeoutMs: Number(arg("timeout-min", "25")) * 60000,
+    intervalMs: Number(arg("interval-s", "20")) * 1000,
   });
   console.log(
     `wait: the live site serves the new build (${tries} ${tries === 1 ? "try" : "tries"})`,
@@ -146,15 +138,15 @@ function readState(stateFile) {
   }
 }
 
-async function cmdChanged(flags) {
-  const site = need(flags, "site");
-  const stateFile = need(flags, "state");
+async function cmdChanged() {
+  const site = need("site");
+  const stateFile = need("state");
   const res = await get(`${site}/sitemap.xml`);
   if (res.status !== 200)
     throw new Error(`${site}/sitemap.xml: HTTP ${res.status}`);
   const after = sitemapEntries(res.body);
   const urls = changedUrls(readState(stateFile), after);
-  writeFileSync(flags.out, JSON.stringify(urls));
+  writeFileSync(arg("out", "changed.json"), JSON.stringify(urls));
   writeFileSync(stateFile, JSON.stringify(after));
   console.log(
     `changed: ${urls.length} of ${Object.keys(after).length} URLs are new or changed`,
@@ -173,10 +165,10 @@ async function submittable(site, key) {
   return null;
 }
 
-async function cmdIndexnow(flags) {
-  const site = need(flags, "site");
-  const key = need(flags, "key");
-  const urls = JSON.parse(readFileSync(need(flags, "urls"), "utf8"));
+async function cmdIndexnow() {
+  const site = need("site");
+  const key = need("key");
+  const urls = JSON.parse(readFileSync(need("urls"), "utf8"));
   if (urls.length === 0)
     return console.log("indexnow: no URL changed, nothing to submit");
   const skip = await submittable(site, key);
@@ -197,10 +189,9 @@ async function cmdIndexnow(flags) {
 const COMMANDS = { wait: cmdWait, changed: cmdChanged, indexnow: cmdIndexnow };
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: FLAGS });
-  const run = COMMANDS[positionals[0]];
+  const run = COMMANDS[process.argv[2]];
   if (!run) throw new Error("usage: post-deploy.mjs wait|changed|indexnow …");
-  await run(values);
+  await run();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

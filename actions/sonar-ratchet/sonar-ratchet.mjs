@@ -15,7 +15,6 @@
 // never raises one (a new file is written with the current counts). Needs only Node 22+ and the org token in the environment; it is never printed.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 
 const HOST = "https://sonarcloud.io";
 const SEVERITIES = ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"];
@@ -59,6 +58,8 @@ export function lowered(now, baseline) {
   return Object.fromEntries(KEYS.map((k) => [k, k in baseline ? Math.min(now[k], baseline[k]) : now[k]]));
 }
 
+const arg = (argv, name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+
 export function projectOf(file, properties) {
   if (file?.project) return file.project;
   const line = (properties ?? "").split("\n").map((l) => l.trim()).find((l) => l.startsWith("sonar.projectKey"));
@@ -66,15 +67,14 @@ export function projectOf(file, properties) {
 }
 
 export async function main(argv, { get, read = readFileSync, write = writeFileSync, exists = existsSync, log = console.log } = {}) {
-  const { values } = parseArgs({ args: argv, options: { baseline: { type: "string", default: "sonar-ratchet.json" }, "pull-request": { type: "string" }, update: { type: "boolean", default: false } } });
-  const path = values.baseline;
-  const update = values.update;
+  const path = arg(argv, "--baseline") ?? "sonar-ratchet.json";
+  const update = argv.includes("--update");
   const file = exists(path) ? JSON.parse(read(path, "utf8")) : null;
   const props = exists("sonar-project.properties") ? read("sonar-project.properties", "utf8") : "";
   const project = projectOf(file, props);
   if (!project) { log("::error::no Sonar project: set `project` in sonar-ratchet.json or sonar.projectKey in sonar-project.properties"); return 2; }
   if (!file && !update) { log(`::error::no ${path}: run \`node sonar-ratchet.mjs --update\` once and commit it`); return 1; }
-  const pullRequest = values["pull-request"] || undefined;
+  const pullRequest = arg(argv, "--pull-request") || undefined;
   const now = await current(get, project, { pullRequest });
   const baseline = file?.counts ?? {};
   if (update) {

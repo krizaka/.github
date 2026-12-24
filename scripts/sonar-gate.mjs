@@ -9,7 +9,6 @@
 // release the full gate still fails: A/A/A stays the target before production. Anything unreadable fails (closed).
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 
 /** The quality-gate metrics that block a pull request: the Security rating and the vulnerabilities that make it. */
 export const SECURITY = /^(new_)?(security_rating|vulnerabilities)$/;
@@ -56,13 +55,13 @@ async function get(url, token) {
 }
 
 export async function main(argv, { token = process.env.SONAR_TOKEN, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  const { report: reportFile } = parseArgs({ args: argv, options: { report: { type: "string" } } }).values;
-  if (!reportFile || !token) {
+  const at = argv.indexOf("--report");
+  if (at < 0 || !token) {
     console.log("::error::sonar-gate: --report <report-task.txt> and the Sonar token are required");
     return 1;
   }
   try {
-    const report = parseReport(readFileSync(reportFile, "utf8"));
+    const report = parseReport(readFileSync(argv[at + 1], "utf8"));
     let task = null;
     for (let i = 0; i < 30; i++) {
       task = (await get(report.ceTaskUrl, token)).task;

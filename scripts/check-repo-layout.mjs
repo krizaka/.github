@@ -22,7 +22,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 import { globToRegExp } from "./ci-scope.mjs";
 
 export const CONFIG_FILE = ".repo-layout.json";
@@ -254,16 +253,16 @@ export function readConfig(root) {
 }
 
 function main(argv) {
-  const { values } = parseArgs({ args: argv, options: { root: { type: "string", default: "." }, kind: { type: "string" }, json: { type: "boolean", default: false } } });
-  const root = resolve(values.root);
+  const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+  const root = resolve(arg("--root") ?? ".");
   let config;
   try { config = readConfig(root); } catch (error) {
     console.error(`${CONFIG_FILE} is not valid JSON: ${error.message}`);
     return 1;
   }
-  if (values.kind) config.kind = values.kind;
+  if (arg("--kind")) config.kind = arg("--kind");
   const { kind, violations } = checkLayout(trackedFiles(root), config);
-  if (values.json) {
+  if (argv.includes("--json")) {
     console.log(JSON.stringify({ kind, violations }, null, 2));
   } else if (violations.length === 0) {
     console.log(`repo-layout: clean (${kind})`);

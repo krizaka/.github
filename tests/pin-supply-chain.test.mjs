@@ -121,7 +121,7 @@ test("Dependabot reads every folder that pins an action", () => {
   const directories = JSON.parse(entry.match(/^ {4}directories: (\[.*\])$/m)[1]);
   assert.deepEqual(directories, ["/", "/actions/*", "/workflow-templates"]);
   // What each entry reads: the files directly in the folder (`/` is .github/workflows, `*` is one folder name).
-  const reads = directories.map((dir) => new RegExp(`^${dir === "/" ? ".github/workflows" : dir.slice(1).replace("*", "[^/]+")}/[^/]+$`));
+  const reads = directories.map((dir) => new RegExp(`^${dir === "/" ? ".github/workflows" : dir.slice(1).replaceAll("*", "[^/]+")}/[^/]+$`));
   const tracked = execFileSync("git", ["ls-files", "*.yml", "*.yaml"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
   const pinning = tracked.filter((path) => /^\s*(?:- )?uses: [^.\s][^\s]*@[0-9a-f]{40}/m.test(read(path)));
   for (const read of reads) assert.ok(pinning.some((path) => read.test(path)), `${read} reads a file that pins an action`);

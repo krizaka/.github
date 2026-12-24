@@ -9,7 +9,6 @@
 // Reads/writes GitHub with the agents' app credential from the environment (issues: write on krizaka-internal).
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 import { isSecurity, loadRules } from "./conformance.mjs";
 
 export const MARKER = "<!-- krizaka-conformance -->";
@@ -90,9 +89,9 @@ async function openIssues() {
 }
 
 export async function main(argv) {
-  const { values } = parseArgs({ args: argv, options: { matrix: { type: "string", default: "matrix.json" }, apply: { type: "boolean", default: false } } });
-  const matrix = JSON.parse(readFileSync(values.matrix, "utf8"));
-  const apply = values.apply;
+  const at = argv.indexOf("--matrix");
+  const matrix = JSON.parse(readFileSync(at < 0 ? "matrix.json" : argv[at + 1], "utf8"));
+  const apply = argv.includes("--apply");
   const rules = loadRules();
   const reds = redByRepo(matrix.cells, rules);
   const open = await openIssues();

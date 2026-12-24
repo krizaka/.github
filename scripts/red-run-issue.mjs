@@ -13,7 +13,6 @@
 // GH_TOKEN: the agents' app token with issues: write on the target repository.
 import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 
 export const titleOf = (guard) => `.github · fix(guards): the scheduled guard ${guard} is red`;
 
@@ -109,25 +108,27 @@ export async function alertByKey({ api, repo, key, state, title, body, labels, r
   return step;
 }
 
+const flag = (argv, name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback);
+
 const describe = (step) => (step.number ? `${step.action} #${step.number}` : step.action);
 const readBody = (bodyFile, fallback) => (bodyFile && existsSync(bodyFile) ? readFileSync(bodyFile, "utf8") : fallback());
 const readLog = (logFile) => (logFile && existsSync(logFile) ? readFileSync(logFile, "utf8") : "");
 
 /** One issue per alert key (see alertByKey): the by-key path of main. */
-async function fileByKey({ dryRun, api, repo, alertKey, state, title, bodyFile, guard, labels, runUrl }) {
+async function fileByKey({ argv, api, repo, alertKey, state, title, bodyFile, guard, labels, runUrl }) {
   const body = readBody(bodyFile, () => bodyOf({ guard: guard ?? title, runUrl, log: "" }));
-  const step = await alertByKey({ api, repo, key: alertKey, state, title, body, labels, runUrl, dryRun });
+  const step = await alertByKey({ api, repo, key: alertKey, state, title, body, labels, runUrl, dryRun: argv.includes("--dry-run") });
   console.log(`${alertKey} ${state}: ${describe(step)} in ${repo}`);
 }
 
 /** The title-dedupe path of main: one open issue per title. */
-async function fileByTitle({ dryRun, api, repo, state, title, guard, bodyFile, logFile, labels, runUrl }) {
+async function fileByTitle({ argv, api, repo, state, title, guard, bodyFile, logFile, labels, runUrl }) {
   const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "${title}"`);
   const found = await api(`/search/issues?q=${q}`);
   const step = plan({ state, open: found.items.find((i) => i.title === title) });
   const body = readBody(bodyFile, () => bodyOf({ guard: guard ?? title, runUrl, log: readLog(logFile) }));
   console.log(`${guard} ${state}: ${describe(step)} in ${repo}`);
-  if (dryRun || step.action === "none") {
+  if (argv.includes("--dry-run") || step.action === "none") {
     return;
   }
   const send = (path, method, payload) => api(`/repos/${repo}/issues${path}`, { method, body: JSON.stringify(payload) });
@@ -144,39 +145,26 @@ async function fileByTitle({ dryRun, api, repo, state, title, guard, bodyFile, l
 }
 
 export async function main(argv, api = gh) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      guard: { type: "string" },
-      title: { type: "string" },
-      state: { type: "string" },
-      repo: { type: "string", default: "krizaka/krizaka-internal" },
-      "run-url": { type: "string", default: "" },
-      log: { type: "string" },
-      "body-file": { type: "string" },
-      labels: { type: "string", default: "" },
-      "alert-key": { type: "string" },
-      "dry-run": { type: "boolean", default: false },
-    },
-  });
-  const { guard, state, title: ownTitle } = values;
+  const guard = flag(argv, "--guard");
+  const state = flag(argv, "--state");
+  const ownTitle = flag(argv, "--title");
   if ((!guard && !ownTitle) || !["red", "green"].includes(state)) {
     console.error("usage: red-run-issue.mjs (--guard <name> | --title <t> [--body-file f] [--labels a,b] [--alert-key k]) --state red|green --run-url <url> [--log file] [--repo owner/name] [--dry-run]");
     return 2;
   }
   const common = {
-    dryRun: values["dry-run"],
+    argv,
     api,
     state,
     guard,
-    repo: values.repo,
-    runUrl: values["run-url"],
-    logFile: values.log,
-    bodyFile: values["body-file"],
-    labels: labelsOf(values.labels),
+    repo: flag(argv, "--repo", "krizaka/krizaka-internal"),
+    runUrl: flag(argv, "--run-url", ""),
+    logFile: flag(argv, "--log"),
+    bodyFile: flag(argv, "--body-file"),
+    labels: labelsOf(flag(argv, "--labels", "")),
     title: titleFor({ guard, title: ownTitle }),
   };
-  const alertKey = values["alert-key"];
+  const alertKey = flag(argv, "--alert-key");
   await (alertKey ? fileByKey({ ...common, alertKey }) : fileByTitle(common));
   return 0;
 }

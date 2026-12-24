@@ -16,7 +16,6 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 
 /** The values `.krizaka/ci.json` may hold, with their type. It never lists steps. */
 export const CONFIG_KEYS = {
@@ -400,28 +399,22 @@ export function detect({ root, base = ".", timeout = 0 }) {
   return plan;
 }
 
+function arg(argv, name, fallback) {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : fallback;
+}
+
 function main(argv = process.argv.slice(2)) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      dir: { type: "string", default: "." },
-      base: { type: "string", default: "" },
-      timeout: { type: "string", default: "0" },
-      "github-output": { type: "boolean", default: false },
-      "pnpm-version": { type: "boolean", default: false },
-      "tofu-guard": { type: "string" },
-    },
-  });
-  const root = values.dir;
-  if (values["pnpm-version"]) {
+  if (argv.includes("--pnpm-version")) {
+    const root = arg(argv, "--dir", ".");
     const pkg = has(root, "package.json") ? readJson(join(root, "package.json")) : {};
     const lockfilePath = join(root, "pnpm-lock.yaml");
     const lockfile = existsSync(lockfilePath) ? readFileSync(lockfilePath, "utf8") : "";
     console.log(`version=${resolvePnpmVersion(pkg, lockfile)}`);
     return;
   }
-  if (values["tofu-guard"] !== undefined) {
-    const dir = values["tofu-guard"];
+  if (argv.includes("--tofu-guard")) {
+    const dir = arg(argv, "--tofu-guard", ".");
     const unsafe = unsafeTofuTests(tofuTestFiles(dir).map((path) => ({ path, text: readFileSync(path, "utf8") })));
     if (unsafe.length) {
       for (const u of unsafe) console.log(`::error::${u} has no \`command = plan\`: a tofu test may never apply`);
@@ -430,12 +423,13 @@ function main(argv = process.argv.slice(2)) {
     console.log(`${dir}: ${tofuTestFiles(dir).length} test file(s), every run block plans only`);
     return;
   }
-  const base = values.base || ".";
+  const root = arg(argv, "--dir", ".");
+  const base = arg(argv, "--base", "") || ".";
   if (base.startsWith("/") || base.split("/").includes("..")) throw new Error("--base must stay inside the checkout");
-  const plan = detect({ root, base, timeout: Number(values.timeout) });
+  const plan = detect({ root, base, timeout: Number(arg(argv, "--timeout", "0")) });
   console.log(`stack: ${plan.stack}`);
   console.log(JSON.stringify(plan, null, 2));
-  if (values["github-output"] && process.env.GITHUB_OUTPUT) {
+  if (argv.includes("--github-output") && process.env.GITHUB_OUTPUT) {
     const out = { stack: plan.stack, plan: JSON.stringify(plan), ignore: plan.ignore, relevant: plan.relevant, timeout: String(plan.timeout) };
     appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}\n`).join(""));
   }

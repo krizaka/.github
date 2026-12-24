@@ -5,7 +5,6 @@
 // Needs the GitHub CLI (`gh`) logged in and `npm`. Read-only. Exit 1 with --strict when an app drifts.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
 
 /** Lowest version a range accepts: "^3.18.2" -> "3.18.2", "3.11.0" -> "3.11.0", ">=0.2.1" -> "0.2.1". null when not semver-ish (workspace:*, *). */
 export function lowerBound(range) {
@@ -87,12 +86,14 @@ function printTable(rows, packages, latest) {
 }
 
 function main() {
-  const { strict, org, packages: list } = parseArgs({ options: { strict: { type: "boolean", default: false }, org: { type: "string", default: "krizaka" }, packages: { type: "string", default: "ui,tokens,tailwind" } } }).values;
-  const packages = list.split(",");
+  const args = process.argv.slice(2);
+  const opt = (name, d) => (args.includes(name) ? args[args.indexOf(name) + 1] : d);
+  const org = opt("--org", "krizaka");
+  const packages = opt("--packages", "ui,tokens,tailwind").split(",");
   const latest = Object.fromEntries(packages.map((p) => [p, latestOf(p)]));
   const drift = printTable(collectRows(org, packages), packages, latest);
   console.log(`\n${drift} manifest(s) behind the latest minor.`);
-  if (drift && strict) process.exit(1);
+  if (drift && args.includes("--strict")) process.exit(1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

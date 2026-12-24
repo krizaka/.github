@@ -10,7 +10,6 @@
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -146,22 +145,24 @@ export function report(r) {
   return lines.join("\n");
 }
 
+function arg(name, def) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : def;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { values } = parseArgs({
-    options: { sbom: { type: "string" }, policy: { type: "string", default: join(HERE, "policy.json") }, exceptions: { type: "string", default: ".licence-exceptions.json" }, report: { type: "string" }, today: { type: "string" } },
-  });
-  const sbomPath = values.sbom;
+  const sbomPath = arg("sbom");
   if (!sbomPath) {
     console.error("usage: licence-gate.mjs --sbom <file> [--policy p.json] [--exceptions e.json] [--report out.md]");
     process.exit(2);
   }
-  const policy = JSON.parse(readFileSync(values.policy, "utf8"));
-  const exPath = values.exceptions;
+  const policy = JSON.parse(readFileSync(arg("policy", join(HERE, "policy.json")), "utf8"));
+  const exPath = arg("exceptions", ".licence-exceptions.json");
   const exceptions = existsSync(exPath) ? (JSON.parse(readFileSync(exPath, "utf8")).exceptions ?? []) : [];
-  const r = evaluate(components(JSON.parse(readFileSync(sbomPath, "utf8"))), policy, exceptions, values.today);
+  const r = evaluate(components(JSON.parse(readFileSync(sbomPath, "utf8"))), policy, exceptions, arg("today"));
   const md = report(r);
   console.log(md);
-  const out = values.report ?? process.env.GITHUB_STEP_SUMMARY;
+  const out = arg("report") ?? process.env.GITHUB_STEP_SUMMARY;
   if (out) writeFileSync(out, md + "\n", { flag: "a" });
   if (r.forbidden.length) {
     for (const c of r.forbidden) {

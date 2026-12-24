@@ -16,7 +16,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 import { buildArchitecture } from "./lib/assemble.mjs";
 import { publicOf } from "./lib/public.mjs";
 import { publish } from "./lib/publish.mjs";
@@ -24,6 +23,7 @@ import { renderSummary } from "./lib/render.mjs";
 import { familySystems, orgVersion, registry, sourcesOf } from "./lib/sources.mjs";
 
 const PUBLIC_FILE = "architecture.public.json";
+const flag = (argv, name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 
 export async function build({ local = null, use = {}, now = new Date() } = {}) {
   const { rows, active } = registry();
@@ -32,19 +32,15 @@ export async function build({ local = null, use = {}, now = new Date() } = {}) {
 }
 
 export async function main(argv) {
-  const { values } = parseArgs({
-    args: argv,
-    options: { "publish-from": { type: "string" }, local: { type: "string" }, use: { type: "string", multiple: true, default: [] }, repo: { type: "string" }, out: { type: "string" } },
-  });
-  const from = values["publish-from"];
+  const from = flag(argv, "--publish-from");
   if (from) {
     const arch = JSON.parse(readFileSync(join(from, PUBLIC_FILE), "utf8"));
     console.log(`Published: ${await publish({ arch, markdown: readFileSync(join(from, "summary.md"), "utf8") })}`);
     return 0;
   }
-  const use = Object.fromEntries(values.use.map((pair) => pair.split("=")));
-  const arch = await build({ local: values.local ?? null, use });
-  const one = values.repo;
+  const use = Object.fromEntries(argv.filter((_, i) => argv[i - 1] === "--use").map((pair) => pair.split("=")));
+  const arch = await build({ local: flag(argv, "--local"), use });
+  const one = flag(argv, "--repo");
   if (one) {
     const verdict = arch.verdicts.find((v) => v.repo === one);
     if (!verdict) throw new Error(`${one} is not an active repository of repos.json`);
@@ -53,7 +49,7 @@ export async function main(argv) {
     for (const i of verdict.items) console.log(`  ${i.kind.padEnd(12)} ${i.why}`);
     return verdict.status === "pass" ? 0 : 1;
   }
-  const out = values.out;
+  const out = flag(argv, "--out");
   if (!out) throw new Error("usage: architecture.mjs (--local <dir>) --out <dir> | --publish-from <dir> | --local <dir> --repo <name>");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "architecture.json"), `${JSON.stringify(arch)}\n`);

@@ -5,7 +5,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const POLICY = JSON.parse(readFileSync(join(here, "..", "docs", "standards", "expo-sdk.json"), "utf8"));
@@ -44,7 +43,8 @@ export function problems(pkg, eas, policy = POLICY) {
 }
 
 function main() {
-  const root = resolve(parseArgs({ options: { root: { type: "string", default: "." } } }).values.root);
+  const at = process.argv.indexOf("--root");
+  const root = resolve(at > 0 ? process.argv[at + 1] : ".");
   const read = (f) => (existsSync(join(root, f)) ? JSON.parse(readFileSync(join(root, f), "utf8")) : null);
   const found = problems(read("package.json"), read("eas.json"));
   for (const p of found) console.error(`::error::${p}`);

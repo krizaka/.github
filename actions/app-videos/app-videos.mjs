@@ -15,7 +15,6 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileS
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseArgs as readArgs } from "node:util";
 
 export const MAX_SECONDS = 30;
 export const MAX_WIDTH = 720;
@@ -179,13 +178,16 @@ export async function publish({ product, inputs, manifestFile, dryRun = false, e
 }
 
 export function parseArgs(argv) {
-  const { values, positionals } = readArgs({
-    args: argv,
-    allowPositionals: true,
-    options: { input: { type: "string", multiple: true, default: [] }, product: { type: "string" }, manifest: { type: "string" }, "dry-run": { type: "boolean", default: false } },
-  });
-  if (positionals.length > 1) throw new Error(`unknown argument ${positionals[1]}`);
-  return { command: positionals[0], product: values.product, inputs: values.input, manifest: values.manifest, dryRun: values["dry-run"] };
+  const a = { inputs: [], dryRun: false };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--input") a.inputs.push(argv[++i]);
+    else if (argv[i] === "--product") a.product = argv[++i];
+    else if (argv[i] === "--manifest") a.manifest = argv[++i];
+    else if (argv[i] === "--dry-run") a.dryRun = true;
+    else if (!a.command) a.command = argv[i];
+    else throw new Error(`unknown argument ${argv[i]}`);
+  }
+  return a;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

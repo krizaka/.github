@@ -12,7 +12,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 
 const REGISTRY = "docs/standards/family-surfaces.json";
 const REPOS = "repos.json";
@@ -429,18 +428,20 @@ export const fetchLive = async (url) => {
   }
 };
 
+const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
+
 async function main() {
-  const { values } = parseArgs({ options: { "org-dir": { type: "string" }, report: { type: "string" }, issues: { type: "boolean", default: false } } });
-  const dir = values["org-dir"];
-  if (!dir) throw new Error("--org-dir <directory with node_modules/@krizaka/org> is required");
+  const dir = arg("--org-dir");
+  if (!dir || dir.startsWith("--")) throw new Error("--org-dir <directory with node_modules/@krizaka/org> is required");
   const { org, footerFor } = await import(pathToFileURL(join(dir, "node_modules/@krizaka/org/dist/index.js")).href);
   const registry = JSON.parse(readFileSync(REGISTRY, "utf8"));
   const repos = JSON.parse(readFileSync(REPOS, "utf8")).repositories;
   const { drifts } = await runGuard({ registry, org, footerFor, repos, fetchPage: fetchLive });
   const text = report(drifts);
   console.log(text);
-  if (values.report) writeFileSync(values.report, text);
-  if (values.issues) {
+  const out = process.argv.includes("--report") ? arg("--report") : null;
+  if (out) writeFileSync(out, text);
+  if (process.argv.includes("--issues")) {
     const gh = (args, input) => execFileSync(process.env.GH_BIN ?? "/usr/bin/gh", args, { encoding: "utf8", input });
     const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository, GITHUB_RUN_ID: run } = process.env;
     syncIssues(drifts, gh, run ? `${server}/${repository}/actions/runs/${run}` : "");

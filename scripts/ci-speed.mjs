@@ -12,7 +12,6 @@
 // Read-only: an environment credential only raises the rate limit.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
 
 export const EVENTS = ["pull_request", "merge_group"];
 
@@ -191,23 +190,15 @@ async function collectJobs(org, repoName, runs) {
 }
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      org: { type: "string", default: "krizaka" },
-      days: { type: "string", default: "7" },
-      from: { type: "string" },
-      jobs: { type: "boolean", default: false },
-      json: { type: "boolean", default: false },
-      "fail-over-budget": { type: "boolean", default: false },
-    },
-  });
-  const org = values.org;
-  const days = Number(values.days);
-  if (values.from) {
-    console.log(render(JSON.parse(readFileSync(values.from, "utf8")), { days }));
+  const argv = process.argv.slice(2);
+  const arg = (name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback);
+  const org = arg("--org", "krizaka");
+  const days = Number(arg("--days", "7"));
+  if (argv.includes("--from")) {
+    console.log(render(JSON.parse(readFileSync(arg("--from"), "utf8")), { days }));
     return;
   }
-  const withJobs = values.jobs;
+  const withJobs = argv.includes("--jobs");
   const cfg = JSON.parse(readFileSync(new URL("../docs/standards/ci-profiles.json", import.meta.url), "utf8"));
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   const repos = [];
@@ -223,8 +214,8 @@ async function main() {
     const jobMap = withJobs ? await collectJobs(org, repoName, runs) : null;
     rows.push(...measure(repoName, runs, cfg, jobMap));
   }
-  console.log(values.json ? JSON.stringify(rows, null, 2) : render(rows, { days }));
-  if (values["fail-over-budget"] && rows.some((r) => r.over)) process.exit(1);
+  console.log(argv.includes("--json") ? JSON.stringify(rows, null, 2) : render(rows, { days }));
+  if (argv.includes("--fail-over-budget") && rows.some((r) => r.over)) process.exit(1);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

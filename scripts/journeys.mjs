@@ -13,7 +13,6 @@
    Pure helpers are exported and tested (tests/journeys.test.mjs). Only the NAMES of missing inputs are ever printed. */
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
 
 // A persona of the seed cast (the demo accounts every product seeds), never a real account.
 const DEMO_PERSONA = /^[\w.+-]+@(demo|demo\.[a-z.]+|example\.(com|org|net))$/i;
@@ -104,6 +103,7 @@ export function journeyProblem({ title = "", body = "", author = "", branch = ""
 }
 
 const summaryOut = (text) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+const arg = (name) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : undefined);
 
 function runPreflight() {
   const problems = preflight(process.env);
@@ -116,7 +116,8 @@ function runPreflight() {
 
 const NOTHING = { ok: false, total: 0, passed: [], expectedFail: [], unexpected: [], skipped: [], flaky: [] };
 
-function runReport({ json: file, out }) {
+function runReport() {
+  const file = arg("json");
   let s;
   try {
     s = summarise(JSON.parse(readFileSync(file, "utf8")));
@@ -126,7 +127,7 @@ function runReport({ json: file, out }) {
   const text = render(s);
   console.log(text);
   summaryOut(text);
-  if (out) writeFileSync(out, text);
+  if (arg("out")) writeFileSync(arg("out"), text);
   process.exit(s.ok ? 0 : 1);
 }
 
@@ -140,10 +141,9 @@ function runPrLine() {
 const COMMANDS = { preflight: runPreflight, report: runReport, "pr-line": runPrLine };
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: "string" }, out: { type: "string" } } });
-  const run = COMMANDS[positionals[0]];
+  const run = COMMANDS[process.argv[2]];
   if (!run) throw new Error("usage: journeys.mjs preflight|report|pr-line");
-  run(values);
+  run();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
