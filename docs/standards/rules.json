@@ -518,8 +518,7 @@
       "issue": "krizaka/krizaka-motion#69",
       "applies": {
         "notRepos": [
-          "krizaka-lab",
-          "krizaka-motion"
+          "krizaka-lab"
         ]
       },
       "check": {
@@ -1096,13 +1095,11 @@
           ".github",
           "folioviv",
           "krizaka-agents",
-          "krizaka-billing",
           "krizaka-blog",
           "krizaka-java",
           "krizaka-com",
           "krizaka-internal",
           "krizaka-lab",
-          "krizaka-notifications",
           "krizaka-ts",
           "krizaka-ui",
           "sovkora",

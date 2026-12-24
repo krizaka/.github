@@ -19,6 +19,24 @@ test("the registry, the CI profiles and the rules target none of them", () => {
   }
 });
 
+// A list of three names cannot see the next deleted or renamed repository: krizaka-billing, krizaka-notifications and krizaka-motion
+// (now krizaka-lab) stayed in two rule scopes, where they scoped nothing (krizaka-internal#7945, STD-07).
+test("every repository a rule names in its scope (applies, exempt, skipRepos) is a repository of repos.json", () => {
+  const names = new Set(json("repos.json").repositories.map((r) => r.name));
+  const named = [];
+  const walk = (value, at) => {
+    if (value === null || typeof value !== "object") return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (/Repos$/.test(key)) named.push(...inner.map((name) => [name, `${at} ${key}`]));
+      else if (key === "exempt") named.push(...Object.keys(inner).map((name) => [name, `${at} exempt`]));
+      else walk(inner, at);
+    }
+  };
+  for (const rule of json("docs/standards/rules.json").rules) walk(rule, rule.id);
+  assert.ok(named.length > 20, "the scopes are read");
+  assert.deepEqual(named.filter(([name]) => !names.has(name)).map(([name, at]) => `${at}: ${name}`), []);
+});
+
 test("the profile quality table lists none of them", () => {
   const repos = json("profile/quality.json").groups.flatMap((g) => g.repos);
   for (const gone of GONE) assert.ok(!repos.includes(gone), `profile/quality.json lists ${gone}`);
