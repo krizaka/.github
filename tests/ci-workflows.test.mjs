@@ -6,6 +6,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { jobsWithoutTimeout } from "../scripts/check-timeouts.mjs";
+import { unpinnedUses } from "../scripts/pin-supply-chain.mjs";
 
 const WORKFLOWS = ["node-ci", "expo-ci", "python-ci", "krizaka-ci", "mobile-e2e"];
 const read = (name) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
@@ -34,16 +36,12 @@ for (const name of WORKFLOWS) {
   });
 
   test(`${name}: every job has a timeout (calls to reusable workflows excepted)`, () => {
-    for (const job of jobs(src)) {
-      if (/^ {4}uses:/m.test(job.text)) continue;
-      assert.match(job.text, /^ {4}timeout-minutes:/m, `${name}/${job.id} has no timeout-minutes`);
-    }
+    assert.deepEqual(jobsWithoutTimeout(src), []);
   });
 
   test(`${name}: every action is pinned by a full commit SHA`, () => {
-    const uses = [...src.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]).filter((u) => !u.startsWith("./"));
-    assert.ok(uses.length > 0);
-    for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, `${u} is not pinned`);
+    assert.match(src, /^\s*(?:-\s+)?uses:\s*\S+@/m, "the workflow calls an action");
+    assert.deepEqual(unpinnedUses(src), []);
   });
 
   test(`${name}: the changes gate is the shared one and the gate job always reports`, () => {
@@ -465,14 +463,10 @@ test("maven.yml: sonar, sonar-light and an always-reporting gate, the release jo
   assert.match(src, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
 });
 
-// The reusable workflows all run the SAME repo-layout action (a stale pin once refused `.claude/` in every consumer).
-test("every reusable workflow pins actions/repo-layout to one and the same commit", () => {
-  const pins = new Set();
-  for (const name of [...WORKFLOWS.filter((w) => w !== "mobile-e2e"), "maven"]) {
-    for (const m of read(name).matchAll(/actions\/repo-layout@([0-9a-f]{40}) # main/g)) pins.add(m[1]);
-    assert.match(read(name), /actions\/repo-layout@[0-9a-f]{40} # main/, `${name} runs repo-layout`);
-  }
-  assert.equal(pins.size, 1, `one repo-layout pin, got ${[...pins].join(", ")}`);
+// The reusable workflows all run the repo-layout action; that they run the SAME commit of it is tests/repo-layout-pin.test.mjs
+// (every workflow and action, a stale pin once refused `.claude/` in every consumer).
+test("every shared CI workflow runs the repo-layout action", () => {
+  for (const name of [...WORKFLOWS.filter((w) => w !== "mobile-e2e"), "maven"]) assert.match(read(name), /actions\/repo-layout@[0-9a-f]{40} # main/, `${name} runs repo-layout`);
 });
 
 // The build-pack actions the reusable workflows call by pin move together: a stale pin kept `npx playwright-core` (not found under pnpm) in every consumer.

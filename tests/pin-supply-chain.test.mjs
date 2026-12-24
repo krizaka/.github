@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestTag, exactVersion, parseRefs, pinDockerfileText, pinWorkflowText, resolveRef } from "../scripts/pin-supply-chain.mjs";
+import { bestTag, exactVersion, parseRefs, pinDockerfileText, pinWorkflowText, resolveRef, unpinnedUses } from "../scripts/pin-supply-chain.mjs";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -33,6 +33,14 @@ test("pinWorkflowText pins uses lines, keeps pinned, local and docker ones", () 
   assert.equal(lines[1], src.split("\n")[1]);
   assert.equal(lines[2], `    uses: krizaka/sovkora/.github/workflows/component.yml@${A} # krizaka/sovkora:main`);
   assert.equal(lines.slice(3).join("\n"), src.split("\n").slice(3).join("\n"));
+});
+
+// The one reader of « is this `uses:` pinned » for the tests of this repository (ci-workflows, dependabot-automerge, workflow-templates-pin).
+test("unpinnedUses lists the remote uses lines that are not a full commit SHA: a tag, a branch, no ref; never a comment, a local or a docker one", () => {
+  const sha = "a".repeat(40);
+  const text = ["# uses: a/b@main", "    - uses: a/b@v1", "      uses: ./local", `      uses: c/d/.github/workflows/x.yml@${sha} # main`, "    - uses: e/f@main # a branch", "      uses: g/h", `      uses: i/j@${sha.slice(0, 12)}`, "      uses: docker://alpine:3"].join("\n");
+  assert.deepEqual(unpinnedUses(text), ["a/b@v1", "e/f@main", "g/h", `i/j@${sha.slice(0, 12)}`]);
+  assert.deepEqual(unpinnedUses(`    - uses: c/d@${sha} # v1.2.3\n`), []);
 });
 
 test("pinWorkflowText is idempotent", () => {

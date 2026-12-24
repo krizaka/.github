@@ -11,7 +11,7 @@ const dir = `${root}.github/workflows/`;
 const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
 /** Each call of a pinned first-party workflow: { file, called, sha, keys }, `keys` being the names under its `with:`. */
-export function pinnedCalls(file, text) {
+function pinnedCalls(file, text) {
   const calls = [];
   const lines = text.split("\n");
   lines.forEach((line, i) => {
@@ -29,7 +29,7 @@ export function pinnedCalls(file, text) {
 }
 
 /** The input names a workflow declares under `on.workflow_call.inputs`. */
-export function declaredInputs(text) {
+function declaredInputs(text) {
   const block = /^ {4}inputs:\n((?: {6}.*\n| *\n)*)/m.exec(text.slice(text.indexOf("workflow_call:")))?.[1] ?? "";
   return [...block.matchAll(/^ {6}([\w-]+):\s*$/gm)].map((m) => m[1]);
 }

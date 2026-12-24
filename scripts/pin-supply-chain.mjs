@@ -75,6 +75,12 @@ function parseUses(line) {
   return { head, target, path, ref: target.slice(at + 1), repo: path.split("/").slice(0, 2).join("/"), comment: m[3] ?? "" };
 }
 
+/** The remote `uses:` targets of a workflow text that no full commit SHA pins (a tag, a branch, no ref); local `./` and `docker://` ones are not judged. */
+export function unpinnedUses(text) {
+  const targets = text.split("\n").map((line) => USES.exec(line)?.[2]);
+  return targets.filter((target) => target && !target.startsWith("./") && !target.startsWith("docker://") && !SHA.test(target.slice(target.lastIndexOf("@") + 1)));
+}
+
 /** A moved pin keeps the reason after the version: `# main (why)` stays `# main (why)`. */
 const movedReason = (ref, comment) => (SHA.test(ref) ? comment.replace(/^\s*#\s*\S+/, "") : "");
 
