@@ -17,13 +17,23 @@ describe("the app-videos reusable workflow", () => {
     if (execFileSync("git", ["rev-parse", "--is-shallow-repository"], { cwd: root, encoding: "utf8" }).trim() === "true") return;
     // What matters is the action's content at the pin, not which commit carries it: Dependabot bumps this self-reference to the
     // newest commit of main (8a90a66 after #426) and the action did not change. The pin is current when the action is identical at
-    // the pin and in the working tree (so an old pin, or an action edited without bumping the pin, fails).
-    const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    // the pin and on main. A workflow can only pin a commit of main, so a branch that edits the action cannot name its own commit:
+    // there the pin is judged against the action main carries at the branch point. Once the edit is on main, the branch point is
+    // the tree itself and the test fails until the pin moves (so an old pin, or an action edited on main with no pin bump, fails).
+    const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     assert.equal(git(["cat-file", "-t", pin]), "commit", `the pin ${pin.slice(0, 8)} is a commit of this repository`);
+    const branchPoint = () => {
+      try {
+        return git(["merge-base", "HEAD", "origin/main"]);
+      } catch {
+        return "HEAD"; // no origin/main to read (a checkout of one branch): the tree is judged, as on main
+      }
+    };
+    const main = branchPoint();
     assert.equal(
       git(["rev-parse", `${pin}:actions/app-videos`]),
-      git(["rev-parse", "HEAD:actions/app-videos"]),
-      `the action at the pin ${pin.slice(0, 8)} differs from the action in this tree: bump the pin to the commit that last changed actions/app-videos`,
+      git(["rev-parse", `${main}:actions/app-videos`]),
+      `the action at the pin ${pin.slice(0, 8)} differs from the action of main (${main.slice(0, 8)}): bump the pin to the commit that last changed actions/app-videos`,
     );
   });
 });
