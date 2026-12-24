@@ -9,7 +9,7 @@
 // exit 2); the other rules are reported by the matrix and listed by the dry run, never fanned out.
 //
 // `matrix.json` is `conformance.mjs --json`. One pull request per red repository, holding every auto-fixable red rule asked for
-// (copy / append-section / settings-hook of docs/standards/rules.json); the rules that stay `manual` are listed, never guessed.
+// (copy / settings-hook / agents-template of docs/standards/rules.json); the rules that stay `manual` are listed, never guessed.
 // Reads and writes GitHub with GH_TOKEN (the app token: the pull requests are the agents').
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -22,19 +22,10 @@ export const HOOK = {
   matcher: "Edit|Write",
   hooks: [{ type: "command", command: "npx --yes -p @krizaka/config krizaka-edit-check", timeout: 10 }],
 };
-const STUB = "# AGENTS.md\n\nThe org standards live in [krizaka/.github](https://github.com/krizaka/.github) (`docs/standards/`); this file adds what is specific to this repository.\n\n";
 
 /** A workflow template, its reusable call pinned to a commit of krizaka/.github (`@main` -> `@<sha> # main`). */
 export function pinTemplate(text, sha) {
   return text.replaceAll(/(uses:\s*krizaka\/\.github\/\.github\/workflows\/[\w.-]+\.yml)@main\b/g, `$1@${sha} # main`);
-}
-
-/** The section of the AGENTS template from its heading to the end of the file. */
-export function sectionOf(template, heading) {
-  const at = template.indexOf(heading);
-  if (at < 0) throw new Error(`no « ${heading} » in the template`);
-  // The template's relative links point into this repository's docs/: in another repository they are absolute.
-  return template.slice(at).trimEnd().replaceAll("](docs/", "](https://github.com/krizaka/.github/blob/main/docs/") + "\n";
 }
 
 /** settings.json with the edit hook added once (existing hooks stay). */
@@ -52,11 +43,6 @@ export function filesFor(rule, { sha, current = async () => null, readLocal = re
   return (async () => {
     const fix = rule.fix;
     if (fix.type === "copy") return [{ path: fix.to, content: pinTemplate(readLocal(fix.from), sha) }];
-    if (fix.type === "append-section") {
-      const before = await current(fix.file);
-      const section = sectionOf(readLocal(fix.from), fix.heading);
-      return [{ path: fix.file, content: (before ?? STUB).trimEnd() + "\n\n" + section }];
-    }
     if (fix.type === "settings-hook") return [{ path: fix.file, content: withHook(await current(fix.file)) }];
     if (fix.type === "agents-template") return agentsFiles(repo, current, readLocal);
     return null;

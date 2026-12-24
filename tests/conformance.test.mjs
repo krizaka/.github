@@ -27,6 +27,13 @@ test("a rule without its check, or with an incomplete one, is refused", () => {
   assert.match(validateRules([{ id: "x", title: "t", issue: "oops", check: { type: "file-exists", paths: ["a"] }, fix: { type: "manual" } }]).join(), /no issue/);
 });
 
+// `append-section` wrote for none of the 62 rules; its branch of the fan-out is gone (krizaka-internal#7945, STD-14).
+test("a fix type is one the fan-out writes, or manual: any other is refused", () => {
+  const fixed = (type) => validateRules([{ id: "x", title: "t", issue: "krizaka/.github#1", check: { type: "file-exists", paths: ["a"] }, fix: { type } }]).join();
+  assert.match(fixed("append-section"), /no fix/);
+  for (const type of ["copy", "settings-hook", "agents-template", "manual"]) assert.equal(fixed(type), "", type);
+});
+
 test("paused, archived and « Archive » repositories are out of scope", () => {
   const { active, paused } = scopeOf([
     { name: "a", status: "Complies", archived: false },

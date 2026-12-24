@@ -2,7 +2,7 @@
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { filesFor, pinTemplate, planOf, sectionOf, withHook } from "../scripts/conformance-fanout.mjs";
+import { filesFor, pinTemplate, planOf, withHook } from "../scripts/conformance-fanout.mjs";
 import { loadRules } from "../scripts/conformance.mjs";
 
 const SHA = "c".repeat(40);
@@ -28,7 +28,6 @@ test("the anti-slop lines live in the one AGENTS.md template (krizaka-internal#4
   assert.equal(r.fix.type, "manual");
   assert.equal(await filesFor(r, { sha: SHA, current: async () => "# AGENTS.md\n\nMine.\n" }), null);
   assert.match(readFileSync(new URL("../docs/standards/agents-template.md", import.meta.url), "utf8"), new RegExp(r.check.pattern));
-  assert.equal(sectionOf("a\n## 9. Anti-slop (ADR-015)\nbody\n", "## 9. Anti-slop (ADR-015)"), "## 9. Anti-slop (ADR-015)\nbody\n");
 });
 
 test("the edit hook is merged into settings.json, once, keeping what is there", () => {
