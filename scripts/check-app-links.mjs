@@ -29,8 +29,8 @@ const PAGE = /^page\.(tsx|ts|jsx|js|mdx)$/;
 /** Code-unit order, the order `.sort()` gave, spelled out. */
 const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
 
-/** A pattern (`/watch/*`, `/@*`) as a regular expression. `*` matches any characters, also across segments. */
-export function globToRegExp(glob) {
+/** A claimed path (`/watch/*`, `/@*`) as a regular expression. `*` matches any characters, also across segments: not a file glob (scripts/ci-scope.mjs has that one). */
+function routePattern(glob) {
   return new RegExp("^" + glob.replace(/[.+?^${}()|\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
 }
 
@@ -105,15 +105,15 @@ export function checkWebRoutes({ routes, paths, excluded = [], extra = [] }) {
   // glob, its normalised form (`/*/*`) would match every route.
   const literal = new Set(excluded.filter((e) => e.includes("[")));
   const all = [...new Set([...routes, ...extra].filter((r) => !literal.has(r)).map(normalizeRoute))];
-  const skip = excluded.filter((e) => !e.includes("[")).map(globToRegExp);
-  const claims = paths.map(globToRegExp);
+  const skip = excluded.filter((e) => !e.includes("[")).map(routePattern);
+  const claims = paths.map(routePattern);
   const shareable = all.filter((r) => !skip.some((re) => re.test(r)));
   for (const r of shareable) {
     const probe = concrete(r);
     if (!claims.some((re) => re.test(probe))) gaps.push(`web route ${r} is shareable but no AASA / intent-filter path claims it (add a path, or exclude the route with a reason)`);
   }
   for (const p of paths) {
-    const re = globToRegExp(p);
+    const re = routePattern(p);
     if (!shareable.some((r) => re.test(concrete(r)))) gaps.push(`claimed path ${p} matches no shareable web route`);
   }
   return { gaps, shareable };
@@ -134,7 +134,7 @@ export function checkAppJson(app, { host, iosBundleId, androidPackage, paths }) 
   else if (!data.length) gaps.push(`app.json android.intentFilters: no https data with host ${host}`);
   for (const p of paths) {
     const stem = p.replace(/\*$/, "");
-    const ok = data.some((d) => d.path === p || (d.pathPrefix && stem.startsWith(d.pathPrefix)) || (d.pathPattern && globToRegExp(d.pathPattern.replace(/\.\*/g, "*")).test(concrete(p))));
+    const ok = data.some((d) => d.path === p || (d.pathPrefix && stem.startsWith(d.pathPrefix)) || (d.pathPattern && routePattern(d.pathPattern.replace(/\.\*/g, "*")).test(concrete(p))));
     if (!ok) gaps.push(`app.json Android intent filters do not cover ${p}`);
   }
   return gaps;

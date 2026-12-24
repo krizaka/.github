@@ -8,7 +8,9 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** Glob (`*`, `**`) to an anchored RegExp. */
+// Glob (`*`, `**`) to an anchored RegExp: `*` stays in one folder, `**` crosses folders, `**` followed by a slash is any folders or none;
+// a leading dot is a character like another (`**` matches `.github/a.yml`). The one converter of this repository: check-repo-layout.mjs,
+// docs-map-check.mjs and fix-needs-guard.mjs import it.
 export function globToRegExp(glob) {
   const body = glob
     .split("**/")

@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkLayout, detectKind, generatedReason, globToRegExp, misplacedReason } from "../scripts/check-repo-layout.mjs";
+import { checkLayout, detectKind, generatedReason, misplacedReason } from "../scripts/check-repo-layout.mjs";
+import { globToRegExp } from "../scripts/ci-scope.mjs";
 
 const rules = (files, config) => checkLayout(files, config).violations.map((v) => `${v.rule}:${v.path}`);
 

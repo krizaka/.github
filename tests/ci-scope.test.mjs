@@ -16,6 +16,19 @@ test("globs: ** crosses folders, * stays in one", () => {
   assert.ok(!globToRegExp("scripts/x.mjs").test("scripts/xamjs"));
 });
 
+// node:path `matchesGlob` is not this converter: it hides dot-files from `*` and `**`, and half of what this repository guards starts with a dot.
+test("globs: a dot-file and a dot-folder match like any other name; `**/` is any folders or none; a trailing ** is the content, not the folder", () => {
+  assert.ok(globToRegExp("**").test(".github/workflows/ci.yml"));
+  assert.ok(globToRegExp("**/*.yml").test(".github/dependabot.yml"));
+  assert.ok(globToRegExp("*").test(".gitignore"));
+  assert.ok(globToRegExp("*.json").test(".repo-layout.json"));
+  assert.ok(globToRegExp(".github/**").test(".github/workflows/ci.yml"));
+  assert.ok(!globToRegExp(".github/**").test("xgithub/a.yml"), "the dot is a dot, not any character");
+  assert.ok(globToRegExp("**/a.md").test("a.md") && globToRegExp("**/a.md").test("x/.y/a.md"));
+  assert.ok(!globToRegExp("docs/**").test("docs"));
+  assert.ok(!globToRegExp("a?.md").test("a.md"), "a question mark is a character, not a quantifier");
+});
+
 test("a docs-only change needs no suite", () => {
   assert.deepEqual(on(["README.md", "docs/adr/ADR-013-guards-and-local-sonar.md"]), []);
   assert.deepEqual(on(["docs/standards/ci-and-deploy.md"]), ["docs"], "a standard is checked by « docs are current »");
