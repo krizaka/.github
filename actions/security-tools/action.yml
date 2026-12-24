@@ -3,26 +3,27 @@ description: Installs gitleaks (sha256 verified) and zizmor (pip --require-hashe
 runs:
   using: composite
   steps:
+    # restore and save are two steps, never actions/cache itself: its post hook runs after security-scan's zizmor job has
+    # deleted this action's folder, and fails (« Can't find 'action.yml' », .github#993).
+    - name: Restore the gitleaks archive
+      id: gitleaks-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/krizaka-gitleaks
+        key: gitleaks-8.30.1-${{ runner.os }}-${{ runner.arch }}
     - name: Install gitleaks
       shell: bash
       env:
         GITLEAKS_VERSION: "8.30.1"
         GITLEAKS_SHA256_LINUX_X64: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         GITLEAKS_SHA256_DARWIN_ARM64: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
-      run: |
-        if command -v gitleaks >/dev/null 2>&1 && gitleaks version 2>/dev/null | grep -qF "${GITLEAKS_VERSION}"; then
-          echo "gitleaks ${GITLEAKS_VERSION} already installed"
-        elif [ "${RUNNER_OS}" = "macOS" ]; then
-          curl --proto '=https' --tlsv1.2 -sSfL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz"
-          echo "${GITLEAKS_SHA256_DARWIN_ARM64}  /tmp/gitleaks.tgz" | shasum -a 256 -c -
-          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
-          install -m 755 /tmp/gitleaks /opt/homebrew/bin/gitleaks
-        else
-          curl --proto '=https' --tlsv1.2 -sSfL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256_LINUX_X64}  /tmp/gitleaks.tgz" | sha256sum -c -
-          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
-          sudo install /tmp/gitleaks /usr/local/bin/gitleaks
-        fi
+      run: GITLEAKS_CACHE_DIR="${HOME}/.cache/krizaka-gitleaks" "${GITHUB_ACTION_PATH}/install-gitleaks.sh"
+    - name: Save the gitleaks archive
+      if: steps.gitleaks-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/krizaka-gitleaks
+        key: gitleaks-8.30.1-${{ runner.os }}-${{ runner.arch }}
     - name: Install zizmor
       shell: bash
       env:
