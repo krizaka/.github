@@ -32,6 +32,10 @@ one place; every guard, cron and CI job reads it, and the cockpit shows it
 | `sonar.qualityGate.name` | `Krizaka` | the name of the organization's default SonarCloud quality gate | the only value known today |
 | `sonar.qualityGate.conditions.<metric>` | `{ op, error }` | one entry per condition the default gate holds, as `api/qualitygates/list` answers it today (`op` `GT` or `LT`, `error` the threshold as a string). No coverage condition: decision 9 was rolled back (krizaka-internal#3490); re-applying it adds `new_coverage` here and in SonarCloud, and `scripts/sonar-drift.mjs` checks both agree | a metric of the schema, `GT` or `LT` |
 | `sonar.privateRepositoryProject` | `private` | a private GitHub repository's SonarCloud project is private (kridoc and krizaka-infra were public until 2026-11-14) | the only value known today |
+| `org.actions.allowedActions` | `selected` | which Actions the org's repositories may use (A-14, krizaka-internal#6825). **TO VALIDATE**: the founder decides the target; an org owner applies it | `all`, `local_only` or `selected` |
+| `org.actions.githubOwnedAllowed / verifiedAllowed` | `true` / `false` | with `selected`: GitHub's own actions and Marketplace verified creators. **TO VALIDATE** | booleans |
+| `org.actions.patternsAllowed` | `none` | with `selected`: the extra allow-list patterns; the check counts the live ones and never prints them. **TO VALIDATE** | `none` (a new list is a founder-reviewed schema change) |
+| `org.membersCanCreatePublicRepositories` | `false` | whether members may create public repositories. **TO VALIDATE** | boolean |
 
 Still exempt from the check, and still counted: Dependabot security updates, the repository's one pin PR (`deps/<label>`), the
 release PRs. They land the backlog, so the cap never blocks them.
@@ -39,6 +43,7 @@ release PRs. They land the backlog, so the cap never blocks them.
 ## Who reads it
 
 - CI: `scripts/sonar-drift.mjs` (the `Sonar drift` workflow, daily): the default gate and every project's visibility in SonarCloud against `sonar`, and the repositories' visibility from GitHub; any difference is named and raises the alert `sonar-drift`.
+- `scripts/org-settings-drift.mjs` (read-only, three GET requests, `GH_TOKEN` with org admin read): the live org's Actions permissions and public-repository creation against `org`; each difference is one `DRIFT` line, exit 1. It changes nothing: an org owner applies the setting.
 - CI: `scripts/pr-cap.mjs` (the `PR cap` check of every product repository, and the scheduled report that keeps the tracking issue — in krizaka/krizaka-internal, alert key `pr-cap`, never in a public repository).
 - krizaka-agents tools, through `tools/policy.py`: `kz.PR_CAP` (so `pr-open`, `pr-train.sh`, `train-queue.py`, `infra-retry.py`, `watchdog.py`), `crack-metrics.py`, `lane-dispatch.py`.
 - The cockpit: shows the policy and the live open-PR counts against it, and its « Observabilité » block reads `observability` (krizaka-internal#2838).
