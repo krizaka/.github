@@ -13,7 +13,12 @@
 #       artifacts: |
 #         maestro-e2e        # Maestro: `startRecording: android-documents` … `stopRecording` (files named <platform>-<flow>.mp4)
 #         showcase-web       # Playwright: video of a showcase journey, saved as web-<flow>.webm
-#     secrets: inherit       # the org secrets MEDIA_STORAGE_API_KEY, MEDIA_STORAGE_ZONE, MEDIA_STORAGE_ENDPOINT, MEDIA_CDN_HOSTNAME
+#     secrets:               # by name: the org secrets of the media storage, and the key of the app that opens the pull request
+#       MEDIA_STORAGE_API_KEY: ${{ secrets.MEDIA_STORAGE_API_KEY }}
+#       MEDIA_STORAGE_ZONE: ${{ secrets.MEDIA_STORAGE_ZONE }}
+#       MEDIA_STORAGE_ENDPOINT: ${{ secrets.MEDIA_STORAGE_ENDPOINT }}
+#       MEDIA_CDN_HOSTNAME: ${{ secrets.MEDIA_CDN_HOSTNAME }}
+#       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 #
 # What it does: downloads the artifacts, transcodes (webm + mp4 + poster, <= 30 s, no audio), uploads to Bunny under
 # sites/<product>/download/<platform>-<flow>.<hash>.<ext> (hashed, immutable), merges the manifest and opens (or

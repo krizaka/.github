@@ -4,12 +4,12 @@
 #
 #   jobs:
 #     maven:
-#       uses: krizaka/.github/.github/workflows/maven.yml@main
+#       uses: krizaka/.github/.github/workflows/maven.yml@<sha> # main
 #       with:
 #         upstreams: "krizaka-java"   # repositories built first, in order
 #         rewrite: true               # OpenRewrite dry run must find nothing to change
 #         registry: none              # the default; `central` only when the release must go to Maven Central
-#       secrets: inherit
+#       secrets: { SONAR_TOKEN: "${{ secrets.SONAR_TOKEN }}" }   # by name; the Central and signing secrets too with `registry: central`
 #
 # verify — on every push and pull request: the upstream Krizaka repositories are built from their
 #   default branch, then this one is verified with the `release` profile and no signature: tests,

@@ -1,6 +1,7 @@
 // The post-merge deploy check (krizaka/.github#113 P2-8): a merge to main that starts no deployment within the grace
 // period is reported — and, with `trigger`, deployed with a plain create-deployment. One run looks at every app of the
-// Krizaka team (a few doctl reads, no polling job per merge); the workflow runs it on a short schedule.
+// Krizaka team (a few doctl reads, no polling job per merge). No workflow runs it since krizaka/.github#763: it is a tool
+// an operator runs by hand (`krizaka-deploy watch`); deploy-verify.yml is the per-merge guard.
 import { GuardError } from "./errors.mjs";
 import { assertContext, listApps } from "./doctl.mjs";
 import { readHead } from "./github.mjs";

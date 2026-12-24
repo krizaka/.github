@@ -54,7 +54,7 @@ Never take baselines on a Mac, with local Docker, or from a browser you opened. 
    so choose the branch). `git pull --rebase` before any further push: the workflow committed to the branch.
 5. Review the new images in the pull request's **Files changed** like code: they are the change. Say in the description what
    moved and why.
-6. If the workflow fails with « fetch first », another job pushed to the branch meanwhile (the update-behind cron): run it
+6. If the workflow fails with « fetch first », another job pushed to the branch meanwhile: run it
    again and push nothing in between.
 
 ## 5. Reading a diff

@@ -39,7 +39,7 @@ export const CONFIG_KEYS = {
 export const DEFAULT_IGNORE = {
   // node-ci.yml (and the blog: content/ is read by its build, so it is never ignored)
   node: "^\\.changeset/|^(LICENSE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\\.md)?$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
-  // python-ci.yml, and java-ci.yml before it was retired
+  // python-ci.yml, and the Java workflow retired since
   maven: "^[^/]+\\.md$|^docs/|^\\.changeset/|^(LICENSE|NOTICE)$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
 };
 DEFAULT_IGNORE.blog = DEFAULT_IGNORE.node;

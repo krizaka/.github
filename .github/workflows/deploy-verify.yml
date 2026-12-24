@@ -6,7 +6,7 @@
 #
 # A caller (a DigitalOcean-deployed repository), on push to main:
 #   deploy-verify:
-#     uses: krizaka/.github/.github/workflows/deploy-verify.yml@main
+#     uses: krizaka/.github/.github/workflows/deploy-verify.yml@<sha> # main
 #     with: { app: verikora-dev }
 #     secrets: { DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }} }
 # The token is a READ-ONLY, app-scoped DigitalOcean token held as a secret of the calling repository (a reusable

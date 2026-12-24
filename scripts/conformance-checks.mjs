@@ -443,8 +443,6 @@ const CHECKS = {
 };
 export const CHECK_TYPES = Object.keys(CHECKS);
 
-/** A check's pattern: `pattern`, or `patternBase64` when the words it looks for must not be spelled in the registry itself
-    (the names of the products that left the org, krizaka/.github#413). */
 /** The family pins of a snapshot that are behind what is published. */
 export async function lateOf(snap, { ecosystems, graceDays = 7 } = {}) {
   const pins = await pinsOf(snap, ecosystems);
@@ -463,6 +461,8 @@ export async function versionsReport(snapshots) {
   return out;
 }
 
+/** A check's pattern: `pattern`, or `patternBase64` when the words it looks for must not be spelled in the registry itself
+    (the names of the products that left the org, krizaka/.github#413). */
 export function patternOf(check) {
   return check.pattern ?? (check.patternBase64 ? Buffer.from(check.patternBase64, "base64").toString("utf8") : undefined);
 }

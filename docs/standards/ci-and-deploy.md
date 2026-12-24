@@ -82,7 +82,7 @@ Generated from `.github/workflows/*.yml` by `scripts/gen-docs.mjs` (a change to 
 
 ## Gates before the merge (2026-10-27)
 
-- **Merge queue.** Verified on krizaka-ts: a CI analysis of SonarCloud also reports on `gh-readonly-queue/main/...` branches, and the `changes` gate reads a queue entry against its base. It is rolling out repository by repository ([guards.md §2.1](guards.md)). Until a repository joins, **strict up-to-date branches** are on (`required_status_checks.strict`) and a sweep (`scripts/update-behind-prs.sh`) keeps armed PRs current.
+- **Merge queue.** Verified on krizaka-ts: a CI analysis of SonarCloud also reports on `gh-readonly-queue/main/...` branches, and the `changes` gate reads a queue entry against its base. It is rolling out repository by repository ([guards.md §2.1](guards.md)). Until a repository joins, **strict up-to-date branches** are on (`required_status_checks.strict`).
 - **Coverage goes to Sonar.** The test leg uploads lcov, JaCoCo or `coverage.xml`; the `sonar` job imports it and waits for the gate.
 - **Each CI scan carries a project version** (`ci-<run number>`), so Sonar's new-code period « previous version » is the change since the last analysis, not the whole history; legacy findings stay visible but do not turn the gate red.
 - **A fix needs a guard.** The `guard` job of `node-ci` refuses a `fix` PR with no test, rule, audit or lowered ratchet (`guard-paths.json`; label `guard-exempt` plus a `Guard exemption:` line). Its sibling, **a feat needs its e2e** (Playwright, Maestro), is specified in [#344](https://github.com/krizaka/.github/issues/344) and not yet enforced.
@@ -177,11 +177,10 @@ One line for a repository; the pack detects the stack and runs the right pipelin
 ```yaml
 jobs:
   ci:
-    uses: krizaka/.github/.github/workflows/krizaka-ci.yml@v2
-    secrets: inherit
+    uses: krizaka/.github/.github/workflows/krizaka-ci.yml@<sha> # main
 ```
 
-(`v2` is cut after review. Until then, and as the supply-chain standard asks afterwards, pin the SHA: `@<sha> # v2.0.0`.)
+(The commit is pinned, as the supply-chain standard asks, and the pack reads no secret. A `v2` tag is cut after review.)
 Jobs: `detect` (the stack, a few seconds) → `changes` (the same `changes.yml` gate, fail-open, with the stack's paths) →
 `verify` → `CI gate` (always reports; red when no stack is found or `.krizaka/ci.json` is invalid). The required check is
 `ci / CI gate`. Inputs: `working-directory` (default `.`), `timeout-minutes` (default: the stack's).

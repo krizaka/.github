@@ -2,8 +2,7 @@
 #
 #   jobs:
 #     ci:
-#       uses: krizaka/.github/.github/workflows/krizaka-ci.yml@v2
-#       secrets: inherit
+#       uses: krizaka/.github/.github/workflows/krizaka-ci.yml@<sha> # main
 #
 # The stack is detected from the caller's checkout (actions/detect), in this order: pom.xml · package.json /
 # pnpm-workspace.yaml (with an MDX content/ folder: the blog) · pyproject.toml · *.tf. A repository may keep

@@ -111,7 +111,7 @@
         "krizaka-infra": "OpenTofu stack pinned by .tool-versions that also runs tflint and checkov; krizaka-ci's iac flow (fmt, validate, test) runs neither, so moving would drop two checks.",
         "krizaka-rust": "A Rust-only library workspace on macOS (fmt, clippy, test, generated-permissions diff); no shared Rust workflow exists (tauri-macos.yml builds apps), and its own rust.yml already ends in the standard `CI gate`.",
         "krizaka-ui": "The component library's 20 KB CI (registries, size budgets, realtime adapters, docs-site crawl and layout shards) is specialised beyond node-ci's inputs; it already uses the shared changes.yml, sonar-scan and dup-check pieces and ends in `CI gate`.",
-        "sovkora": "The Sovkora workspace root: its ci.yml IS the workspace flow (clone every repository, workspace.mjs ci) that component.yml and krizaka-ci's workspace mode derive from, so it cannot call itself."
+        "sovkora": "One repository that holds a Maven reactor, the pnpm clients, the Python workers and the packs: its ci.yml runs each part when its paths change and ends in one required check, `workspace`. No shared workflow runs that mix; it calls the shared changes.yml, python-ci.yml and sonar-scan pieces."
       },
       "fix": {
         "type": "manual",

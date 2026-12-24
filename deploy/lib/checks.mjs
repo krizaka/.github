@@ -52,7 +52,7 @@ const NOINDEX = /noindex/i;
 /** The public (www) address of a development host: dev.<product>.com → www.<product>.com. */
 export const wwwHostOf = (host) => host.replace(/^dev\./, "www.");
 
-/** The `href` of the first <link rel="<rel>"> of a page, or null. */
+/** The `href` of every <link rel="<rel>"> of a page, in order ("" for a tag without one). */
 function linkHrefs(html, rel) {
   const out = [];
   for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {

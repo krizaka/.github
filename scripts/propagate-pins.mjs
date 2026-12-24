@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // A fix in krizaka/.github reaches every consumer without hand edits: the consumers pin the reusable workflows and
-// composite actions by commit (`krizaka/.github/<path>@<sha> # main`), and Dependabot cannot move a pin that follows a
-// branch. Once a day (and on a release) this script opens or updates AT MOST ONE pin pull request per repository per UTC
+// composite actions by commit (`krizaka/.github/<path>@<sha> # main`), and their own Dependabot pull request comes once a
+// month. Once a day (and on a release) this script opens or updates AT MOST ONE pin pull request per repository per UTC
 // day, across all sources, on one stable branch (pinPrDecision), that moves those pins to the new commit. Run by .github/workflows/propagate-pins.yml (token: the app's).
 //
 //   node scripts/propagate-pins.mjs <sha> [--repos a,b,c] [--dry-run] [--work <folder>]
 //
 // Default repositories: the active ones of the conformance registry (scripts/conformance.mjs --repo-list).
 //
-// `--source <repo>` moves the pins of another repository's reusable workflows instead (default `.github`). The one
-// that exists today is `sovkora`: every sovkora-* repository calls krizaka/sovkora/.github/workflows/component.yml@<sha>,
-// and a change to it reaches them with `node scripts/propagate-pins.mjs <sovkora main sha> --source sovkora`
-// (default repositories: the active sovkora-* ones of the org). The pull request is opened by the app, one per repository.
+// `--source <repo>` moves the pins of another repository's reusable workflows instead (default `.github`), in the
+// `<repo>-*` repositories of the org: `node scripts/propagate-pins.mjs <its main sha> --source <repo>`. No repository
+// shares a workflow that way today. The pull request is opened by the app, one per repository.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,5 +1,5 @@
 # Dependabot — the Krizaka model (monthly, quiet; DEPS 2026-10-13). This file is the template for every repository.
-# Once a month (the 1st, 06:00 Paris), ONE grouped pull request per ecosystem, at most one open per ecosystem.
+# Once a month (the 1st, 06:00 in Montréal), ONE grouped pull request per ecosystem, at most one open per ecosystem.
 # Security fixes stay on and arrive grouped apart. It also keeps the supply-chain pins fresh (actions by SHA, images by
 # digest): docs/standards/supply-chain.md.
 version: 2
