@@ -1,9 +1,6 @@
 // The data stores and machine services a repository runs, read from its files (krizaka-internal#4547, ADR-027 § 7). A model must
 // bind every one of them, as it binds every unit; the binding is the element's `covers` metadata. Pure: files in, sorted facts out.
 
-/** The kinds of machine fact, declared once. */
-export const MACHINE_KINDS = ["store", "database", "job", "service"];
-
 /** A new `undocumented` machine fact blocks a verdict only when this is true: flip it once krizaka-agents' C2 names them (krizaka-internal#4549). */
 export const MACHINE_BLOCKING = false;
 
