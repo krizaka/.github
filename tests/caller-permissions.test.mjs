@@ -31,7 +31,7 @@ test("caller-permissions: the job that grants contents: read, or write, passes; 
 
 // One YAML construct, one reader (krizaka-internal#7945, STD-01): the flow map the standards recommend (docs/standards/ci-and-deploy.md,
 // `permissions: { contents: read, actions: read }`) was read as « grants nothing » on the caller side and « asks nothing » on the called side.
-test("caller-permissions: a flow map `permissions: { contents: write }` grants on the caller side and asks on the called side", async () => {
+test("a flow-style permissions map is read on the caller side and on the called side", async () => {
   const flow = "    permissions: { contents: write, pull-requests: write } # opens the bump PR\n";
   assert.deepEqual(shapeOf(caller("permissions: {}\n", flow)).jobs[0].perms, { contents: "write", "pull-requests": "write" });
   const writes = async () => CALLEE.replace("    permissions:\n      contents: read\n", "    permissions: { contents: write }\n");

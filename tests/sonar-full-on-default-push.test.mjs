@@ -33,6 +33,17 @@ for (const name of CALLERS) {
   });
 }
 
+// The same guard by commit, not by caller: each commit a caller pins the gate at is read once.
+test("the changes gate at the pinned commit declares full-on-default-push", (t) => {
+  if (git(["rev-parse", "--is-shallow-repository"]) === "true") return t.skip("needs the history");
+  const pins = new Set(CALLERS.map((name) => /changes\.yml@([0-9a-f]{40})/.exec(gateBlock(read(name), "changes"))?.[1]));
+  assert.ok(!pins.has(undefined), "every caller pins the gate by a full commit SHA");
+  for (const pin of pins) {
+    const inputs = git(["show", `${pin}:.github/workflows/changes.yml`]).split(/^jobs:/m)[0];
+    assert.match(inputs, /^ {6}full-on-default-push:\n {8}description: /m, `changes.yml@${pin.slice(0, 8)} does not declare the input`);
+  }
+});
+
 test("node-ci: the docker and UI gates do not get full-on-default-push", () => {
   for (const job of ["docker-changes", "ui-changes"]) assert.doesNotMatch(gateBlock(read("node-ci"), job), /full-on-default-push/);
 });

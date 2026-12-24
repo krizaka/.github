@@ -44,8 +44,9 @@ test("a public repo with a recognised licence passes", () => {
   assert.deepEqual(noassertionProblems("some-lib", "Apache-2.0"), []);
   assert.deepEqual(noassertionProblems("some-lib", "MIT"), []);
 });
-test("FSL repos are exempt from NOASSERTION (GitHub cannot classify FSL-1.1-ALv2)", () => {
-  // The FSL repositories are the `fair-source` ones of the product registry, and only they: an open-source or private one is not exempt.
+// GitHub cannot classify FSL-1.1-ALv2 and answers NOASSERTION: the `fair-source` repositories of the product registry are exempt,
+// and only they: an open-source or private one is not.
+test("the fair-source repositories are the registry's", () => {
   const repos = JSON.parse(readFileSync(new URL("../products.json", import.meta.url), "utf8")).products.flatMap((p) => p.repos);
   const fair = repos.filter((r) => r.code === "fair-source");
   assert.ok(fair.length > 0 && fair.length < repos.length);

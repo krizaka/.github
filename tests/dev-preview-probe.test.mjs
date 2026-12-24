@@ -22,7 +22,7 @@ test("only high and critical CodeQL and Dependabot alerts block; Scorecard findi
 });
 
 // The probe kept its own product table: 15 of the 16 Sovkora repositories it read were deleted and Kridoc was missing (krizaka-internal#7945, STD-06).
-test("the probed products are the apps of the org profile: each a commercial app of products.json, with the registry's repositories and no other", () => {
+test("every commercial app of the registry is probed with its repositories", () => {
   assert.deepEqual(Object.keys(PRODUCTS), profile.order);
   for (const [id, p] of Object.entries(PRODUCTS)) {
     const known = registry.find((r) => r.id === id);

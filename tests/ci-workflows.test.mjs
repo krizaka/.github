@@ -315,7 +315,7 @@ test("mobile-e2e: Maestro is pinned by version and sha256, the emulator action b
   // One version and one digest for both jobs, in the workflow's env; no input lets a caller ask for a version with no digest.
   assert.match(src, /^env:\n(?: {2}.*\n)*? {2}MAESTRO_VERSION: "\d+\.\d+\.\d+"\n {2}MAESTRO_SHA256: [0-9a-f]{64}\n/m);
   assert.equal(src.match(/"\$MAESTRO_SHA256 {2}\$RUNNER_TEMP\/maestro\.zip" \| (?:sha256sum|shasum -a 256) -c -/g).length, 2, "both jobs check the digest");
-  assert.doesNotMatch(src, /inputs\.maestro-version/);
+  assert.doesNotMatch(src, /inputs\.maestro/i, "no input names a Maestro release");
   assert.match(src, /uses: reactivecircus\/android-emulator-runner@[0-9a-f]{40}/);
   assert.match(src, /99-kvm4all\.rules/);
 });
@@ -680,15 +680,73 @@ test("node-ci: a proven queue entry analyses with the pull-request run's coverag
 });
 
 // The light scan has no coverage and, outside a pull request, the full gate: on a proven queue entry (`code` is false) it would
-// fail the new-code coverage condition. A workflow either keeps it off such an entry, or does not reuse the pull-request run.
-for (const name of ["node-ci", "maven"]) {
-  test(`${name}: a merge-queue entry proven by a pull-request run never gets the light scan`, () => {
-    const job = (id) => jobs(read(name)).find((j) => j.id === id).text;
-    const lightSkipsProven = /needs\.changes\.outputs\.proven-run == ''/.test(job("sonar-light"));
-    const neverReuses = /^ {6}reuse-pr-run: false$/m.test(job("changes"));
-    assert.ok(lightSkipsProven || neverReuses, `${name}: sonar-light runs on a proven entry`);
-  });
-}
+// fail the new-code coverage condition. node-ci keeps it off such an entry (the test above); maven.yml has no step that reads a
+// proven run, so its queue entry runs whole.
+test("maven.yml does not reuse the pull-request run", () => {
+  const job = (id) => jobs(read("maven")).find((j) => j.id === id).text;
+  assert.match(job("changes"), /^ {6}reuse-pr-run: false$/m);
+  assert.doesNotMatch(read("maven"), /outputs\.proven-run/, "no job of maven.yml reads a proven run");
+});
+
+// The shared CI workflows still write the scanner step inline (krizaka-internal#7497): each copy carries what actions/sonar-scan does.
+const INLINE_SCANNERS = ["node-ci", "maven", "python-ci"];
+/** The inline scanner steps of a workflow: from `uses: SonarSource/…` to the next step. */
+const scannerSteps = (src) => src.split(/\n {6}- /).filter((step) => /uses: SonarSource\/sonarqube-scan-action@/.test(step));
+
+test("every inline scanner step measures a merge-queue entry against main", () => {
+  for (const name of INLINE_SCANNERS) {
+    const steps = scannerSteps(read(name));
+    assert.ok(steps.length > 0, `${name} has a scanner step`);
+    for (const step of steps) {
+      const args = step.match(/^ {10}args: (.*)$/m)?.[1] ?? "";
+      // The whole expression: the reference branch on merge_group, an empty string on a pull request or a push.
+      assert.ok(
+        args.endsWith("${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}"),
+        `${name}: a scanner step does not pass the reference branch on merge_group only (args: ${args})`,
+      );
+      assert.equal(args.split("referenceBranch").length, 2, `${name}: the reference branch is named once`);
+    }
+  }
+});
+
+test("sonar-scan pins the current scanner", () => {
+  const pin = /SonarSource\/sonarqube-scan-action@([0-9a-f]{40}) # (v[\d.]+)/g;
+  const pins = new Set(INLINE_SCANNERS.flatMap((name) => [...read(name).matchAll(pin)].map((m) => `${m[1]} ${m[2]}`)));
+  assert.equal(pins.size, 1, `one scanner pin in the workflows, got ${[...pins].join(", ")}`);
+  const own = [...readFileSync(new URL("../actions/sonar-scan/action.yml", import.meta.url), "utf8").matchAll(pin)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(own, [...pins], "the action runs the release the workflows pin");
+});
+
+// The three alert workflows wrote their own filer and looked for the open issue in one page of 100 (krizaka-internal has
+// thousands of open issues): an alert older than that page was opened again. They file through actions/alert-issue, one key per site.
+const ALERT_WORKFLOWS = {
+  "post-deploy": { title: "fix(deploy): post-deploy check failing: ${host}", key: /key=post-deploy\/\$\{host\}/ },
+  "post-deploy-journeys": { title: "fix(journeys): post-deploy journeys red: ${PRODUCT} ${TARGET}", key: /key=post-deploy-journeys\/\$\{PRODUCT\}\/\$\{TARGET\}/ },
+  "seo-family": { title: "fix(seo): SEO family check failing: ${{ matrix.host }}", key: /alert-key: seo-family\/\$\{\{ matrix\.host \}\}/ },
+};
+
+test("the alert filers call alert-issue with a key per site", () => {
+  for (const [name, want] of Object.entries(ALERT_WORKFLOWS)) {
+    const text = read(name);
+    assert.match(text, /uses: krizaka\/\.github\/actions\/alert-issue@[0-9a-f]{40} # main/, name);
+    assert.match(text, /^ {10}alert-key: \S/m, `${name}: an alert key`);
+    assert.match(text, want.key, `${name}: the key names the site`);
+    assert.ok(text.includes(want.title), `${name}: the title « ${want.title} » is unchanged`);
+    assert.doesNotMatch(text, /per_page=100|gh issue list|gh api "?repos\/krizaka\/krizaka-internal\/issues/, `${name}: no hand-written lookup or filer`);
+    assert.doesNotMatch(text, /issues: write/, `${name}: the caller grants nothing for the alert, the action mints its own token`);
+  }
+});
+
+// The guard's issue is filed on a scheduled run only: a manual run that mints the write token mints it for nothing.
+test("an audit workflow mints its issues token on a scheduled run only", () => {
+  for (const name of ["actions-audit", "audit-guards", "sonar-drift"]) {
+    const text = read(name);
+    assert.ok(text.includes("      - id: issues\n"), `${name}: the step that mints the token`);
+    const mint = text.slice(text.indexOf("      - id: issues\n")).split("\n      - ")[0];
+    assert.match(mint, /permission-issues: write/, `${name}: the step that mints the write token`);
+    assert.match(mint, /^ {8}if: \$\{\{ always\(\) && github\.event_name == 'schedule' \}\}$/m, name);
+  }
+});
 
 // --- mobile-e2e.yml: a capture named by a flow is a proof (krizaka-internal#7402).
 /** The Python capture check (the workflow-level `CHECK_CAPTURES_PY` variable of mobile-e2e.yml, shared by both jobs), written to a temp folder. */

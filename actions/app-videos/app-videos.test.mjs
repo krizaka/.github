@@ -92,7 +92,7 @@ test("publish transcodes, uploads, writes the manifest and never prints the key"
   assert.ok(!lines.join("\n").includes("test-key-value"));
 });
 
-test("the manifest names the pull zone the clips were uploaded to, the default one when none is set", async () => {
+test("the manifest names the pull zone the clips were uploaded to", async () => {
   const published = async (env) => {
     const d = mkdtempSync(join(tmpdir(), "av-"));
     writeFileSync(join(d, "web-binder.webm"), "raw");

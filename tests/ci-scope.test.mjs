@@ -17,7 +17,7 @@ test("globs: ** crosses folders, * stays in one", () => {
 });
 
 // node:path `matchesGlob` is not this converter: it hides dot-files from `*` and `**`, and half of what this repository guards starts with a dot.
-test("globs: a dot-file and a dot-folder match like any other name; `**/` is any folders or none; a trailing ** is the content, not the folder", () => {
+test("a glob matches a dot file", () => {
   assert.ok(globToRegExp("**").test(".github/workflows/ci.yml"));
   assert.ok(globToRegExp("**/*.yml").test(".github/dependabot.yml"));
   assert.ok(globToRegExp("*").test(".gitignore"));

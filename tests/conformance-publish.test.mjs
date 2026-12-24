@@ -16,13 +16,11 @@ function github(t, answers) {
   return calls;
 }
 
-test("ensureBranch: the data branch that exists is left alone (one read, no write)", async (t) => {
-  const calls = github(t, { [`GET /repos/${REPO}/branches/${BRANCH}`]: [200, { name: BRANCH }] });
+test("the data branch is created from main only when it is missing", async (t) => {
+  const there = github(t, { [`GET /repos/${REPO}/branches/${BRANCH}`]: [200, { name: BRANCH }] });
   await ensureBranch();
-  assert.deepEqual(calls.map((c) => c.key), [`GET /repos/${REPO}/branches/${BRANCH}`]);
-});
-
-test("ensureBranch: a missing data branch is created from the head of main", async (t) => {
+  assert.deepEqual(there.map((c) => c.key), [`GET /repos/${REPO}/branches/${BRANCH}`], "a branch that exists: one read, no write");
+  t.mock.restoreAll();
   const calls = github(t, {
     [`GET /repos/${REPO}/branches/${BRANCH}`]: [404, {}],
     [`GET /repos/${REPO}/git/ref/heads/main`]: [200, { object: { sha: "a".repeat(40) } }],

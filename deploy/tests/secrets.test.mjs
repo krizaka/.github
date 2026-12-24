@@ -19,7 +19,8 @@ test("secrets: the environment first, then the vault tool; a missing key is unde
   assert.equal(await noProduct("VAULT_KEY"), undefined);
 });
 
-test("secrets: no vault tool is guessed: without `tool` or KRIZAKA_SECRET_TOOL only the environment answers", async () => {
+// No path is guessed: without `tool` or KRIZAKA_SECRET_TOOL only the environment answers.
+test("without a tool path the local vault is not read", async () => {
   const home = mkdtempSync(join(tmpdir(), "kd-home-"));
   const guessed = join(home, ".krizaka-worktrees", "tools");
   mkdirSync(guessed, { recursive: true });

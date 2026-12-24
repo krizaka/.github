@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { bestTag, exactVersion, parseRefs, pinDockerfileText, pinWorkflowText, resolveRef, unpinnedUses } from "../scripts/pin-supply-chain.mjs";
 
@@ -107,4 +109,21 @@ test("--exact keeps the reason after a version comment", () => {
   const src = `      - uses: a/b@${A} # v7 (pinned for the cache fix)`;
   const { text } = pinWorkflowText(src, () => assert.fail("no resolve"), { tagsAt: () => ["v7", "v7.0.1"] });
   assert.equal(text, `      - uses: a/b@${A} # v7.0.1 (pinned for the cache fix)`);
+});
+
+// Dependabot reads `.github/workflows` (and a root action.yml) for the directory `/`, and the YAML files of any other directory it is
+// given. The composite actions and the starter workflows pin actions too: left out, their pins lagged behind the workflows' (eight
+// of them, 2026-12).
+test("Dependabot reads every folder that pins an action", () => {
+  const root = new URL("..", import.meta.url).pathname;
+  const read = (path) => readFileSync(root + path, "utf8");
+  const entry = read(".github/dependabot.yml").split("  - package-ecosystem: ").find((e) => e.startsWith("github-actions"));
+  const directories = JSON.parse(entry.match(/^ {4}directories: (\[.*\])$/m)[1]);
+  assert.deepEqual(directories, ["/", "/actions/*", "/workflow-templates"]);
+  // What each entry reads: the files directly in the folder (`/` is .github/workflows, `*` is one folder name).
+  const reads = directories.map((dir) => new RegExp(`^${dir === "/" ? ".github/workflows" : dir.slice(1).replace("*", "[^/]+")}/[^/]+$`));
+  const tracked = execFileSync("git", ["ls-files", "*.yml", "*.yaml"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const pinning = tracked.filter((path) => /^\s*(?:- )?uses: [^.\s][^\s]*@[0-9a-f]{40}/m.test(read(path)));
+  for (const read of reads) assert.ok(pinning.some((path) => read.test(path)), `${read} reads a file that pins an action`);
+  assert.deepEqual(pinning.filter((path) => !reads.some((read) => read.test(path))), [], "a file that pins an action in a folder Dependabot does not read");
 });

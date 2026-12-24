@@ -128,6 +128,14 @@ test("iac: only an active top-level `command = plan` makes a run block safe", ()
   ]) assert.deepEqual(unsafeTofuTests([{ path: "t.tftest.hcl", text }]), ['t.tftest.hcl: run "' + /run "([^"]+)/.exec(text)[1] + '"']);
 });
 
+test("the stacks are node, blog, maven, python and iac", () => {
+  const stacks = ["node", "blog", "maven", "python", "iac"];
+  assert.deepEqual(stacks.map((stack) => fixture(stack).stack), stacks, "one fixture per stack, each detected as itself");
+  assert.deepEqual(Object.keys(DEFAULT_IGNORE).sort(), [...stacks].sort(), "no other stack has a default");
+  // The plan is read from the checkout alone: nothing is fetched (the workspace manifest was the one network read).
+  assert.doesNotMatch(readFileSync(join(ROOT, "actions", "detect", "detect.mjs"), "utf8"), /\bfetch\(|https?:\/\/|workspace\.json|manifest/i);
+});
+
 test("the detection order: maven before node before python before iac", () => {
   const all = { "pom.xml": "<project/>", "package.json": "{}", "pyproject.toml": "", "main.tf": "" };
   assert.equal(detect({ root: checkout(all) }).stack, "maven");
