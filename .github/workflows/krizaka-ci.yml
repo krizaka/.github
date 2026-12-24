@@ -73,7 +73,7 @@ jobs:
         run: echo '{"repositories":[]}' > "$RUNNER_TEMP/workspace-manifest.json"
 
       - id: detect
-        uses: krizaka/.github/actions/detect@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+        uses: krizaka/.github/actions/detect@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           timeout-minutes: ${{ inputs.timeout-minutes }}
@@ -84,7 +84,7 @@ jobs:
     needs: detect
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+    uses: krizaka/.github/.github/workflows/changes.yml@6dede84de0530a554394b95b88b60e47646e7e17 # main
     with:
       relevant: ${{ needs.detect.outputs.relevant }}
       ignore: ${{ needs.detect.outputs.ignore }}
@@ -106,10 +106,10 @@ jobs:
 
       # The repository's folders stay clean (docs/standards/repo-layout.md).
       - name: Repository layout
-        uses: krizaka/.github/actions/repo-layout@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+        uses: krizaka/.github/actions/repo-layout@6dede84de0530a554394b95b88b60e47646e7e17 # main
 
       # ── the pack ─────────────────────────────────────────────────────────────────────────────────────────────────
-      - uses: krizaka/.github/actions/setup@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+      - uses: krizaka/.github/actions/setup@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           stack: ${{ fromJSON(env.PLAN).stack }}
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
@@ -124,7 +124,7 @@ jobs:
           requirements: ${{ fromJSON(env.PLAN).requirements }}
           extra-packages: ${{ fromJSON(env.PLAN).pythonExtras }}
 
-      - uses: krizaka/.github/actions/quality@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+      - uses: krizaka/.github/actions/quality@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           stack: ${{ fromJSON(env.PLAN).stack }}
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
@@ -138,7 +138,7 @@ jobs:
           python-manager: ${{ fromJSON(env.PLAN).pythonManager || 'pip' }}
           duplication: ${{ fromJSON(env.PLAN).duplication }}
 
-      - uses: krizaka/.github/actions/test@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+      - uses: krizaka/.github/actions/test@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           stack: ${{ fromJSON(env.PLAN).stack }}
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
@@ -148,7 +148,7 @@ jobs:
           python-manager: ${{ fromJSON(env.PLAN).pythonManager || 'pip' }}
           tf-dirs: ${{ fromJSON(env.PLAN).tfDirs }}
 
-      - uses: krizaka/.github/actions/build@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+      - uses: krizaka/.github/actions/build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
           package-manager: ${{ fromJSON(env.PLAN).packageManager || 'npm' }}
@@ -158,7 +158,7 @@ jobs:
           container-dockerfile: ${{ fromJSON(env.PLAN).containerDockerfile }}
           container-image: ci-image:ci
 
-      - uses: krizaka/.github/actions/after-build@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+      - uses: krizaka/.github/actions/after-build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
           package-manager: ${{ fromJSON(env.PLAN).packageManager || 'npm' }}

@@ -77,7 +77,7 @@ jobs:
 
       - name: File the alert in krizaka-internal (one per site; never a public issue)
         if: steps.seo.outputs.code != '0'
-        uses: krizaka/.github/actions/alert-issue@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+        uses: krizaka/.github/actions/alert-issue@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
