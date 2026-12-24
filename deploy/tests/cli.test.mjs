@@ -1,7 +1,7 @@
 // The real CLI as a subprocess, with a scripted `doctl` first on the PATH and a local HTTPS-less stand-in for the site.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -105,6 +105,23 @@ test("secrets: the environment first, then the vault tool; a missing key is unde
   assert.equal(await secret("NOPE"), undefined);
   const noProduct = createSecretProvider({ env: {}, product: null, tool });
   assert.equal(await noProduct("VAULT_KEY"), undefined);
+});
+
+test("secrets: no vault tool is guessed: without `tool` or KRIZAKA_SECRET_TOOL only the environment answers", async () => {
+  const home = mkdtempSync(join(tmpdir(), "kd-home-"));
+  const guessed = join(home, ".krizaka-worktrees", "tools");
+  mkdirSync(guessed, { recursive: true });
+  writeFileSync(join(guessed, "secret.sh"), '#!/bin/sh\necho "from-a-guessed-path"\n');
+  chmodSync(join(guessed, "secret.sh"), 0o755);
+  const before = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    assert.equal(await createSecretProvider({ env: {}, product: "demo" })("VAULT_KEY"), undefined);
+    const named = createSecretProvider({ env: { KRIZAKA_SECRET_TOOL: join(guessed, "secret.sh") }, product: "demo" });
+    assert.equal(await named("VAULT_KEY"), "from-a-guessed-path", "the tool the environment names is used");
+  } finally {
+    process.env.HOME = before;
+  }
 });
 
 test("config: loads a file and resolves the health path against the site", () => {
