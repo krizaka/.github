@@ -1,22 +1,22 @@
 # Automation catalogue
 
-Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions/runs/51340170115 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
+Generated 2026-12-24T13:18:37.967Z by https://github.com/krizaka/.github/actions/runs/51592980260 from the files of 18 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
 
-**1250 units.**
+**1262 units.**
 
 ## By kind
 
 | Kind | Units |
 | :-- | :-- |
-| CI check | 478 |
+| CI check | 481 |
 | agent hook | 18 |
 | cron | 25 |
 | deploy | 78 |
-| dev tool | 219 |
+| dev tool | 221 |
 | generator | 82 |
 | git hook | 18 |
-| library | 314 |
-| one-off | 18 |
+| library | 319 |
+| one-off | 20 |
 
 ## By type
 
@@ -26,50 +26,51 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 | agent-hook | 17 |
 | entrypoint | 9 |
 | hook-config | 6 |
-| npm-script | 164 |
-| script | 749 |
+| npm-script | 165 |
+| script | 761 |
 | template | 8 |
-| workflow | 275 |
+| workflow | 274 |
 
 ## By repository
 
 | Repository | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | krizaka-ui | 144 | 39 | 12 | 6 | 3 | 4 | 1 |
-| sovkora | 171 | 32 | 10 | 12 | 5 | 4 | 1 |
-| .github | 235 | 18 | 3 | 12 | 5 | 4 | 0 |
+| sovkora | 171 | 32 | 9 | 12 | 5 | 4 | 1 |
+| .github | 238 | 19 | 3 | 12 | 5 | 4 | 0 |
 | krizaka-agents | 67 | 30 | 0 | 4 | 0 | 7 | 0 |
-| folioviv | 102 | 24 | 3 | 2 | 2 | 3 | 2 |
-| verikora | 118 | 24 | 3 | 0 | 1 | 2 | 3 |
+| folioviv | 102 | 24 | 3 | 2 | 2 | 3 | 3 |
+| verikora | 119 | 25 | 3 | 0 | 1 | 2 | 3 |
 | krizaka-com | 94 | 16 | 1 | 2 | 2 | 1 | 2 |
-| krizaka-blog | 69 | 9 | 3 | 1 | 3 | 0 | 1 |
-| krizaka-ts | 61 | 5 | 3 | 1 | 1 | 1 | 3 |
-| krizaka-infra | 42 | 6 | 4 | 2 | 1 | 0 | 0 |
-| kridoc | 29 | 9 | 0 | 0 | 0 | 2 | 1 |
+| krizaka-blog | 70 | 9 | 3 | 1 | 3 | 0 | 1 |
+| kridoc | 31 | 9 | 1 | 0 | 0 | 2 | 2 |
+| krizaka-infra | 46 | 7 | 3 | 2 | 1 | 0 | 0 |
+| krizaka-ts | 62 | 5 | 3 | 1 | 1 | 1 | 2 |
 | krizaka-java | 32 | 3 | 2 | 2 | 0 | 1 | 1 |
 | krizaka-social | 16 | 4 | 2 | 0 | 0 | 1 | 0 |
 | krizaka-coming-soon | 15 | 1 | 2 | 0 | 0 | 1 | 1 |
-| krizaka-lab | 19 | 0 | 2 | 0 | 0 | 3 | 0 |
+| krizaka-lab | 19 | 0 | 1 | 0 | 0 | 3 | 0 |
 | krizaka-ui-builder | 12 | 2 | 0 | 0 | 0 | 2 | 0 |
 | krizaka-agents-site | 14 | 1 | 1 | 1 | 0 | 0 | 0 |
 | krizaka-rust | 10 | 0 | 0 | 0 | 0 | 1 | 0 |
 
 ## Flags
 
-### Nothing calls it (223)
+### Nothing calls it (226)
 
 - `.github` `.github/workflows/cla.yml` (CI check, 58 lines)
 - `.github` `.github/workflows/journey-line.yml` (CI check, 40 lines)
-- `.github` `.github/workflows/post-deploy-journeys.yml` (deploy, 204 lines)
+- `.github` `.github/workflows/post-deploy-journeys.yml` (deploy, 206 lines)
 - `.github` `.github/workflows/tauri-macos-release.yml` (deploy, 193 lines)
 - `.github` `actions/setup/install.sh` (dev tool, 34 lines)
 - `.github` `actions/sonar-ratchet/action.yml` (CI check, 36 lines)
 - `.github` `package.json#precheck` (CI check, 1 lines)
-- `.github` `scripts/check-no-generated-with.mjs` (generator, 43 lines)
+- `.github` `scripts/check-app-links.mjs` (CI check, 293 lines)
+- `.github` `scripts/check-curl-downloads.mjs` (CI check, 42 lines)
+- `.github` `scripts/check-no-generated-with.mjs` (generator, 35 lines)
 - `.github` `scripts/check-ui-drift.mjs` (CI check, 99 lines)
 - `.github` `scripts/code-names/lib.mjs` (dev tool, 179 lines)
-- `.github` `scripts/conformance-fanout.mjs` (generator, 180 lines)
-- `.github` `scripts/dev-preview-probe.mjs` (CI check, 111 lines)
+- `.github` `scripts/dev-preview-probe.mjs` (CI check, 110 lines)
 - `.github` `scripts/devx-local.mjs` (dev tool, 37 lines)
 - `.github` `scripts/gen-release-consumers.mjs` (deploy, 24 lines)
 - `.github` `scripts/org-secrets-apply.mjs` (dev tool, 82 lines)
@@ -97,10 +98,9 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `folioviv` `packages/db/package.json#seed` (dev tool, 1 lines)
 - `folioviv` `packages/db/package.json#seed:demos` (dev tool, 1 lines)
 - `folioviv` `scripts/record-hero.mjs` (dev tool, 223 lines)
-- `folioviv` `scripts/record-journey.mjs` (dev tool, 305 lines)
-- … and 183 more in catalogue.json
+- … and 186 more in catalogue.json
 
-### No test (51)
+### No test (49)
 
 - `.github` `scripts/actions-audit.sh` (CI check, 26 lines)
 - `.github` `scripts/gen-release-consumers.mjs` (deploy, 24 lines)
@@ -108,6 +108,7 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `folioviv` `apps/web/scripts/default-media/build.mjs` (generator, 89 lines)
 - `folioviv` `scripts/check-founder-name.mjs` (CI check, 23 lines)
 - `folioviv` `scripts/check-maps.mjs` (CI check, 48 lines)
+- `kridoc` `apps/web/scripts/build-public.mjs` (generator, 76 lines)
 - `krizaka-agents-site` `site/scripts/check-overflow.mjs` (CI check, 96 lines)
 - `krizaka-blog` `scripts/gen-architecture-cover.mjs` (generator, 148 lines)
 - `krizaka-blog` `scripts/gen-issue-curve.mjs` (generator, 91 lines)
@@ -116,13 +117,11 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `krizaka-coming-soon` `scripts/build-all.mjs` (generator, 24 lines)
 - `krizaka-coming-soon` `scripts/ci-after-build.sh` (CI check, 18 lines)
 - `krizaka-infra` `scripts/coverage-python.sh` (CI check, 9 lines)
-- `krizaka-infra` `scripts/dev-stack.sh` (CI check, 144 lines)
-- `krizaka-infra` `scripts/dns-plan.sh` (CI check, 61 lines)
+- `krizaka-infra` `scripts/dns-plan.sh` (CI check, 55 lines)
 - `krizaka-infra` `scripts/env-values-from-live.py` (CI check, 31 lines)
 - `krizaka-java` `site/scripts/build-info.d.mts` (generator, 1 lines)
 - `krizaka-java` `site/scripts/check-hero.mjs` (CI check, 51 lines)
 - `krizaka-lab` `scripts/check-demos.mjs` (CI check, 111 lines)
-- `krizaka-lab` `scripts/check-maps.mjs` (CI check, 58 lines)
 - `krizaka-social` `scripts/lint.mjs` (CI check, 8 lines)
 - `krizaka-social` `scripts/upload-films.mjs` (CI check, 9 lines)
 - `krizaka-ts` `.githooks/pre-push` (git hook, 26 lines)
@@ -142,7 +141,8 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `krizaka-ui` `tools/consumer-smoke/run.mjs` (CI check, 171 lines)
 - `sovkora` `apps/cli/scripts/pack-smoke.mjs` (CI check, 153 lines)
 - `sovkora` `apps/desktop/scripts/build-sidecar.mjs` (generator, 45 lines)
-- … and 11 more in catalogue.json
+- `sovkora` `apps/web/scripts/build-public.mjs` (generator, 111 lines)
+- … and 9 more in catalogue.json
 
 ### Regex over 80 characters (45)
 
@@ -156,19 +156,19 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `krizaka-agents` `scripts/check-skip-ratchet.mjs` (CI check, 67 lines, longest regex 130)
 - `folioviv` `scripts/lib/public-surface.mjs` (library, 17 lines, longest regex 128)
 - `sovkora` `scripts/lib/java-layout.mjs` (library, 76 lines, longest regex 115)
-- `.github` `scripts/check-app-links.mjs` (library, 292 lines, longest regex 114)
+- `.github` `scripts/check-app-links.mjs` (CI check, 293 lines, longest regex 114)
 - `sovkora` `apps/web/scripts/check-app-links.mjs` (CI check, 322 lines, longest regex 114)
-- `.github` `scripts/conformance-checks.mjs` (library, 575 lines, longest regex 113)
+- `.github` `scripts/conformance-checks.mjs` (library, 576 lines, longest regex 113)
 - `sovkora` `scripts/check-code-names.mjs` (CI check, 164 lines, longest regex 112)
-- `.github` `scripts/audit-guards.mjs` (CI check, 259 lines, longest regex 107)
+- `.github` `scripts/audit-guards.mjs` (CI check, 261 lines, longest regex 107)
 - `krizaka-com` `scripts/gen-registry-versions.mjs` (generator, 175 lines, longest regex 107)
 - `krizaka-ui` `apps/site/scripts/builder-check.mjs` (generator, 260 lines, longest regex 106)
 - `.github` `scripts/repository-names.mjs` (CI check, 66 lines, longest regex 105)
 - `krizaka-blog` `scripts/capture-cockpit.mjs` (dev tool, 621 lines, longest regex 104)
-- `krizaka-infra` `scripts/check-commercial-dns.sh` (library, 66 lines, longest regex 101)
+- `krizaka-infra` `scripts/check-commercial-dns.sh` (library, 68 lines, longest regex 101)
 - `krizaka-ui` `packages/charts/scripts/dist-check.mjs` (CI check, 50 lines, longest regex 100)
 - `sovkora` `scripts/lib/bakeoff/verify.mjs` (library, 136 lines, longest regex 100)
-- `.github` `scripts/propagate-pins.mjs` (generator, 281 lines, longest regex 99)
+- `.github` `scripts/propagate-pins.mjs` (generator, 286 lines, longest regex 99)
 - `.github` `scripts/scheduled-probe.mjs` (library, 60 lines, longest regex 98)
 - `krizaka-agents` `scripts/check-no-private.mjs` (CI check, 117 lines, longest regex 97)
 - `sovkora` `scripts/lib/doc-patterns.mjs` (library, 91 lines, longest regex 95)
@@ -177,10 +177,10 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `krizaka-java` `site/scripts/gen-building-blocks.mjs` (generator, 169 lines, longest regex 91)
 - `krizaka-ts` `scripts/check-aws-sdk.mjs` (CI check, 58 lines, longest regex 91)
 - `sovkora` `scripts/architecture-target.mjs` (CI check, 153 lines, longest regex 88)
-- `.github` `scripts/pin-supply-chain.mjs` (CI check, 209 lines, longest regex 87)
+- `.github` `scripts/pin-supply-chain.mjs` (CI check, 215 lines, longest regex 87)
 - `krizaka-ui` `packages/tokens/scripts/build.mjs` (generator, 769 lines, longest regex 87)
-- `.github` `scripts/callers-report.mjs` (CI check, 85 lines, longest regex 86)
-- `.github` `scripts/check-public-issues-ours.mjs` (CI check, 99 lines, longest regex 86)
+- `.github` `scripts/callers-report.mjs` (CI check, 86 lines, longest regex 86)
+- `.github` `scripts/check-public-issues-ours.mjs` (CI check, 101 lines, longest regex 86)
 - `krizaka-java` `site/scripts/gen-proof.mjs` (generator, 120 lines, longest regex 86)
 - `krizaka-agents` `tools/precheck-sonar-eslint.mjs` (CI check, 91 lines, longest regex 85)
 - `krizaka-ui` `apps/site/scripts/crawl-check.mjs` (CI check, 144 lines, longest regex 85)
@@ -190,22 +190,22 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 
 ### Over 400 lines (23)
 
-- `.github` `actions/detect/detect.mjs` (CI check, 483 lines)
-- `.github` `scripts/conformance-checks.mjs` (library, 575 lines)
+- `.github` `actions/detect/detect.mjs` (CI check, 445 lines)
+- `.github` `scripts/conformance-checks.mjs` (library, 576 lines)
 - `.github` `scripts/family-drift.mjs` (CI check, 453 lines)
 - `.github` `scripts/product-readme.mjs` (CI check, 442 lines)
-- `.github` `scripts/profile-readme.mjs` (CI check, 544 lines)
+- `.github` `scripts/profile-readme.mjs` (CI check, 543 lines)
 - `folioviv` `apps/web/scripts/seed-cast.mjs` (dev tool, 408 lines)
 - `folioviv` `scripts/shots-storefront.mjs` (dev tool, 413 lines)
 - `krizaka-blog` `scripts/capture-cockpit.mjs` (dev tool, 621 lines)
 - `krizaka-blog` `scripts/gen-downloads.mjs` (generator, 541 lines)
 - `krizaka-blog` `scripts/gen-junction-cover.mjs` (generator, 1026 lines)
-- `krizaka-com` `scripts/cdn-assets.mjs` (CI check, 932 lines)
+- `krizaka-com` `scripts/cdn-assets.mjs` (CI check, 934 lines)
 - `krizaka-com` `scripts/home-showcase.mjs` (dev tool, 402 lines)
 - `krizaka-infra` `scripts/observability_probes.py` (library, 458 lines)
 - `krizaka-ts` `packages/config/bin/krizaka-seo-family.mjs` (CI check, 407 lines)
 - `krizaka-ui` `packages/tokens/scripts/build.mjs` (generator, 769 lines)
-- `krizaka-ui` `tools/export-brand.mjs` (generator, 440 lines)
+- `krizaka-ui` `tools/export-brand.mjs` (generator, 420 lines)
 - `krizaka-ui` `tools/usage-inventory.mjs` (CI check, 923 lines)
 - `sovkora` `apps/web/scripts/record-tour.mjs` (dev tool, 549 lines)
 - `sovkora` `apps/web/scripts/videos-preflight.mjs` (CI check, 455 lines)
@@ -218,7 +218,7 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 
 - `.github` `actions/app-videos/action.yml` (CI check, 62 lines)
 - `.github` `actions/cdn-purge/action.yml` (deploy, 32 lines)
-- `.github` `actions/security-tools/action.yml` (CI check, 35 lines)
+- `.github` `actions/security-tools/action.yml` (CI check, 44 lines)
 - `.github` `scripts/repository-names.mjs` (CI check, 66 lines)
 - `folioviv` `scripts/e2e-shoot.mjs` (library, 16 lines)
 - `folioviv` `scripts/lib/e2e-pricing.mjs` (library, 22 lines)
@@ -254,10 +254,12 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `verikora` `scripts/demo-documents/index.mjs` (library, 43 lines)
 - `verikora` `scripts/demo-documents/render.mjs` (library, 82 lines)
 
-### Copied (16)
+### Copied (17)
 
+- `folioviv` `apps/web/scripts/build-public.mjs` (generator, 76 lines)
 - `folioviv` `scripts/sg-fix.mjs` (dev tool, 62 lines)
 - `folioviv` `scripts/sync-brand-icons.mjs` (library, 86 lines)
+- `kridoc` `apps/web/scripts/build-public.mjs` (generator, 76 lines)
 - `kridoc` `scripts/promote-production.mjs` (deploy, 87 lines)
 - `krizaka-blog` `scripts/sync-brand-icons.mjs` (library, 40 lines)
 - `krizaka-com` `scripts/promote-production.mjs` (deploy, 87 lines)
@@ -265,7 +267,6 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 - `krizaka-coming-soon` `scripts/promote-production.mjs` (deploy, 87 lines)
 - `krizaka-java` `site/scripts/sync-brand-icons.mjs` (generator, 40 lines)
 - `krizaka-ts` `.githooks/pre-push` (git hook, 26 lines)
-- `krizaka-ts` `scripts/sg-fix.mjs` (dev tool, 62 lines)
 - `krizaka-ts` `site/scripts/sync-brand-icons.mjs` (generator, 40 lines)
 - `krizaka-ui` `apps/site/scripts/sync-brand-icons.mjs` (library, 41 lines)
 - `sovkora` `apps/web/scripts/sg-fix.mjs` (dev tool, 64 lines)
@@ -277,7 +278,6 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 
 | Day | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2026-12-07 | 1739 | 282 | 57 | 56 | 97 | 34 | 20 |
 | 2026-12-08 | 1748 | 281 | 57 | 56 | 101 | 33 | 20 |
 | 2026-12-09 | 1771 | 286 | 57 | 56 | 105 | 33 | 20 |
 | 2026-12-10 | 1785 | 289 | 56 | 56 | 107 | 33 | 20 |
@@ -291,3 +291,4 @@ Generated 2026-12-23T13:10:56.005Z by https://github.com/krizaka/.github/actions
 | 2026-12-21 | 1245 | 223 | 52 | 45 | 23 | 37 | 18 |
 | 2026-12-22 | 1246 | 223 | 52 | 45 | 23 | 37 | 18 |
 | 2026-12-23 | 1250 | 223 | 51 | 45 | 23 | 37 | 16 |
+| 2026-12-24 | 1262 | 226 | 49 | 45 | 23 | 37 | 17 |
