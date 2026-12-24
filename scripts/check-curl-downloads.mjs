@@ -1,6 +1,6 @@
-#!/usr/bin/env node
 // A download never reddens a job on a short outage (krizaka-internal#7306): every `curl` of an action, a workflow or a
-// workflow template carries `--retry` and a `--connect-timeout`. Dependency-free; prints each offending file and line.
+// workflow template carries `--retry` and a `--connect-timeout`. Dependency-free; the check is tests/security-tools-download.test.mjs
+// (npm test, the CI gate), which names each offending file and line.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -39,11 +39,4 @@ export function check(root) {
   return files.flatMap((f) =>
     curlProblems(readFileSync(f, "utf8")).map((p) => `${f.slice(root.length + 1)}:${p.line} curl without ${p.missing.join(" and ")}`),
   );
-}
-
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const problems = check(process.argv[2] ?? ".");
-  for (const p of problems) console.error(p);
-  if (problems.length) process.exit(1);
-  console.log("curl downloads: every curl retries and has a connect timeout");
 }
