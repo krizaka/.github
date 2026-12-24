@@ -4,6 +4,7 @@
 // a test config has a per-test timeout. Dependency-free; used by the conformance rule `time-limits`.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 /** Jobs without a limit in one workflow file's text: [{ job, line }]. */
 export function jobsWithoutTimeout(text) {
@@ -86,7 +87,7 @@ export function check(root) {
   return [...workflowProblems(root), ...walk(root).flatMap((p) => fileProblems(root, p))];
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const problems = check(process.argv[2] ?? ".");
   for (const p of problems) console.error(p);
   if (problems.length) process.exit(1);

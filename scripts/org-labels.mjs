@@ -4,6 +4,7 @@
 // OWNER krizaka/.github (lane platform). Tests: tests/org-labels.test.mjs.
 
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const ORG = "krizaka";
 const HEADING = "## Label catalogue";
@@ -139,4 +140,4 @@ async function main(argv) {
   if (Object.values(out).some((r) => r.error)) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));

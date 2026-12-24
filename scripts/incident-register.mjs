@@ -2,6 +2,7 @@
 // Dependency-free. Usage: node scripts/incident-register.mjs <register.json>
 import { readFileSync } from "node:fs";
 import { relative, resolve, isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const nonEmptyList = (v) => Array.isArray(v) && v.length > 0;
@@ -64,7 +65,7 @@ export function safeRegisterPath(arg, cwd = process.cwd()) {
   return full;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bad = validateRegister(JSON.parse(readFileSync(safeRegisterPath(process.argv[2]), "utf8")));
   for (const [id, errs] of Object.entries(bad)) console.error(id, errs.join("; "));
   process.exit(Object.keys(bad).length ? 1 : 0);

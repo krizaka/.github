@@ -3,6 +3,7 @@
 // never keeps an old security upgrade (krizaka-internal#7351). Dependency-free; run by lint-workflows.yml.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const UPGRADE = /\bap(?:k|t|t-get)\s[\w\s-]*upgrade\b/;
 const DECLARE = /^\s*ARG\s+SECURITY_REFRESH\b/;
@@ -43,4 +44,4 @@ function main(root = ".") {
   console.error(problems.map((p) => `::error::${p}`).join("\n"));
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) main(process.argv[2]);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv[2]);

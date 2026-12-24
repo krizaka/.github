@@ -24,6 +24,7 @@
    Exit 1 with one line per gap. Needs Node 20+. Prints no secret. */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const PAGE = /^page\.(tsx|ts|jsx|js|mdx)$/;
 /** Code-unit order, the order `.sort()` gave, spelled out. */
@@ -289,4 +290,4 @@ export async function main(argv) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(await main(process.argv.slice(2)));

@@ -5,6 +5,8 @@
 //
 //   GH_TOKEN=... node scripts/check-maven-pin.mjs <repo> [--ref main]     reads .github/workflows/*.yml of <repo> through the REST API
 
+import { pathToFileURL } from "node:url";
+
 /** The first org commit whose maven.yml has no workflow-level `permissions:` (reusable workflow; callers set the grant). */
 export const MIN_MAVEN_PIN = "be08be836bcce567d84a679d3f40aefab79ca4cc";
 const PIN = /krizaka\/\.github\/\.github\/workflows\/maven\.yml@([0-9a-f]{40})/g;
@@ -49,4 +51,4 @@ export async function main(argv) {
   return found.length ? 1 : 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(await main(process.argv.slice(2)));
