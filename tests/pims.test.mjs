@@ -14,8 +14,16 @@ test("every product has a record with the fields Law 25 and 27701 need", () => {
   }
 });
 
+// Read from the records: the rights workflow each product's record names answers within the 30 days of art. 32, and tracks the same due date.
 test("the rights workflow states the 30-day deadline", () => {
-  assert.match(readFileSync("docs/privacy/pims/rights-requests.md", "utf8"), /Within 30 days/);
+  const workflows = new Set(rec.products.map((p) => p.rights));
+  assert.ok(workflows.size > 0);
+  for (const file of workflows) {
+    const text = readFileSync(`docs/privacy/pims/${file}`, "utf8");
+    const answer = text.split("\n").find((line) => /^\| *\d+ Answer *\|/.test(line)) ?? "";
+    assert.match(answer, /\*\*Within 30 days of receipt\*\* \(art\. 32\)/, `${file}: the Answer step gives the deadline`);
+    assert.match(text, /due date \(received \+ 30 days\)/, `${file}: the tracked due date is the same deadline`);
+  }
 });
 
 test("the feature-request template asks the privacy-by-design question", () => {
