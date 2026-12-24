@@ -25,7 +25,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { byCodePoint } from "./conformance-basics.mjs";
-import { runCheck, patternOf, lateOf, versionsReport } from "./conformance-checks.mjs";
+import { runCheck, versionsReport } from "./conformance-checks.mjs";
 import { liveSnapshot } from "./conformance-live.mjs";
 import { renderVersions } from "./conformance-versions.mjs";
 import { render, reportOf } from "./conformance-report.mjs";
