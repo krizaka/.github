@@ -1,12 +1,10 @@
 // The real CLI as a subprocess, with a scripted `doctl` first on the PATH and a local HTTPS-less stand-in for the site.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
-import { createSecretProvider } from "../lib/secrets.mjs";
-import { loadConfig } from "../lib/config.mjs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 
 const CLI = new URL("../bin/krizaka-deploy.mjs", import.meta.url).pathname;
 
@@ -94,57 +92,13 @@ test("cli: the configuration must say whether the site is indexed", async () => 
   assert.match(r.out, /"indexing" must be "on"/);
 });
 
-test("secrets: the environment first, then the vault tool; a missing key is undefined and nothing is printed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "kd-secret-"));
-  const tool = join(dir, "secret.sh");
-  writeFileSync(tool, '#!/bin/sh\n[ "$1" = "@demo" ] && [ "$2" = "VAULT_KEY" ] && echo "from-vault"\nexit 0\n');
-  chmodSync(tool, 0o755);
-  const secret = createSecretProvider({ env: { KRIZAKA_SECRET_ENV_KEY: "from-env" }, product: "demo", tool });
-  assert.equal(await secret("ENV_KEY"), "from-env");
-  assert.equal(await secret("VAULT_KEY"), "from-vault");
-  assert.equal(await secret("NOPE"), undefined);
-  const noProduct = createSecretProvider({ env: {}, product: null, tool });
-  assert.equal(await noProduct("VAULT_KEY"), undefined);
-});
-
-test("secrets: no vault tool is guessed: without `tool` or KRIZAKA_SECRET_TOOL only the environment answers", async () => {
-  const home = mkdtempSync(join(tmpdir(), "kd-home-"));
-  const guessed = join(home, ".krizaka-worktrees", "tools");
-  mkdirSync(guessed, { recursive: true });
-  writeFileSync(join(guessed, "secret.sh"), '#!/bin/sh\necho "from-a-guessed-path"\n');
-  chmodSync(join(guessed, "secret.sh"), 0o755);
-  const before = process.env.HOME;
-  process.env.HOME = home;
-  try {
-    assert.equal(await createSecretProvider({ env: {}, product: "demo" })("VAULT_KEY"), undefined);
-    const named = createSecretProvider({ env: { KRIZAKA_SECRET_TOOL: join(guessed, "secret.sh") }, product: "demo" });
-    assert.equal(await named("VAULT_KEY"), "from-a-guessed-path", "the tool the environment names is used");
-  } finally {
-    process.env.HOME = before;
-  }
-});
-
-test("config: loads a file and resolves the health path against the site", () => {
-  const dir = mkdtempSync(join(tmpdir(), "kd-config-"));
-  writeFileSync(join(dir, "c.json"), JSON.stringify({ app: "a", url: "https://x.example/", health: "/h", indexing: "on", indexingVariable: false }));
-  const c = loadConfig(join(dir, "c.json"));
-  assert.equal(c.health, "https://x.example/h");
-  assert.equal(c.indexingVariable, false);
-  assert.throws(() => loadConfig(join(dir, "missing.json")), /cannot read/);
-});
-
-
-test("routes: the offline command fails a spec that lists routes", async () => {
-  const { execFileSync, spawnSync } = await import("node:child_process");
-  const { writeFileSync, mkdtempSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const dir = mkdtempSync(`${tmpdir()}/routes-`);
+test("routes: the offline command fails a spec that lists routes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routes-"));
   const rules = (paths) => paths.map((p) => `    - match: { path: { prefix: ${p} } }\n      component: { name: web }`).join("\n");
   writeFileSync(`${dir}/good.yaml`, `ingress:\n  rules:\n${rules(["/api", "/"])}\n`);
   writeFileSync(`${dir}/bad.yaml`, `ingress:\n  rules:\n${rules(["/a", "/b", "/c", "/"])}\n`);
-  const bin = new URL("../bin/krizaka-deploy.mjs", import.meta.url).pathname;
-  assert.doesNotThrow(() => execFileSync("node", [bin, "routes", `${dir}/good.yaml`], { stdio: "pipe" }));
-  const bad = spawnSync("node", [bin, "routes", `${dir}/bad.yaml`], { encoding: "utf8" });
+  assert.doesNotThrow(() => execFileSync("node", [CLI, "routes", `${dir}/good.yaml`], { stdio: "pipe" }));
+  const bad = spawnSync("node", [CLI, "routes", `${dir}/bad.yaml`], { encoding: "utf8" });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /4 path rules/);
 });

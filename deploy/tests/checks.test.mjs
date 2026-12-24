@@ -78,8 +78,11 @@ test("dev contract: a redirect to another host, or an error page, fails (a dev h
   await assert.rejects(checkIndexing(DEV, "dev", { fetch: devSite({ "/": { status: 500 } }) }), /answers 500/);
 });
 
-test("robots (off): robots.txt and the machine endpoints must carry noindex; an open robots.txt is refused", async () => {
+test("robots (off): a host that disallows everything and serves robots.txt and the machine endpoints with noindex passes, its pages unread", async () => {
   assert.deepEqual(await checkIndexing(DEV, "off", { fetch: devSite(), healthUrl: `${DEV}/api/healthz` }), { robots: "disallows", noindex: "header" });
+});
+
+test("dev contract: robots.txt and the machine endpoints must carry noindex; an open robots.txt is refused", async () => {
   await assert.rejects(checkIndexing(DEV, "dev", { fetch: devSite({ "/robots.txt": { body: ROBOTS_OFF } }) }), /robots\.txt .*noindex/);
   await assert.rejects(checkIndexing(DEV, "dev", { fetch: devSite({ "/api/healthz": { status: 200 } }), healthUrl: `${DEV}/api/healthz` }), /healthz .*noindex/);
   await assert.rejects(checkIndexing(DEV, "dev", { fetch: devSite({ "/robots.txt": { body: ROBOTS_ON, headers: { "x-robots-tag": "noindex" } } }) }), /does not say Disallow/);
