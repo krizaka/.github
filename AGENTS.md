@@ -22,14 +22,14 @@ npm run precheck  # the dispatch-contract test, the fast check before a push
 
 ## Architecture & conventions
 
-- Follow the [krizaka-engineering skill](https://github.com/krizaka/krizaka-skills/blob/main/skills/krizaka-engineering/SKILL.md); search its [packages reference](https://github.com/krizaka/krizaka-skills/blob/main/skills/krizaka-engineering/references/packages.md) before writing anything generic.
+- Follow the [krizaka-engineering skill](https://github.com/krizaka/krizaka-agents/blob/main/plugins/krizaka-engineering/skills/krizaka-engineering/SKILL.md); search its [packages reference](https://github.com/krizaka/krizaka-agents/blob/main/plugins/krizaka-engineering/skills/krizaka-engineering/references/packages.md) before writing anything generic.
 - Layout: `.github/workflows/` (reusable and org workflows), `actions/` (composite actions), `scripts/` (dependency-free `.mjs` tools with their `*.test.mjs`), `docs/standards/` (the org standards), `profile/` (the org page), `workflow-templates/`, `deploy/`, `orchestration/`.
 - Keep scripts dependency-free Node (`node:` imports only); a script exports its pure functions and runs `main` only when it is the entry point, so a test imports it.
 - Take libraries first: a missing generic function goes into its `@krizaka/*` package first, never a local copy.
 - Keep ports and adapters: pure logic in functions, the clock, the filesystem and `gh` passed in.
 - Write one job per function: cognitive complexity ≤ 15, nesting ≤ 2, a body under 60 lines; the same block twice is a function.
 - Name things by what they do; no `*Utils`, `*Helper`, `*Manager`. Files in kebab-case.
-- A workflow follows the [krizaka-github-actions skill](https://github.com/krizaka/krizaka-skills): every `uses:` pinned by full commit SHA with the release in a comment, least-privilege `permissions:` per job, `timeout-minutes` on every job (`scripts/check-timeouts.mjs`), every required check reporting on `merge_group`.
+- A workflow follows the [krizaka-github-actions skill](https://github.com/krizaka/krizaka-agents/blob/main/plugins/krizaka-engineering/skills/krizaka-github-actions/SKILL.md): every `uses:` pinned by full commit SHA with the release in a comment, least-privilege `permissions:` per job, `timeout-minutes` on every job (`scripts/check-timeouts.mjs`), every required check reporting on `merge_group`.
 - A change to a reusable workflow reaches every repository: keep its inputs and outputs backward compatible, and run `npm run precheck` (dispatch contract).
 - Hierarchy: this root file holds the rules of the whole repository; a sub-folder with its own rules adds a local `AGENTS.md` that says only what differs there. The nearest file wins.
 
@@ -63,4 +63,4 @@ npm run precheck  # the dispatch-contract test, the fast check before a push
 
 - [Org standards](https://github.com/krizaka/.github/tree/main/docs/standards) of krizaka/.github; the [engineering charter](https://github.com/krizaka/.github/blob/main/AGENTS.template.md) (naming, tests, mobile, coding agents, definition of done).
 - [CONTRIBUTING.md](CONTRIBUTING.md) (tests, environment-variable contexts, static rules and codemods), [LABELS.md](LABELS.md), [ROADMAP.md](ROADMAP.md), [README.md](README.md).
-- [krizaka-engineering skill](https://github.com/krizaka/krizaka-skills/blob/main/skills/krizaka-engineering/SKILL.md).
+- [krizaka-engineering skill](https://github.com/krizaka/krizaka-agents/blob/main/plugins/krizaka-engineering/skills/krizaka-engineering/SKILL.md).
