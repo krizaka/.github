@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { PRODUCTS, blockingAlerts } from "../scripts/dev-preview-probe.mjs";
 
@@ -45,4 +46,21 @@ test("every app is probed on the dev host of the org profile (dev.<product>.com)
 test("every probed app has a sign-up endpoint to refuse, and the checklist schema accepts exactly the probed products", () => {
   for (const [id, p] of Object.entries(PRODUCTS)) assert.ok(p.signup.length >= 1 && p.signup.every((path) => path.startsWith("/api/")), id);
   assert.deepEqual(json("docs/standards/dev-preview.schema.json").properties.product.enum.toSorted(), Object.keys(PRODUCTS).toSorted());
+});
+
+// The `--seo <file>` option left with the file it ran, but the hand-written reader kept accepting it: the flag was ignored, and its
+// value was taken as the product when it came first (krizaka-internal#7945, STD-06, STD-10). The stub names any request made.
+test("an option the probe does not have is refused before anything is probed", () => {
+  const stub = `data:text/javascript,${encodeURIComponent('globalThis.fetch = async (url) => { throw new Error("requested " + url); };')}`;
+  const run = (...args) => spawnSync(process.execPath, ["--import", stub, new URL("../scripts/dev-preview-probe.mjs", import.meta.url).pathname, ...args], { env: { PATH: "" }, encoding: "utf8" });
+  for (const args of [["sovkora", "--seo", "seo.json"], ["--seo", "seo.json", "sovkora"]]) {
+    const gone = run(...args);
+    assert.notEqual(gone.status, 0, args.join(" "));
+    assert.match(gone.stderr, /Unknown option '--seo'/, args.join(" "));
+    assert.doesNotMatch(gone.stderr + gone.stdout, /requested /, args.join(" "));
+  }
+  const two = run("sovkora", "verikora", "--json");
+  assert.notEqual(two.status, 0);
+  assert.match(two.stderr, /one product, or all/);
+  assert.match(run("nope").stderr, /unknown product nope/);
 });

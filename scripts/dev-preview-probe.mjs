@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { loadRegistry } from "./products.mjs";
 
 /** What only this probe knows of a dev site: where sign-up is refused, and the host of its operator console when it has one. */
@@ -95,14 +96,15 @@ export async function probe(id) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
-  const target = args.find((a) => !a.startsWith("--")) ?? "all";
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: "boolean", default: false } } });
+  if (positionals.length > 1) throw new Error(`one product, or all: ${positionals.join(" ")}`);
+  const target = positionals[0] ?? "all";
   const ids = target === "all" ? Object.keys(PRODUCTS) : [target];
   const all = {};
   for (const id of ids) {
     if (!PRODUCTS[id]) throw new Error(`unknown product ${id}`);
     all[id] = await probe(id);
   }
-  if (args.includes("--json")) console.log(JSON.stringify(all, null, 2));
+  if (values.json) console.log(JSON.stringify(all, null, 2));
   else for (const [id, r] of Object.entries(all)) for (const [k, v] of Object.entries(r)) console.log(`${v.ok ? "ok " : "GAP"} ${id} ${k} — ${v.note}`);
 }
