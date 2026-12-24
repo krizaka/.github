@@ -1,4 +1,4 @@
-# zizmor 1.31.1, pinned by hash (pip install --require-hashes). The wheels of the CI runner (Linux x86_64) and of the
+# zizmor, pinned by hash (pip install --require-hashes). The wheels of the CI runner (Linux x86_64) and of the
 # developers' machines; the other platforms install through brew. Move the version and the hashes together:
 # curl -s https://pypi.org/pypi/zizmor/<version>/json | jq -r '.urls[] | "\(.filename) \(.digests.sha256)"'
 zizmor==1.31.1 \
