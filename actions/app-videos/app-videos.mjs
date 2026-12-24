@@ -123,7 +123,8 @@ export function merge(manifest, entry) {
 /** Writes the manifest; `cdn` is the pull zone the clips of this run were uploaded to. */
 export function writeManifest(file, manifest, pullZone) {
   mkdirSync(dirname(resolve(file)), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ product: manifest.product, cdn: `https://${pullZone}`, videos: manifest.videos }, null, 2)}\n`);
+  const cdn = `https://${pullZone}`;
+  writeFileSync(file, `${JSON.stringify({ product: manifest.product, cdn, videos: manifest.videos }, null, 2)}\n`);
 }
 
 /** The paths (from the zone root) the manifest names. */

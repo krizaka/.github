@@ -48,14 +48,16 @@ async function deployCommand({ flag, value, argv }) {
   if (summary) {
     appendFileSync(
       summary,
-      `### krizaka-deploy ${report.app}${report.dryRun ? " (dry run)" : ""}\n\n${report.steps.map((s) => `- **${s.name}** ${s.detail}`).join("\n")}\n\n\`\`\`\n${report.rollback}\n\`\`\`\n`,
+      `### krizaka-deploy ${report.app}${report.dryRun ? " (dry run)" : ""}\n\n${stepLines(report.steps)}\n\n\`\`\`\n${report.rollback}\n\`\`\`\n`,
     );
   }
 }
 
+const stepLines = (steps) => steps.map((s) => `- **${s.name}** ${s.detail}`).join("\n");
+
 async function checkCommand({ value }) {
   const config = loadConfig(value("--config") ?? ".krizaka-deploy.json");
-  await runChecks(config, { fetch: globalThis.fetch, step: (n, d) => console.log(`${n}${d ? `: ${d}` : ""}`), sleepFn: (ms) => new Promise((r) => setTimeout(r, ms)) });
+  await runChecks(config, { fetch: globalThis.fetch, step: (n, d) => console.log(d ? `${n}: ${d}` : n), sleepFn: (ms) => new Promise((r) => setTimeout(r, ms)) });
   return 0;
 }
 
@@ -102,7 +104,7 @@ export const COMMANDS = {
 export const usage = () =>
   [
     "usage: krizaka-deploy [command] [options]   (no command: deploy)",
-    ...Object.entries(COMMANDS).map(([name, { args, what }]) => `  krizaka-deploy ${`${name} ${args}`.trim()}\n      ${what}`),
+    ...Object.entries(COMMANDS).map(([name, { args, what }]) => "  krizaka-deploy " + `${name} ${args}`.trim() + `\n      ${what}`),
     "Exit codes: 0 done · 1 a guard refused or a check failed · 2 usage.",
   ].join("\n");
 
