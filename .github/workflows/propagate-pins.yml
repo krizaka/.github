@@ -34,7 +34,6 @@ concurrency:
 
 jobs:
   propagate:
-    # The workflow that changed is the one that is propagated: skip this file's own edits.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

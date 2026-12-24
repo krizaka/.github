@@ -353,8 +353,6 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     permissions:
       contents: read
-    env:
-      PM: ${{ inputs.package-manager }}
     # The steps are the build pack's (actions/setup, quality, test, build, after-build), in the order and under the conditions
     # they always had: a leg runs only its task's steps (`all`: every step).
     steps:
@@ -481,8 +479,6 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     permissions:
       contents: read
-    env:
-      PM: ${{ inputs.package-manager }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -652,9 +648,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: |
-          # fail-open until the script is on main (and if it is ever moved): a broken gate never blocks a merge
-          if [ -f scripts/fix-needs-guard.mjs ]; then node scripts/fix-needs-guard.mjs; else echo "::warning::fix-needs-guard.mjs is not on krizaka/.github main yet: skipped"; fi
+        run: node scripts/fix-needs-guard.mjs
 
   # A docs-only change skips the heavy jobs, yet the required « SonarCloud Code Analysis » must still be posted by the SonarCloud app:
   # a light scan (checkout, no build, no tests, no coverage) does it, and its quality gate is real on the changed files (.github#330).

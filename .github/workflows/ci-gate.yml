@@ -52,11 +52,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' || true)
-          if [ -f scripts/ci-scope.mjs ]; then
-            printf '%s\n' "$files" | node scripts/ci-scope.mjs
-          else
-            echo "::warning::no scope script on the base branch: every suite runs"
-          fi
+          printf '%s\n' "$files" | node scripts/ci-scope.mjs
 
   lint:
     name: Workflows lint
@@ -170,10 +166,4 @@ jobs:
       - name: Verdict
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          if [ -f scripts/ci-scope.mjs ]; then
-            node scripts/ci-scope.mjs --verdict
-          else
-            # no verdict script on the base branch yet: every suite must have succeeded or been skipped, none failed
-            echo "$NEEDS" | node -e 'const n=JSON.parse(require("fs").readFileSync(0,"utf8"));const bad=Object.entries(n).filter(([k,v])=>!["success","skipped"].includes(v.result));bad.forEach(([k,v])=>console.log("::error::"+k+": "+v.result));process.exit(bad.length?1:0)'
-          fi
+        run: node scripts/ci-scope.mjs --verdict

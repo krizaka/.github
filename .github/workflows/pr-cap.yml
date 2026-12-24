@@ -18,7 +18,7 @@ permissions:
 jobs:
   check:
     name: PR cap
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_call' }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
