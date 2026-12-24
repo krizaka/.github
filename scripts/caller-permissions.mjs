@@ -2,30 +2,21 @@
 //      (`startup_failure`, 0 jobs, no log) when the called job asks for more. « Bump @krizaka packages » never ran in any consumer
 //      for that reason (krizaka-internal#3342); this reads the two sides and says it before the merge.
 // WHAT `callerPermissionProblems(path, text, readReusable)`: the problems of one caller workflow; pure, the called file is passed in.
-// HOW  Imported by scripts/conformance-checks.mjs (the check `caller-permissions`). Tests: tests/caller-permissions.test.mjs.
+// HOW  Imported by scripts/conformance-checks.mjs (the check `caller-permissions`). The `permissions:` key is read by the one reader of
+//      scripts/token-permissions.mjs (block, `{}`, read-all / write-all and the flow map). Tests: tests/caller-permissions.test.mjs.
 // OWNER krizaka/.github (lane platform).
+import { permissionsAt } from "./token-permissions.mjs";
 
 const LEVEL = { none: 0, read: 1, write: 2 };
 /** The reusable workflows judged: those of the org's own repositories (same list as the `workflow-calls` check). */
 const USES = /^ {4}uses:\s*krizaka\/([\w.-]+)\/\.github\/workflows\/([\w.-]+\.ya?ml)@([^\s#]+)/;
 
-const permissionsKey = (indent) => new RegExp(String.raw`^ {${indent}}permissions:\s*([^#\s][^#]*?)?\s*(#.*)?$`);
-const permissionRow = (indent) => new RegExp(String.raw`^ {${indent + 2}}([\w-]+):\s*(none|read|write)\s*(#.*)?$`);
-
-/** A `permissions:` value at `indent` starting at line `i`: { perms, next } where perms is { scope: level } (`*` for read-all / write-all), or null when line `i` is not one. */
-function permissionsAt(lines, i, indent) {
-  const m = permissionsKey(indent).exec(lines[i]);
-  if (!m) return null;
-  const inline = m[1]?.trim();
-  if (inline === "{}") return { perms: {}, next: i + 1 };
-  if (inline === "read-all" || inline === "write-all") return { perms: { "*": inline.slice(0, -4) }, next: i + 1 };
-  const perms = {};
-  let j = i + 1;
-  for (let row = permissionRow(indent).exec(lines[j] ?? ""); row; row = permissionRow(indent).exec(lines[j] ?? "")) {
-    perms[row[1]] = row[2];
-    j++;
-  }
-  return { perms, next: j };
+/** { scope: level } of a `permissions:` at `indent` on line `i` (`*` for read-all / write-all), or null when line `i` is not one. */
+function grantsAt(lines, i, indent) {
+  const block = permissionsAt(lines, i, indent);
+  if (!block) return null;
+  if (block.inline === "read-all" || block.inline === "write-all") return { "*": block.inline.slice(0, -4) };
+  return Object.fromEntries(block.rows.map((row) => [row.scope, row.level]));
 }
 
 /** The `jobs:` section of a workflow, job by job: [{ name, perms, uses }] (`perms` undefined when the job has none of its own). */
@@ -34,20 +25,18 @@ function jobsOf(lines) {
   let cur = null;
   const from = lines.findIndex((l) => /^jobs:\s*(#.*)?$/.test(l)) + 1;
   if (from === 0) return jobs;
-  let i = from;
-  while (i < lines.length && !(/^\S/.test(lines[i]) && !lines[i].startsWith("#"))) {
+  for (let i = from; i < lines.length && !(/^\S/.test(lines[i]) && !lines[i].startsWith("#")); i++) {
     const name = /^ {2}([\w-]+):\s*(#.*)?$/.exec(lines[i])?.[1];
-    const own = cur && permissionsAt(lines, i, 4);
+    const own = cur && grantsAt(lines, i, 4);
     if (name) {
       cur = { name, perms: undefined, uses: null };
       jobs.push(cur);
     } else if (own) {
-      cur.perms = own.perms;
+      cur.perms = own;
     } else {
       const u = cur && USES.exec(lines[i]);
       if (u) cur.uses = { repo: u[1], file: u[2], ref: u[3] };
     }
-    i = own ? own.next : i + 1;
   }
   return jobs;
 }
@@ -55,7 +44,7 @@ function jobsOf(lines) {
 /** { top, jobs } of a workflow text: the workflow-level permissions (undefined when none) and the jobs with their own and what they call. */
 export function shapeOf(text) {
   const lines = text.split("\n");
-  const top = lines.map((_, i) => permissionsAt(lines, i, 0)).find(Boolean)?.perms;
+  const top = lines.map((_, i) => grantsAt(lines, i, 0)).find(Boolean);
   return { top, jobs: jobsOf(lines) };
 }
 
