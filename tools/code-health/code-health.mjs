@@ -8,7 +8,7 @@
 // javaparser counts (java/JavaHealth.java, classpath resolved once from java/pom.xml with Maven). A repository is
 // measured on its tracked files (`git ls-files`), main code and tests apart.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,8 +18,9 @@ import { measureTs } from "./lib/ts-health.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JAVA_THRESHOLDS = { CyclomaticComplexity: [10, 15], CognitiveComplexity: [15, 25], NPathComplexity: [200] };
 
-/** An absolute path to a tool (Sonar S4036: never a bare name looked up in PATH): `<home>/bin/<name>`, else /usr/bin. */
-export const toolPath = (name, home) => join(home || "/usr", "bin", name);
+const TOOL_DIRS = Object.freeze(["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"]);
+/** An absolute path to a tool (Sonar S4036: never a bare name looked up in PATH): `<home>/bin/<name>`, else the first folder of a fixed list that holds it, else /usr/bin. */
+export const toolPath = (name, home, dirs = TOOL_DIRS) => (home ? join(home, "bin", name) : (dirs.map((dir) => join(dir, name)).find((path) => existsSync(path)) ?? join("/usr/bin", name)));
 const GIT = toolPath("git");
 const MVN = toolPath("mvn", process.env.MAVEN_HOME || process.env.M2_HOME);
 const JAVA = toolPath("java", process.env.JAVA_HOME);

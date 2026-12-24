@@ -1,7 +1,7 @@
 // `krizaka-deploy watch`: the post-merge deploy check as a command (exit 1 when a merge started no deployment or the newest commit deployment ended ERROR / CANCELED).
 import { appendFileSync } from "node:fs";
 import { createDoctl } from "./doctl.mjs";
-import { GuardError } from "./errors.mjs";
+import { printError } from "./errors.mjs";
 import { watch } from "./watch.mjs";
 
 const line = (r) => `${r.app} (${r.repo}@${r.branch}${r.sha ? ` ${r.sha.slice(0, 10)}` : ""})`;
@@ -24,7 +24,7 @@ export async function watchCommand({ flag, value }) {
     for (const r of report.failed) console.error(`::error title=deployment failed ${r.app}::${r.app}: commit ${r.sha.slice(0, 10)} phase ${r.phase}: ${r.reason}`);
     process.exit(report.missing.length || report.failed.length ? 1 : 0);
   } catch (error) {
-    console.error(error instanceof GuardError ? `REFUSED ${error.message}` : `FAILED ${error.message}`);
+    printError(error);
     process.exit(1);
   }
 }

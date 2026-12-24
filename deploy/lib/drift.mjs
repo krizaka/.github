@@ -3,10 +3,9 @@
 import { readFile as readFileFs } from "node:fs/promises";
 import { resolve } from "node:path";
 import { GuardError } from "./errors.mjs";
-import { assertContext } from "./doctl.mjs";
-import { envEntries, isSecretPlaceholder, mergeWithLive, parseSpec } from "./spec.mjs";
+import { assertContext, findApp } from "./doctl.mjs";
+import { COMPONENT_KINDS, envEntries, isSecret, isSecretPlaceholder, mergeWithLive, parseSpec } from "./spec.mjs";
 
-const SECTIONS = ["services", "workers", "jobs", "static_sites", "functions"];
 /** Code-unit order, the order `.sort()` gave, spelled out. */
 export const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
 function sortKeys(v) {
@@ -26,7 +25,7 @@ export async function specDrift(fileSpec, liveSpec) {
   const out = [];
   if (!same(normalizedIngress(fileSpec.ingress), normalizedIngress(liveSpec.ingress))) out.push("ingress differs from the live app");
   if (!same(fileSpec.domains, liveSpec.domains)) out.push("domains differ from the live app");
-  for (const section of SECTIONS) {
+  for (const section of COMPONENT_KINDS) {
     const names = (s) => (s?.[section] ?? []).map((c) => c.name).sort().join(",");
     if (names(fileSpec) !== names(liveSpec)) out.push(`${section}: components differ (file: ${names(fileSpec) || "none"}; live: ${names(liveSpec) || "none"})`);
   }
@@ -53,7 +52,7 @@ export function secretsManagedLive(fileSpec, liveSpec) {
   return envEntries(fileSpec)
     .filter(({ where, env }) => {
       const l = live.get(`${where}:${env.key}`);
-      return (env.type === "SECRET" || l?.type === "SECRET" || String(l?.value).startsWith("EV[")) && l && isSecretPlaceholder(env.value);
+      return (env.type === "SECRET" || isSecret(l)) && l && isSecretPlaceholder(env.value);
     })
     .map(({ where, env }) => `${where}:${env.key}`);
 }
@@ -62,10 +61,7 @@ export function secretsManagedLive(fileSpec, liveSpec) {
 export async function driftCommand(config, { doctl, readFile = readFileFs, env = process.env, argv = [], log = console.log }) {
   assertContext({ env, argv });
   await doctl.assertTeam();
-  const apps = await doctl.run(["apps", "list", "-o", "json"]).then((t) => JSON.parse(t || "[]"));
-  const found = apps.filter((a) => a?.spec?.name === config.app || a?.id === config.app);
-  if (found.length !== 1) throw new GuardError("app", `${found.length} apps match '${config.app}' in the Krizaka team (expected exactly one)`);
-  const live = (await doctl.json(["apps", "get", found[0].id]))?.spec;
+  const live = (await doctl.json(["apps", "get", (await findApp(doctl, config.app)).id]))?.spec;
   const file = parseSpec(await readFile(resolve(config.root, config.spec), "utf8"));
   const drift = await specDrift(file, live);
   if (drift.length) throw new GuardError("drift", `${config.spec} is not the live spec of ${config.app}:\n  - ${drift.join("\n  - ")}`);

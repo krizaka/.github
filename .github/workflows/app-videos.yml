@@ -13,7 +13,12 @@
 #       artifacts: |
 #         maestro-e2e        # Maestro: `startRecording: android-documents` … `stopRecording` (files named <platform>-<flow>.mp4)
 #         showcase-web       # Playwright: video of a showcase journey, saved as web-<flow>.webm
-#     secrets: inherit       # the org secrets MEDIA_STORAGE_API_KEY, MEDIA_STORAGE_ZONE, MEDIA_STORAGE_ENDPOINT, MEDIA_CDN_HOSTNAME
+#     secrets:               # by name: the org secrets of the media storage, and the key of the app that opens the pull request
+#       MEDIA_STORAGE_API_KEY: ${{ secrets.MEDIA_STORAGE_API_KEY }}
+#       MEDIA_STORAGE_ZONE: ${{ secrets.MEDIA_STORAGE_ZONE }}
+#       MEDIA_STORAGE_ENDPOINT: ${{ secrets.MEDIA_STORAGE_ENDPOINT }}
+#       MEDIA_CDN_HOSTNAME: ${{ secrets.MEDIA_CDN_HOSTNAME }}
+#       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 #
 # What it does: downloads the artifacts, transcodes (webm + mp4 + poster, <= 30 s, no audio), uploads to Bunny under
 # sites/<product>/download/<platform>-<flow>.<hash>.<ext> (hashed, immutable), merges the manifest and opens (or
@@ -86,7 +91,6 @@ jobs:
             i=$((i + 1))
             echo "n$i=$name" >> "$GITHUB_OUTPUT"
           done <<< "$ARTIFACTS"
-          echo "count=$i" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ steps.names.outputs.n1 != '' }}
         with:
@@ -103,7 +107,7 @@ jobs:
           name: ${{ steps.names.outputs.n3 }}
           path: recordings/3
       - name: Transcode, upload, manifest
-        uses: krizaka/.github/actions/app-videos@70d5ed78df30f9dfb955144a742f80287c46a35c # main (sites/<product>/download, Bunny layout v2)
+        uses: krizaka/.github/actions/app-videos@dbb58ae187bc05e9534a834e3f647426a4db0577 # main (sites/<product>/download, Bunny layout v2)
         with:
           product: ${{ inputs.product }}
           inputs: recordings

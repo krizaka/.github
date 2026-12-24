@@ -2,19 +2,17 @@
 #
 #   jobs:
 #     ci:
-#       uses: krizaka/.github/.github/workflows/krizaka-ci.yml@v2
-#       secrets: inherit
+#       uses: krizaka/.github/.github/workflows/krizaka-ci.yml@<sha> # main
 #
-# The stack is detected from the caller's checkout (actions/detect), in this order: membership in the Sovkora workspace
-# (sovkora.workspace.json) · pom.xml · package.json / pnpm-workspace.yaml (with an MDX content/ folder: the blog) ·
-# pyproject.toml · *.tf. A repository may keep `.krizaka/ci.json` (its Postgres image, test env values, ignored paths,
-# the after-build script); it never lists steps. See docs/standards/ci-and-deploy.md.
+# The stack is detected from the caller's checkout (actions/detect), in this order: pom.xml · package.json /
+# pnpm-workspace.yaml (with an MDX content/ folder: the blog) · pyproject.toml · *.tf. A repository may keep
+# `.krizaka/ci.json` (its Postgres image, test env values, ignored paths, the after-build script); it never lists steps.
+# See docs/standards/ci-and-deploy.md.
 #
 # Jobs:
 #   detect   checkout + actions/detect: the stack and the plan (a few seconds).
 #   changes  the changes.yml gate, with the stack's `ignore` (fail-open: a broken gate runs everything).
 #   verify   actions/setup → quality → test → build → after-build, each step only where the stack and the plan want it.
-#            workspace: component.yml's flow (the workspace checked out, every repository cloned, `workspace.mjs ci`).
 #            maven: Java 21, Spotless check, OpenRewrite dry run, `mvnw verify`. node / blog: install, lint, types, the
 #            ratchets, jscpd, tests, build. python: pip or uv, ruff, pytest. iac: OpenTofu fmt, validate and test.
 #            A Dockerfile is built (never pushed) and the after-build script gets it as CI_IMAGE.
@@ -69,13 +67,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # krizaka/sovkora is one repository since 2026-11-08: no repository is a workspace member and the manifest file is gone, so the
-      # action's default URL answers 404 and fails every run. The list is empty, and said here; the other stacks are read from the files.
+      # The workspace stack is gone from actions/detect, but the action at the commit pinned below still fetches the workspace manifest
+      # (a URL that answers 404) unless it is given a file. This step and the `manifest:` key go when that pin moves past the removal.
       - name: No workspace member any more
         run: echo '{"repositories":[]}' > "$RUNNER_TEMP/workspace-manifest.json"
 
       - id: detect
-        uses: krizaka/.github/actions/detect@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/detect@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           timeout-minutes: ${{ inputs.timeout-minutes }}
@@ -86,7 +84,7 @@ jobs:
     needs: detect
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+    uses: krizaka/.github/.github/workflows/changes.yml@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
     with:
       relevant: ${{ needs.detect.outputs.relevant }}
       ignore: ${{ needs.detect.outputs.ignore }}
@@ -102,40 +100,16 @@ jobs:
     env:
       PLAN: ${{ needs.detect.outputs.plan }}
     steps:
-      # ── checkout: the repository, or component.yml's layout (the workspace, and the component beside it) ─────────────
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ needs.detect.outputs.stack != 'workspace' }}
         with:
           persist-credentials: false
 
       # The repository's folders stay clean (docs/standards/repo-layout.md).
       - name: Repository layout
-        if: ${{ needs.detect.outputs.stack != 'workspace' }}
-        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
-
-      - name: Check out the Sovkora workspace
-        if: ${{ needs.detect.outputs.stack == 'workspace' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: krizaka/sovkora
-          path: workspace
-          persist-credentials: false
-
-      - name: Check out the component at the commit under test
-        if: ${{ needs.detect.outputs.stack == 'workspace' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: incoming
-          persist-credentials: false
-
-      - name: Repository layout (component)
-        if: ${{ needs.detect.outputs.stack == 'workspace' }}
-        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
-        with:
-          working-directory: incoming
+        uses: krizaka/.github/actions/repo-layout@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
 
       # ── the pack ─────────────────────────────────────────────────────────────────────────────────────────────────
-      - uses: krizaka/.github/actions/setup@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/setup@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
         with:
           stack: ${{ fromJSON(env.PLAN).stack }}
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
@@ -149,10 +123,8 @@ jobs:
           python-manager: ${{ fromJSON(env.PLAN).pythonManager || 'pip' }}
           requirements: ${{ fromJSON(env.PLAN).requirements }}
           extra-packages: ${{ fromJSON(env.PLAN).pythonExtras }}
-          component: ${{ fromJSON(env.PLAN).component }}
 
-      - uses: krizaka/.github/actions/quality@70d5ed78df30f9dfb955144a742f80287c46a35c # main
-        if: ${{ needs.detect.outputs.stack != 'workspace' }}
+      - uses: krizaka/.github/actions/quality@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
         with:
           stack: ${{ fromJSON(env.PLAN).stack }}
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
@@ -166,26 +138,17 @@ jobs:
           python-manager: ${{ fromJSON(env.PLAN).pythonManager || 'pip' }}
           duplication: ${{ fromJSON(env.PLAN).duplication }}
 
-      - uses: krizaka/.github/actions/test@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/test@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
         with:
           stack: ${{ fromJSON(env.PLAN).stack }}
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
           package-manager: ${{ fromJSON(env.PLAN).packageManager || 'npm' }}
           test-script: ${{ fromJSON(env.PLAN).test }}
-          component: ${{ fromJSON(env.PLAN).component }}
           python-test: ${{ fromJSON(env.PLAN).pythonTest }}
           python-manager: ${{ fromJSON(env.PLAN).pythonManager || 'pip' }}
           tf-dirs: ${{ fromJSON(env.PLAN).tfDirs }}
 
-      # The workspace's OpenRewrite dry run reads the upstreams that `workspace.mjs ci` installed: it comes after the tests.
-      - uses: krizaka/.github/actions/quality@70d5ed78df30f9dfb955144a742f80287c46a35c # main
-        if: ${{ needs.detect.outputs.stack == 'workspace' }}
-        with:
-          stack: workspace
-          rewrite: ${{ fromJSON(env.PLAN).rewrite }}
-          component: ${{ fromJSON(env.PLAN).component }}
-
-      - uses: krizaka/.github/actions/build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/build@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
         with:
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
           package-manager: ${{ fromJSON(env.PLAN).packageManager || 'npm' }}
@@ -195,7 +158,7 @@ jobs:
           container-dockerfile: ${{ fromJSON(env.PLAN).containerDockerfile }}
           container-image: ci-image:ci
 
-      - uses: krizaka/.github/actions/after-build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/after-build@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
         with:
           working-directory: ${{ fromJSON(env.PLAN).workingDirectory }}
           package-manager: ${{ fromJSON(env.PLAN).packageManager || 'npm' }}

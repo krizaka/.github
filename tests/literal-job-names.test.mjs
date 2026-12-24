@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 const DIR = ".github/workflows";
 
 /** The jobs of a workflow text: { id, name, hasIf, matrix } read from the 2-space `jobs:` children. */
-export function jobsOf(text) {
+function jobsOf(text) {
   const lines = text.split("\n");
   const start = lines.findIndex((l) => l === "jobs:");
   if (start === -1) return [];
@@ -27,7 +27,7 @@ export function jobsOf(text) {
   return jobs;
 }
 
-export function expressionNamedSkippable(text) {
+function expressionNamedSkippable(text) {
   return jobsOf(text)
     .filter((j) => j.hasIf && !j.matrix && j.name?.includes("${{"))
     .map((j) => j.id);

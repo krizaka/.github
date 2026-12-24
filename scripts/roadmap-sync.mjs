@@ -103,11 +103,9 @@ async function openIssuesOfOrg(token, org) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  const arg = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-  const dry = args.includes("--dry");
-  const org = arg("--org", "krizaka");
-  const number = Number(arg("--project", "4"));
+  const flags = parseArgs({ options: { dry: { type: "boolean", default: false }, org: { type: "string", default: "krizaka" }, project: { type: "string", default: "4" } } }).values;
+  const { dry, org } = flags;
+  const number = Number(flags.project);
   const token = process.env.ROADMAP_TOKEN || process.env.GH_TOKEN;
   if (!token) {
     console.log("roadmap-sync: no ROADMAP_TOKEN, nothing done (the built-in project workflows keep working).");
@@ -136,6 +134,7 @@ async function main() {
 }
 
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((e) => {
     console.error(e.message);

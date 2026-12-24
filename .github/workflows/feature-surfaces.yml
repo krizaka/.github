@@ -16,7 +16,7 @@ permissions:
 jobs:
   check:
     name: Feature surfaces
-    if: ${{ github.event_name == 'issues' || github.event_name == 'workflow_call' }}
+    if: ${{ github.event_name == 'issues' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -1,6 +1,6 @@
 {
   "_": "The rule registry of the org (krizaka/.github#393): every org rule that must hold in every active repository, with the check that proves it. scripts/conformance.mjs runs it against repos.json (repo x rule). A rule without a check does not pass tests/conformance.test.mjs. Rules review of 2026-11-05: the registry was frozen at its 35 rules during the moratorium; the founder's exception of 2026-11-06 (« la matrice est la référence », krizaka-internal#2635) adds the public-face rules of réunion 6 and the register's mirror, and every cell is deterministic (pass, fail, unknown, manual, n/a, with its commit and evidence), and the same-day rollout to every active repo (AGENT-RULES, « A rule reaches every repo »: `node scripts/conformance-fanout.mjs --apply`, the daily run's failure, the issue per red repo) holds only for the rules marked `\"security\": true`; the others are reported in the matrix, never fanned out.",
-  "checks": "path-matches {pattern, contains}: a tracked path matches (sorted, the first match is the evidence), and with contains one of them holds the text | lists-rule-ids {path}: the file names exactly the ids of this registry in its org-rules table | manual {note}: no deterministic check yet, the cell is manual and never pass | workflow-calls {workflows | byKind} | caller-permissions {}: a job that calls a reusable workflow of the org grants what the called jobs ask for (read at the SHA the caller pins) | token-permissions {}: every workflow has a read-only top-level `permissions:` ({}, read-all or read scopes) and a comment on each job-level write (scripts/token-permissions.mjs) | workflow-matches {pattern} | workflow-forbids {pattern} | workflow-runs-no-tests {}: no workflow of the repository (a reusable one apart) runs a unit-test suite in a `run:` step (scripts/own-test-runs.mjs) | file-exists {paths} | file-matches {path, pattern} | manifests-forbid {pattern} | published-no-mention {pattern, allow}: no file of the latest npm tarball of a public package of the repository matches (built CSS/JS included; `allow`: history files such as CHANGELOG.md) | format-declared {}: every language of the repository has its formatter declared and run in CI (scripts/format-declared.mjs) | no-mention {pattern, allow, allowIn}: no tracked text file matches the pattern (path prefixes in `allow`, or in `allowIn[repo]`, are history). `applies`: kinds, notRepos, onlyRepos, when [{pathEndsWith}|{fileExists}|{fileMatches}|{inList}]. `fix`: copy {from, to} | append-section {file, from, heading} | manual {note}.",
+  "checks": "path-matches {pattern, contains}: a tracked path matches (sorted, the first match is the evidence), and with contains one of them holds the text | lists-rule-ids {path}: the file names exactly the ids of this registry in its org-rules table | manual {note}: no deterministic check yet, the cell is manual and never pass | workflow-calls {workflows | byKind} | caller-permissions {}: a job that calls a reusable workflow of the org grants what the called jobs ask for (read at the SHA the caller pins) | token-permissions {}: every workflow has a read-only top-level `permissions:` ({}, read-all or read scopes) and a comment on each job-level write (scripts/token-permissions.mjs) | workflow-matches {pattern} | workflow-forbids {pattern} | workflow-runs-no-tests {}: no workflow of the repository (a reusable one apart) runs a unit-test suite in a `run:` step (scripts/own-test-runs.mjs) | file-exists {paths} | file-matches {path, pattern} | manifests-forbid {pattern} | published-no-mention {pattern, allow}: no file of the latest npm tarball of a public package of the repository matches (built CSS/JS included; `allow`: history files such as CHANGELOG.md) | format-declared {}: every language of the repository has its formatter declared and run in CI (scripts/format-declared.mjs) | no-mention {pattern, allow, allowIn}: no tracked text file matches the pattern (path prefixes in `allow`, or in `allowIn[repo]`, are history). `applies`: kinds, notRepos, onlyRepos, when [{pathEndsWith}|{fileExists}|{fileMatches}|{inList}]. `fix`: copy {from, to} | settings-hook {file} | agents-template {} | manual {note}.",
   "rules": [
     {
       "id": "security-scan",
@@ -90,7 +90,6 @@
           ],
           "maven": [
             "maven.yml",
-            "java-ci.yml",
             "krizaka-ci.yml",
             "component.yml"
           ],
@@ -112,7 +111,7 @@
         "krizaka-infra": "OpenTofu stack pinned by .tool-versions that also runs tflint and checkov; krizaka-ci's iac flow (fmt, validate, test) runs neither, so moving would drop two checks.",
         "krizaka-rust": "A Rust-only library workspace on macOS (fmt, clippy, test, generated-permissions diff); no shared Rust workflow exists (tauri-macos.yml builds apps), and its own rust.yml already ends in the standard `CI gate`.",
         "krizaka-ui": "The component library's 20 KB CI (registries, size budgets, realtime adapters, docs-site crawl and layout shards) is specialised beyond node-ci's inputs; it already uses the shared changes.yml, sonar-scan and dup-check pieces and ends in `CI gate`.",
-        "sovkora": "The Sovkora workspace root: its ci.yml IS the workspace flow (clone every repository, workspace.mjs ci) that component.yml and krizaka-ci's workspace mode derive from, so it cannot call itself."
+        "sovkora": "One repository that holds a Maven reactor, the pnpm clients, the Python workers and the packs: its ci.yml runs each part when its paths change and ends in one required check, `workspace`. No shared workflow runs that mix; it calls the shared changes.yml, python-ci.yml and sonar-scan pieces."
       },
       "fix": {
         "type": "manual",
@@ -519,8 +518,7 @@
       "issue": "krizaka/krizaka-motion#69",
       "applies": {
         "notRepos": [
-          "krizaka-lab",
-          "krizaka-motion"
+          "krizaka-lab"
         ]
       },
       "check": {
@@ -1097,13 +1095,11 @@
           ".github",
           "folioviv",
           "krizaka-agents",
-          "krizaka-billing",
           "krizaka-blog",
           "krizaka-java",
           "krizaka-com",
           "krizaka-internal",
           "krizaka-lab",
-          "krizaka-notifications",
           "krizaka-ts",
           "krizaka-ui",
           "sovkora",

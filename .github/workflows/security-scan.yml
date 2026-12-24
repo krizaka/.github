@@ -1,5 +1,5 @@
 # Security scan, org-wide (reusable; krizaka/.github#324 and #325, ADR-013): gitleaks (secrets in the whole history of the
-# pull request's checkout, central config .gitleaks.toml) and zizmor (GitHub Actions vulnerabilities: script injection,
+# pull request's checkout, central config actions/security-tools/gitleaks.toml) and zizmor (GitHub Actions vulnerabilities: script injection,
 # unpinned or over-privileged steps). A repository calls it from a thin workflow:
 #
 #   jobs:
@@ -94,7 +94,7 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 10
     # Skipped in the merge queue (reports « Skipped », which counts as passing): the pull request's own run scanned the same
-    # history and workflows, and a merge cannot introduce a secret that neither side had.
+    # workflows, and a merge cannot introduce a workflow finding that neither side had.
     if: ${{ github.event_name != 'merge_group' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

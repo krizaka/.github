@@ -9,7 +9,7 @@
 # Two legs, one pull request each: the `wave` (patches and minors) is titled « chore(deps): @krizaka/ui 3.74.0, … » and arms
 # auto-merge: CI decides; the `breaking` leg (a major, or a 0.x minor) opens its own pull request « chore(deps): breaking … »,
 # labelled `breaking`, never auto-merged, never mixed with the wave. Both start from the current default branch. A leg that finds
-# main already at the target versions opens nothing and closes its stale pull request. Dependabot stays as the weekly safety net.
+# main already at the target versions opens nothing and closes its stale pull request. Dependabot stays as the monthly safety net.
 # Then, when the repository's root package.json has a `krizaka:postbump` script, it installs the bumped lockfile and runs it, so what the
 # repository derives from the installed packages (gen:ui-names, gen:package-exports) is committed in the same pull request; a failing
 # script fails the job, never a red pull request (krizaka-internal#3721). Budgets are never re-recorded: a human decides.

@@ -102,7 +102,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+    uses: krizaka/.github/.github/workflows/changes.yml@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -148,7 +148,7 @@ jobs:
       # The repository's folders stay clean (docs/standards/repo-layout.md): once per run, on the lint leg.
       - name: Repository layout
         if: ${{ steps.which.outputs.script != '' && matrix.task == 'lint' }}
-        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/repo-layout@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: ${{ steps.which.outputs.script != '' && inputs.package-manager == 'pnpm' }}

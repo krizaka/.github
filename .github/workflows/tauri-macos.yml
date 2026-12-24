@@ -27,11 +27,11 @@ on:
         type: string
         default: apps/desktop
       product-name:
-        description: "The product's name, for the release title (`Verikora`)."
+        description: "The product's name (`Verikora`). Not read here: the release that titles with it is tauri-macos-release.yml; kept for the callers that pass it."
         type: string
         required: true
       tag-prefix:
-        description: "The release tags start with this (`desktop-v`); the rest must match the app's version."
+        description: "The prefix of the release tags (`desktop-v`). Not read here: tauri-macos-release.yml checks the tag; kept for the callers that pass it."
         type: string
         default: "desktop-v"
       node-version:
@@ -42,7 +42,7 @@ on:
         type: string
         default: check
       build-script:
-        description: "package.json script that builds the .dmg (`tauri build --bundles dmg --target aarch64-apple-darwin`)."
+        description: "package.json script that builds the app, unsigned (`tauri build --bundles dmg --target aarch64-apple-darwin`)."
         type: string
         default: "build:app"
       timeout-minutes:

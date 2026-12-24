@@ -17,7 +17,7 @@ export const URL_MD = `https://github.com/${REPO}/blob/${BRANCH}/${FILES.md}`;
 export const pageOf = ({ generatedAt, runUrl, matrix }) =>
   `# Conformance matrix\n\nGenerated ${montrealTime(generatedAt)} by ${runUrl || "a local run"} from \`docs/standards/rules.json\` against main of every active repository of \`repos.json\`. Machine-readable: [matrix.json](matrix.json).\n\n${matrix.trim()}\n`;
 
-export async function gh(path, init = {}) {
+async function gh(path, init = {}) {
   const res = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: { accept: "application/vnd.github+json", authorization: `Bearer ${process.env.GH_TOKEN ?? ""}`, "content-type": "application/json" },
@@ -26,6 +26,13 @@ export async function gh(path, init = {}) {
   if (res.status === 404 && (init.method ?? "GET") === "GET") return null;
   if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${res.status}`);
   return res.json();
+}
+
+/** The data branch, created from the head of main when it is missing. The architecture and the automation catalogue publish there too and call this. */
+export async function ensureBranch() {
+  if (await gh(`/repos/${REPO}/branches/${BRANCH}`)) return;
+  const main = await gh(`/repos/${REPO}/git/ref/heads/main`);
+  await gh(`/repos/${REPO}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${BRANCH}`, sha: main.object.sha }) });
 }
 
 export async function put(path, text, message) {
@@ -41,10 +48,7 @@ export async function main([mdFile, jsonFile, ...rest]) {
     console.log(page);
     return 0;
   }
-  if (!(await gh(`/repos/${REPO}/branches/${BRANCH}`))) {
-    const main = await gh(`/repos/${REPO}/git/ref/heads/main`);
-    await gh(`/repos/${REPO}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${BRANCH}`, sha: main.object.sha }) });
-  }
+  await ensureBranch();
   const message = `chore(conformance): the matrix of ${json.generatedAt ?? "today"}`;
   await put(FILES.md, page, message);
   await put(FILES.json, `${JSON.stringify(json, null, 2)}\n`, message);

@@ -3,7 +3,7 @@
 <!-- summary: One shared, versioned pipeline for every repository, one required check, and one deploy tool with live checks and a rollback note. -->
 
 <!-- intro:start -->
-Krizaka runs **one pipeline, not forty**. A repository's CI is a few lines that call a shared, versioned workflow (`node-ci`, `java-ci`, `python-ci`, `expo-ci`, or the one-line build pack `krizaka-ci`) pinned by commit SHA. Every run ends in one always-reporting check, `ci / CI gate`; a docs-only change skips the heavy jobs and still turns green. Deploys go through one tool, `krizaka-deploy`, which refuses a wrong DigitalOcean team, a wrong indexing setting or a spec that would silently delete live variables, and prints the rollback target before it changes anything.
+Krizaka runs **one pipeline, not forty**. A repository's CI is a few lines that call a shared, versioned workflow (`node-ci`, `maven`, `python-ci`, `expo-ci`, or the one-line build pack `krizaka-ci`) pinned by commit SHA. Every run ends in one always-reporting check, `ci / CI gate`; a docs-only change skips the heavy jobs and still turns green. Deploys go through one tool, `krizaka-deploy`, which refuses a wrong DigitalOcean team, a wrong indexing setting or a spec that would silently delete live variables, and prints the rollback target before it changes anything.
 
 What we ask of a change before it reaches `main`: the quality gate of SonarCloud (a CI analysis, with test coverage), CodeQL, a secret scan (gitleaks) and a workflow audit (zizmor) that also run in a pre-commit hook, and strict up-to-date branches, with a merge queue rolling out repository by repository. A fix ships with the guard that would have caught it. Images are built and published only after the merge, from the production branch.
 
@@ -21,7 +21,7 @@ Thirty-nine repositories used to carry a near-identical CI, and each deploy less
 now hold them, released from this repository with one tag (`v1`, then `v1.x.y`). Repositories pin the **commit SHA** of a release
 (`uses: krizaka/.github/.github/workflows/node-ci.yml@<sha> # v1.0.0`), as the supply-chain standard asks; Dependabot moves the pin.
 
-## Reusable CI — `node-ci.yml`, `java-ci.yml`
+## Reusable CI — `node-ci.yml`, `maven.yml`
 
 A repository's `ci.yml` keeps its triggers, its `concurrency` and a read-only `permissions`, and calls the workflow:
 
@@ -38,7 +38,7 @@ jobs:
 | Job | What it does |
 | :--- | :--- |
 | `changes` | The [`changes.yml`](../../.github/workflows/changes.yml) gate: a docs-only change skips the heavy jobs. In the merge queue, an entry whose tree is the very tree a green pull-request run of the same workflow tested (the pull request up to date with main, alone in its group) skips them too: the required checks still report, and main moved, several pull requests in the group, no green run or an API error run in full ([krizaka-internal#4840](https://github.com/krizaka/krizaka-internal/issues/4840); `reuse-pr-run: false` opts out; public repositories only, a private one cannot list runs with `contents: read`). Security scans are separate workflows and always run. A caller with SonarCloud must not let the light scan take such an entry (no coverage: the full queue gate fails); its Sonar job runs on the `proven-run` output with that run's coverage artifact (`actions/download-artifact` with `run-id`, `actions: read` on that job). **Fail-open**: the heavy jobs run unless the gate answered exactly `false`. |
-| `verify` | Checkout, install (npm / pnpm store cached), lint, typecheck, tests, build (`.next/cache` restored), optional PostgreSQL, optional Playwright (browsers cached), a repository script after the build. Java: JDK + `~/.m2` cache, `mvnw verify`, OpenRewrite dry run, or the Sovkora workspace flow. |
+| `verify` | Checkout, install (npm / pnpm store cached), lint, typecheck, tests, build (`.next/cache` restored), optional PostgreSQL, optional Playwright (browsers cached), a repository script after the build. Java: JDK + `~/.m2` cache, `mvnw verify`, OpenRewrite dry run. |
 | `container` | (node, optional) **After `verify`**: no image is built when lint or tests fail. `docker build` (loaded into the runner, never pushed), a Trivy scan that **fails on a fixable HIGH or CRITICAL finding** (accepted exceptions live in the repository's `.trivyignore.yaml`: id, statement, `expired_at`), a CycloneDX SBOM artifact, then a repository smoke script against the image. |
 | `sonar` | (optional, `sonar: true`) **After `verify`**: the SonarCloud **CI analysis**, with the coverage the test leg uploaded (lcov, JaCoCo, `coverage.xml`), and the quality gate awaited (`sonar.qualitygate.wait`). On a pull request only the Security rating blocks (`scripts/sonar-gate.mjs` reads the gate; reliability, maintainability, coverage and duplication warn, rules review of 2026-11-05); on main, in the merge queue and for the release the full gate fails: A/A/A stays the target before production. `SONAR_TOKEN` is the org secret, passed as `secrets: SONAR_TOKEN`, never printed. The project's automatic analysis is switched off only once this job is green, so a repository is never left unanalysed. With `sonar: true`, a missing coverage report fails the collect step (it names the expected paths); a repository with nothing to cover says so with `sonar-no-coverage-reason: "<why>"` (printed in the job summary), never by omission. |
 | `gate` | **Always reports.** Aggregates verify, duplication, e2e, container and sonar. Red on a failure, a cancellation, or a heavy job skipped without the gate's `false`; green otherwise. One required check, `ci / CI gate`, covers the pipeline. |
@@ -62,12 +62,6 @@ Generated from `.github/workflows/*.yml` by `scripts/gen-docs.mjs` (a change to 
 | `node-ci.yml` | Next.js, Node, monorepos | `sonar-light` | SonarCloud (docs only) | `changes` |
 | `node-ci.yml` | Next.js, Node, monorepos | `sonar` | SonarCloud | `changes`, `verify` |
 | `node-ci.yml` | Next.js, Node, monorepos | `gate` | CI gate | `changes`, `ui-changes`, `docker-changes`, `plan`, `verify`, `e2e`, `duplication`, `container`, `sonar`, `sonar-light`, `guard` |
-| `java-ci.yml` | Maven, Sovkora services (workspace flow) | `changes` | Changed files | — |
-| `java-ci.yml` | Maven, Sovkora services (workspace flow) | `verify` | Verify | `changes` |
-| `java-ci.yml` | Maven, Sovkora services (workspace flow) | `guard` | Fix needs a guard | — |
-| `java-ci.yml` | Maven, Sovkora services (workspace flow) | `sonar-light` | SonarCloud (docs only) | `changes` |
-| `java-ci.yml` | Maven, Sovkora services (workspace flow) | `sonar` | SonarCloud | `changes`, `verify` |
-| `java-ci.yml` | Maven, Sovkora services (workspace flow) | `gate` | CI gate | `changes`, `verify`, `sonar`, `sonar-light`, `guard` |
 | `maven.yml` | JVM repositories published to Maven Central | `changes` | — | — |
 | `maven.yml` | JVM repositories published to Maven Central | `verify` | Verify (tests, javadoc, sources) | `changes` |
 | `maven.yml` | JVM repositories published to Maven Central | `duplication` | Duplicate code | `changes` |
@@ -88,10 +82,10 @@ Generated from `.github/workflows/*.yml` by `scripts/gen-docs.mjs` (a change to 
 
 ## Gates before the merge (2026-10-27)
 
-- **Merge queue.** Verified on krizaka-ts: a CI analysis of SonarCloud also reports on `gh-readonly-queue/main/...` branches, and the `changes` gate reads a queue entry against its base. It is rolling out repository by repository ([guards.md §2.1](guards.md)). Until a repository joins, **strict up-to-date branches** are on (`required_status_checks.strict`) and a sweep (`scripts/update-behind-prs.sh`) keeps armed PRs current.
+- **Merge queue.** Verified on krizaka-ts: a CI analysis of SonarCloud also reports on `gh-readonly-queue/main/...` branches, and the `changes` gate reads a queue entry against its base. It is rolling out repository by repository ([guards.md §2.1](guards.md)). Until a repository joins, **strict up-to-date branches** are on (`required_status_checks.strict`).
 - **Coverage goes to Sonar.** The test leg uploads lcov, JaCoCo or `coverage.xml`; the `sonar` job imports it and waits for the gate.
 - **Each CI scan carries a project version** (`ci-<run number>`), so Sonar's new-code period « previous version » is the change since the last analysis, not the whole history; legacy findings stay visible but do not turn the gate red.
-- **A fix needs a guard.** The `guard` job of `node-ci` / `java-ci` refuses a `fix` PR with no test, rule, audit or lowered ratchet (`guard-paths.json`; label `guard-exempt` plus a `Guard exemption:` line). Its sibling, **a feat needs its e2e** (Playwright, Maestro), is specified in [#344](https://github.com/krizaka/.github/issues/344) and not yet enforced.
+- **A fix needs a guard.** The `guard` job of `node-ci` refuses a `fix` PR with no test, rule, audit or lowered ratchet (`guard-paths.json`; label `guard-exempt` plus a `Guard exemption:` line). Its sibling, **a feat needs its e2e** (Playwright, Maestro), is specified in [#344](https://github.com/krizaka/.github/issues/344) and not yet enforced.
 - **Secrets and workflows.** `security-scan.yml` runs gitleaks and zizmor on every PR, and the same two run as pre-commit hooks ([secrets-and-workflows.md](secrets-and-workflows.md)). Both are required checks on repositories that adopted them.
 - **Every commit carries our identity** ([krizaka-internal#5903](https://github.com/krizaka/krizaka-internal/issues/5903)). `Security scan / commit trailers` (author, committer and co-authors in [`commit-identities.json`](../../scripts/commit-identities.json)) is a required check on main of every repository that calls `security-scan.yml` (rule `commit-trailers-required`). A workflow step that commits sets `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` in its `env:` to a bot of that file: git reads them before `-c user.email=…` or any config, so nothing a tool passes changes the identity (rule `ci-commit-identity`).
 - **Shared rule sets** ([guards.md §3](guards.md)): `@krizaka/config` (ESLint with sonarjs and cognitive-complexity, ast-grep, dependency-cruiser, the ratchets), `@krizaka/page-audit` (overflow, overlap, contrast, both themes), ArchUnit rules in `krizaka-test-support`, and PMD and SpotBugs in `krizaka-parent`. A repository consumes them; nothing is copied.
@@ -163,7 +157,6 @@ The default only skips the files that no test or build can read: changesets, lic
 | `expo-ci.yml` | Expo apps | lint, typecheck and test side by side; the **EAS build exists only on a `v*` tag** and when `eas-profile` is set (official `expo/expo-github-action`, secret `EXPO_TOKEN`). |
 | `mobile-e2e.yml` | Expo apps with `.maestro/` flows | Builds a self-contained x86_64 Android APK (prebuild + Gradle), boots an emulator with KVM (SHA-pinned action), installs the pinned, sha256-checked Maestro CLI and runs the flows; screenshots, screen recording and JUnit report are artifacts. `setup-command` starts a backend and seeds the demo account (persona « Eric », masked credentials). The required check is **`mobile-e2e / gate`** (caller job named `mobile-e2e`), required on main after three green runs in a row; a flaky flow is fixed or tagged `manual` with an issue, never deleted. A capture is a proof: after the flows, every `takeScreenshot` name of the selected flows (tags applied, sub-flows included) must have its PNG, or the job fails and names it; the job summary lists them; no image baseline is kept. Inputs `retention-days` (default 90) and `animations` (default `false`; `true` leaves the three Android scales at 1 and the emulator runner's `disable-animations` off, for showcases only). Input `ios` (default `false`): a second job on a hosted Mac (`macos-latest`) that builds an unsigned simulator app (Expo prebuild, Xcode 26 or later), runs the flows of `ios-include-tags` (`ios-setup-command` is empty by default; the Android Postgres setup is not reused), then the same capture check, and uploads the artifact `maestro-e2e-ios`; it runs on main and on PRs labelled `ios`, never on a merge-queue entry, and is not part of `gate` nor a required check until it has been green on main for a while; Xcode 27 simulators need Maestro 2.12.0 and its new sha256 ([#241](https://github.com/krizaka/.github/issues/241)). |
 | `python-ci.yml` | workers, scripts | `pip` (setup-python wheel cache) or `uv` (setup-uv cache); lint and test side by side; `pytest -n auto` (pytest-xdist). |
-| `java-ci.yml` | Maven | unchanged (JDK + `~/.m2` cache, workspace flow). Parallel unit / IT jobs: [#150](https://github.com/krizaka/.github/issues/150). |
 
 All of them: the `changes.yml` gate (fail-open), an always-reporting `gate`, `contents: read`, a timeout per job, actions pinned by SHA
 (Dependabot's `github-actions` group moves the SHAs of the actions here **once**; a caller only moves the pin of this repository's release).
@@ -184,11 +177,10 @@ One line for a repository; the pack detects the stack and runs the right pipelin
 ```yaml
 jobs:
   ci:
-    uses: krizaka/.github/.github/workflows/krizaka-ci.yml@v2
-    secrets: inherit
+    uses: krizaka/.github/.github/workflows/krizaka-ci.yml@<sha> # main
 ```
 
-(`v2` is cut after review. Until then, and as the supply-chain standard asks afterwards, pin the SHA: `@<sha> # v2.0.0`.)
+(The commit is pinned, as the supply-chain standard asks, and the pack reads no secret. A `v2` tag is cut after review.)
 Jobs: `detect` (the stack, a few seconds) → `changes` (the same `changes.yml` gate, fail-open, with the stack's paths) →
 `verify` → `CI gate` (always reports; red when no stack is found or `.krizaka/ci.json` is invalid). The required check is
 `ci / CI gate`. Inputs: `working-directory` (default `.`), `timeout-minutes` (default: the stack's).
@@ -199,12 +191,11 @@ The first match wins, in the caller's checkout (`working-directory`):
 
 | # | Stack | When | Pipeline | Timeout |
 | --: | :--- | :--- | :--- | --: |
-| 1 | `workspace` | The repository's name is a member of krizaka/sovkora's `sovkora.workspace.json` (read from main; unreadable is an error, never a guess). | Today's `component.yml`: the workspace cloned beside the component, `node scripts/workspace.mjs ci <component>`, then the OpenRewrite dry run only if the pom has the plugin. Nothing is published, no image is built. | 60 |
-| 2 | `maven` | `pom.xml` | Java 21 (Temurin, `~/.m2` cached), Spotless check and OpenRewrite dry run (when the pom names them or inherits `krizaka-parent`/`sovkora-*`; `"rewrite": false` opts out), `mvnw`/`mvn verify`. | 45 |
-| 3 | `blog` | `package.json` **and** MDX under `content/` | The Node pipeline. | 25 |
-| 4 | `node` | `pnpm-workspace.yaml` or `package.json` | `node-ci.yml`'s: npm or pnpm (from the lockfile), lint, quality scripts that exist (depcruise, ast-grep, ratchets), typecheck, test, build, a container image when there is a `Dockerfile`, the after-build script; jscpd when `dup-ratchet.json` exists. | 25 |
-| 5 | `python` | `pyproject.toml` | Python (uv when `uv.lock` exists, else pip), ruff when configured, `pytest -n auto` when there are tests. | 20 |
-| 6 | `iac` | `*.tf` | OpenTofu `fmt -check`, `init -backend=false`, `validate`, `test`. **Never `apply`, never `plan` against real state, never a deploy**: a `run` block without `command = plan` makes `tofu test` refuse to start. | 15 |
+| 1 | `maven` | `pom.xml` | Java 21 (Temurin, `~/.m2` cached), Spotless check and OpenRewrite dry run (when the pom names them or inherits `krizaka-parent`/`sovkora-*`; `"rewrite": false` opts out), `mvnw`/`mvn verify`. | 45 |
+| 2 | `blog` | `package.json` **and** MDX under `content/` | The Node pipeline. | 25 |
+| 3 | `node` | `pnpm-workspace.yaml` or `package.json` | `node-ci.yml`'s: npm or pnpm (from the lockfile), lint, quality scripts that exist (depcruise, ast-grep, ratchets), typecheck, test, build, a container image when there is a `Dockerfile`, the after-build script; jscpd when `dup-ratchet.json` exists. | 25 |
+| 4 | `python` | `pyproject.toml` | Python (uv when `uv.lock` exists, else pip), ruff when configured, `pytest -n auto` when there are tests. | 20 |
+| 5 | `iac` | `*.tf` | OpenTofu `fmt -check`, `init -backend=false`, `validate`, `test`. **Never `apply`, never `plan` against real state, never a deploy**: a `run` block without `command = plan` makes `tofu test` refuse to start. | 15 |
 
 The blog is checked **before** plain Node, not last as listed in the epic: every Krizaka blog is a Next.js app, so an
 MDX `content/` folder only tells a blog apart from another Node repository; MDX alone is "no stack detected".
@@ -232,7 +223,7 @@ Optional, in the project folder. Unknown keys are an error ("it never lists step
 
 Keys: `workingDirectory`, `postgres`, `postgresName`, `env`, `ignore`, `relevant`, `afterBuild`, `playwright`, `rewrite`,
 `nodeVersion`, `javaVersion`, `pythonVersion`, `timeoutMinutes`. `ignore`/`relevant` replace the stack's defaults of the
-`changes` gate. A Sovkora component cannot declare `afterBuild` (component.yml has none).
+`changes` gate.
 
 ### Migrating a caller
 

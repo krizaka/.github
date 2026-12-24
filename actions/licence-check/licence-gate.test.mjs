@@ -63,3 +63,10 @@ test("system packages and first-party packages are not judged; exceptions need a
   assert.deepEqual(r.forbidden.map((c) => c.name), ["late"]);
   assert.match(report(r), /1 forbidden · 1 excepted/);
 });
+
+// A row written twice is read twice and says nothing more (eight of the 24 rows were copies, krizaka-internal#7945).
+test("the first-party list names each scope once", () => {
+  const scopes = policy.firstParty;
+  assert.ok(scopes.length > 0);
+  assert.deepEqual(scopes.filter((scope, i) => scopes.indexOf(scope) !== i), []);
+});

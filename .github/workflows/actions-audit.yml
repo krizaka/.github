@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: bash scripts/actions-audit.sh 2>&1 | tee audit.log; exit "${PIPESTATUS[0]}" # zizmor: ignore[github-app] the token is read-only (contents, metadata)
       - id: issues
-        if: ${{ always() }}
+        if: ${{ always() && github.event_name == 'schedule' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}

@@ -14,6 +14,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 /** Where a repository keeps its sync script (the first that exists wins). */
 export const SYNC_SCRIPTS = [
@@ -71,11 +72,11 @@ function syncOne(repo, work, dry) {
 }
 
 function main(argv) {
-  const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-  const dry = argv.includes("--dry-run");
-  const list = opt("--repos") ?? sh("node", ["scripts/conformance.mjs", "--repo-list"]);
+  const { values } = parseArgs({ args: argv, options: { repos: { type: "string" }, work: { type: "string" }, "dry-run": { type: "boolean", default: false } } });
+  const dry = values["dry-run"];
+  const list = values.repos ?? sh("node", ["scripts/conformance.mjs", "--repo-list"]);
   const repos = list.split(",").filter((r) => r && r !== ".github");
-  const work = opt("--work") ?? mkdtempSync(join(tmpdir(), "brand-"));
+  const work = values.work ?? mkdtempSync(join(tmpdir(), "brand-"));
   for (const repo of repos) {
     try {
       console.log(syncOne(repo, work, dry));

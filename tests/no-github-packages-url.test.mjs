@@ -14,9 +14,9 @@ test("no-github-packages-url: the rule is in the registry", () => {
 
 test("no-github-packages-url: fails when a non-allowed file contains maven.pkg.github.com", async () => {
   const rule = loadRules().find((r) => r.id === "no-github-packages-url");
-  const red = await runCheck(rule.check, withScan([".github/workflows/java-ci.yml"]));
+  const red = await runCheck(rule.check, withScan([".github/workflows/maven.yml"]));
   assert.equal(red.ok, false);
-  assert.match(red.why, /java-ci\.yml/);
+  assert.match(red.why, /maven\.yml/);
 });
 
 test("no-github-packages-url: fails when a non-allowed file contains npm.pkg.github.com", async () => {

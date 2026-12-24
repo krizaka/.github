@@ -2,42 +2,22 @@
 // it must also change one of that category's documents in the same repository, or its description must carry a line
 //   Docs: <link to the pull request or issue that updates them>     (the documents are in another repository)
 //   Docs: not needed, <why>
-// One job: judge the change against the map. Globs are matched without a regex (`*` inside a folder, `**` across folders).
+// One job: judge the change against the map. Globs (`*` inside a folder, `**` across folders) are read by the one converter of scripts/ci-scope.mjs.
 //   node scripts/docs-map-check.mjs   reads REPO, PR, PR_BODY, GITHUB_TOKEN and MODE (warn | required, default warn) from the process
 // In `warn` mode a problem is a workflow warning and the exit code is 0; in `required` mode it is an error and the exit code is 1.
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { globToRegExp } from "./ci-scope.mjs";
 import { loadMap } from "./docs-map.mjs";
 
 const API = "https://api.github.com";
 const PAGE = 100;
 const NOT_NEEDED = "not needed,";
 
-function segmentMatches(pattern, text) {
-  const parts = pattern.split("*");
-  if (parts.length === 1) return pattern === text;
-  if (!text.startsWith(parts[0]) || !text.endsWith(parts.at(-1))) return false;
-  let at = parts[0].length;
-  const end = text.length - parts.at(-1).length;
-  for (const part of parts.slice(1, -1)) {
-    const found = text.indexOf(part, at);
-    if (found < 0 || found + part.length > end) return false;
-    at = found + part.length;
-  }
-  return at <= end;
-}
-
-function segmentsMatch(globs, names) {
-  if (globs.length === 0) return names.length === 0;
-  if (globs.length === 1 && globs[0] === "**") return names.length > 0; // a trailing ** is the content of a folder, not the folder
-  if (globs[0] === "**") return segmentsMatch(globs.slice(1), names) || (names.length > 0 && segmentsMatch(globs, names.slice(1)));
-  return names.length > 0 && segmentMatches(globs[0], names[0]) && segmentsMatch(globs.slice(1), names.slice(1));
-}
-
 /** Whether a repository-relative path matches a glob (`*` inside a folder, `**` across folders). */
 export function globMatches(glob, path) {
-  return segmentsMatch(glob.split("/"), path.split("/"));
+  return globToRegExp(glob).test(path);
 }
 
 /** The « Docs: » line of a description: { kind: "link" | "not-needed", text }, or null when there is none or it is not valid. */

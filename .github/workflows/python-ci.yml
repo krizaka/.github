@@ -108,7 +108,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (full-on-default-push, krizaka-internal#4310)
+    uses: krizaka/.github/.github/workflows/changes.yml@dbb58ae187bc05e9534a834e3f647426a4db0577 # main (full-on-default-push, krizaka-internal#4310)
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -148,7 +148,7 @@ jobs:
       # The repository's folders stay clean (docs/standards/repo-layout.md): once per run, on the lint leg.
       - name: Repository layout
         if: ${{ steps.which.outputs.run == 'true' && matrix.task == 'lint' }}
-        uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/repo-layout@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: ${{ steps.which.outputs.run == 'true' && inputs.package-manager == 'uv' }}
@@ -189,7 +189,7 @@ jobs:
 
       - name: Security tools
         if: ${{ steps.which.outputs.run == 'true' && inputs.security-tools }}
-        uses: krizaka/.github/actions/security-tools@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/security-tools@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
 
       - name: Setup
         if: ${{ steps.which.outputs.run == 'true' && inputs.setup-command != '' }}
@@ -296,7 +296,8 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           projectBaseDir: ${{ inputs.working-directory }}
-          args: -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }}
+          # A merge-queue branch has no PR key: its new code is measured against main, as actions/sonar-scan does (krizaka-internal#7689).
+          args: -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }} ${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}
       - name: Sonar on a pull request, the Security rating only
         if: ${{ github.event_name == 'pull_request' && steps.scan.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

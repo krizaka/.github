@@ -7,7 +7,7 @@ const MARKER = "à valider par l'avocat";
 const ROOTS = ["docs/legal", "docs/privacy", "docs/security/isms"];
 
 // What must never reach a public repository.
-export const PRIVATE_PATTERNS = [
+const PRIVATE_PATTERNS = [
   ["postal code", /\b[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d\b/],
   ["ten-digit number (NEQ)", /\b\d{10}\b/],
   ["phone number", /\b\d{3}[ .-]\d{3}[ .-]\d{4}\b/],
@@ -16,7 +16,7 @@ export const PRIVATE_PATTERNS = [
 ];
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 
-export function leaks(text) {
+function leaks(text) {
   const found = PRIVATE_PATTERNS.filter(([, re]) => re.test(text)).map(([n]) => n);
   for (const m of text.matchAll(EMAIL)) {
     if (!/(^|\.)krizaka\.com$/.test(m[1]) && !/(^|\.)users\.noreply\.github\.com$/.test(m[1])) found.push(`e-mail ${m[0]}`);

@@ -4,11 +4,12 @@
 #   2. IndexNow with the URLs that CHANGED only (the sitemap's new or re-dated URLs since the last submission, kept in the
 #      cache), the key file served by the site; a site closed to crawlers (`indexed: false` or robots Disallow: /) is not pinged;
 #   3. the family's SEO guard (`krizaka-seo-family`, shipped by @krizaka/config at an exact version) against the LIVE host, with the site's own arguments;
-#   4. red -> one issue on the CALLING repository (a comment when it is already open).
-# A caller (needs `issues: write`; the key is public by design, a plain input; pin to a SHA):
+#   4. red -> one issue per site in krizaka/krizaka-internal (actions/alert-issue: a comment when it is open, reopened when it was closed).
+# A caller (the IndexNow key is public by design, a plain input; pin to a SHA):
 #   post-deploy:
 #     uses: krizaka/.github/.github/workflows/post-deploy.yml@<sha>
-#     permissions: { contents: read, issues: write }
+#     permissions: { contents: read }
+#     secrets: { RELEASE_APP_PRIVATE_KEY: "${{ secrets.RELEASE_APP_PRIVATE_KEY }}" }
 #     with: { site-url: https://www.krizaka.com, version-url: https://www.krizaka.com/, expect: "v1.4.0", indexnow-key: <32 hex>, seo-args: "--organization" }
 name: post-deploy
 
@@ -111,23 +112,18 @@ jobs:
           read -r -a extra <<< "${ARGS}"
           npx --yes -p @krizaka/config@0.26.0 krizaka-seo-family --base "${SITE}" --host "${SITE}" "${extra[@]}" 2>&1 | tee -a deploy.log
 
-      - id: alert-app
-        if: ${{ failure() }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: krizaka-internal
-          permission-issues: write
-
-      - name: Open or update the internal issue (never one in this public repository)
+      - name: The alert (title, key, body)
+        id: alert
         if: ${{ failure() }}
         env:
-          GH_TOKEN: ${{ steps.alert-app.outputs.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="${GITHUB_REPOSITORY#*/} · fix(deploy): post-deploy check failing: ${SITE#https://}"
+          host="${SITE#https://}"
+          {
+            echo "title=${GITHUB_REPOSITORY#*/} · fix(deploy): post-deploy check failing: ${host}"
+            echo "key=post-deploy/${host}"
+            echo "labels=repo:${GITHUB_REPOSITORY#*/},type:fix"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "The check after the deploy of \`${SITE}\` failed (${RUN_URL})."
             echo
@@ -135,6 +131,14 @@ jobs:
             tail -c 6000 deploy.log 2>/dev/null || echo "no log"
             echo '```'
           } > body.md
-          n=$(gh api "repos/krizaka/krizaka-internal/issues?state=open&per_page=100" --jq ".[] | select(.title == \"${title}\" and (.pull_request | not)) | .number" 2>/dev/null | head -1 || true)
-          if [ -n "${n}" ]; then gh api "repos/krizaka/krizaka-internal/issues/${n}/comments" -F body=@body.md
-          else gh api "repos/krizaka/krizaka-internal/issues" -f title="${title}" -f "labels[]=repo:${GITHUB_REPOSITORY#*/}" -f "labels[]=type:fix" -F body=@body.md; fi
+
+      - name: File the alert in krizaka-internal (never an issue in this public repository)
+        if: ${{ failure() }}
+        uses: krizaka/.github/actions/alert-issue@dbb58ae187bc05e9534a834e3f647426a4db0577 # main
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          title: ${{ steps.alert.outputs.title }}
+          body-file: body.md
+          labels: ${{ steps.alert.outputs.labels }}
+          alert-key: ${{ steps.alert.outputs.key }}

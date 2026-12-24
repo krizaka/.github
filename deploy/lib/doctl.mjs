@@ -36,6 +36,20 @@ export function assertContext({ env = process.env, argv = [] } = {}) {
   }
 }
 
+/** The apps of the team, as `doctl apps list` gives them. */
+export const listApps = async (doctl) => JSON.parse((await doctl.run(["apps", "list", "-o", "json"])) || "[]");
+
+/**
+ * The one app of the team that `name` designates: its spec's name, or its id.
+ * @throws GuardError("app") when none or several match
+ */
+export async function findApp(doctl, name) {
+  const found = (await listApps(doctl)).filter((a) => a?.spec?.name === name || a?.id === name);
+  if (found.length === 0) throw new GuardError("app", `no app named '${name}' in the team`);
+  if (found.length > 1) throw new GuardError("app", `${found.length} apps match '${name}' in the Krizaka team (expected exactly one)`);
+  return found[0];
+}
+
 export function createDoctl({ exec = defaultExec, env = process.env } = {}) {
   const expectedTeam = env.KRIZAKA_DO_TEAM || DEFAULT_TEAM;
   const run = (args, options) => {

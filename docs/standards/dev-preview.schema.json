@@ -8,8 +8,8 @@
   "properties": {
     "$schema": { "type": "string" },
     "version": { "const": 1 },
-    "product": { "enum": ["sovkora", "verikora", "folioviv"] },
-    "index": { "enum": ["on", "off"], "description": "The declared SEO policy of the dev site (check-seo-family --index)." },
+    "product": { "enum": ["sovkora", "verikora", "folioviv", "kridoc"] },
+    "index": { "enum": ["on", "off"], "description": "The declared SEO policy of the dev site (krizaka-seo-family --index)." },
     "criteria": {
       "type": "object",
       "propertyNames": { "pattern": "^(site|journey|ui|ux|mobile|quality|security|docs|seo|ops|admin)\\.[a-z-]+$" },

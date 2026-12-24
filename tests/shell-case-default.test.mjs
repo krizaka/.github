@@ -9,7 +9,7 @@ const FILES = [
   ...readdirSync("actions", { recursive: true }).filter((f) => String(f).endsWith("action.yml")).map((f) => `actions/${f}`),
 ];
 
-export function casesWithoutDefault(text) {
+function casesWithoutDefault(text) {
   const missing = [];
   const stack = [];
   text.split("\n").forEach((line, i) => {

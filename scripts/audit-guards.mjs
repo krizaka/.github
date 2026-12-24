@@ -12,6 +12,7 @@
 //      from the package. The list of tools is the `bin` field of the published package, never a hand list.
 // Pure rules are exported and tested (tests/audit-guards.test.mjs); the network part is `main()` only.
 import { pathToFileURL } from "node:url";
+import { loadRegistry } from "./products.mjs";
 
 export const FOCUS_REPOS = [
   "krizaka-com", "krizaka-ui", "krizaka-ts", "krizaka-java", "verikora", "folioviv",
@@ -65,9 +66,10 @@ export function releaseTokenProblems(yaml) {
 
 /**
  * Public repositories whose spdx_id is NOASSERTION by design: GitHub cannot yet classify FSL-1.1-ALv2
- * (not in the SPDX list), so the verbatim FSL text produces NOASSERTION. Allow-listed by name (krizaka-internal#2917).
+ * (not in the SPDX list), so the verbatim FSL text produces NOASSERTION (krizaka-internal#2917). They are the repositories
+ * the product registry classes `fair-source` (products.json): no second list here.
  */
-export const FSL_REPOS = ["sovkora", "verikora", "folioviv", "kridoc"];
+const FSL_REPOS = new Set(loadRegistry().products.flatMap((p) => p.repos).filter((r) => r.code === "fair-source").map((r) => r.name));
 
 /**
  * A public repo must have a recognised licence (spdx_id !== NOASSERTION) unless it is an FSL repo.
@@ -75,7 +77,7 @@ export const FSL_REPOS = ["sovkora", "verikora", "folioviv", "kridoc"];
  */
 export function noassertionProblems(repo, spdxId) {
   if (spdxId !== "NOASSERTION") return [];
-  if (FSL_REPOS.includes(repo)) return [];
+  if (FSL_REPOS.has(repo)) return [];
   return [`${repo}: public repo has NOASSERTION licence — add a verbatim SPDX LICENSE file (krizaka-internal#2917)`];
 }
 

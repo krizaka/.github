@@ -12,6 +12,7 @@
 // still count. A fix-main PR (`fix(main): …` title or `fix-main` label: it unblocks the others, krizaka-internal#2226) is, when
 // `train.fixMainExempt` is true, neither checked nor counted. The pure rules are exported and tested (tests/pr-cap.test.mjs).
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 import { montrealTime } from "./montreal-time.mjs";
 import { loadPolicy } from "./policy.mjs";
@@ -129,26 +130,26 @@ async function api(path, { method = "GET", body } = {}) {
 }
 
 const openPulls = (repo) => api(`repos/${repo}/pulls?state=open&per_page=100`);
-const flag = (argv, name) => argv[argv.indexOf(name) + 1];
 
 async function check(argv) {
-  const repo = flag(argv, "--repo");
-  const [open, current] = await Promise.all([openPulls(repo), api(`repos/${repo}/pulls/${Number(flag(argv, "--pr"))}`)]);
+  const { repo, pr } = parseArgs({ args: argv, options: { repo: { type: "string" }, pr: { type: "string" } } }).values;
+  if (!repo || !pr) throw new Error("check needs --repo <org/repo> and --pr <n>");
+  const [open, current] = await Promise.all([openPulls(repo), api(`repos/${repo}/pulls/${Number(pr)}`)]);
   const v = verdict(open, current, rulesFromPolicy());
   console.log(v.ok ? `ok: ${v.message}` : `::error title=Open-PR cap::${v.message}`);
   if (!v.ok) process.exit(1);
 }
 
 async function report(argv) {
-  const org = argv.includes("--org") ? flag(argv, "--org") : "krizaka";
+  const { org, issue: number } = parseArgs({ args: argv, options: { org: { type: "string", default: "krizaka" }, issue: { type: "string" } } }).values;
   const repos = (await api(`orgs/${org}/repos?per_page=100&type=all`)).filter((r) => !r.archived);
   const byRepo = {};
   for (const r of repos) byRepo[r.name] = await openPulls(`${org}/${r.name}`);
   const rules = rulesFromPolicy();
   const body = trackingBody(byRepo, Date.now(), rules);
   console.log(body);
-  const issue = argv.includes("--issue")
-    ? { number: Number(flag(argv, "--issue")) }
+  const issue = number
+    ? { number: Number(number) }
     : findByKey(await api(`repos/${org}/${TRACKING_REPO}/issues?labels=${ALERT_LABEL}&state=all&per_page=100`), TRACKING_KEY);
   const write = trackingWrite({ org, issue, over: overCap(byRepo, rules).length > 0, body });
   if (write) await api(write.path, { method: write.method, body: write.body });

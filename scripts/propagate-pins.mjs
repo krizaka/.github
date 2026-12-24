@@ -1,21 +1,22 @@
 #!/usr/bin/env node
 // A fix in krizaka/.github reaches every consumer without hand edits: the consumers pin the reusable workflows and
-// composite actions by commit (`krizaka/.github/<path>@<sha> # main`), and Dependabot cannot move a pin that follows a
-// branch. Once a day (and on a release) this script opens or updates AT MOST ONE pin pull request per repository per UTC
+// composite actions by commit (`krizaka/.github/<path>@<sha> # main`), and their own Dependabot pull request comes once a
+// month. Once a day (and on a release) this script opens or updates AT MOST ONE pin pull request per repository per UTC
 // day, across all sources, on one stable branch (pinPrDecision), that moves those pins to the new commit. Run by .github/workflows/propagate-pins.yml (token: the app's).
 //
 //   node scripts/propagate-pins.mjs <sha> [--repos a,b,c] [--dry-run] [--work <folder>]
 //
 // Default repositories: the active ones of the conformance registry (scripts/conformance.mjs --repo-list).
 //
-// `--source <repo>` moves the pins of another repository's reusable workflows instead (default `.github`). The one
-// that exists today is `sovkora`: every sovkora-* repository calls krizaka/sovkora/.github/workflows/component.yml@<sha>,
-// and a change to it reaches them with `node scripts/propagate-pins.mjs <sovkora main sha> --source sovkora`
-// (default repositories: the active sovkora-* ones of the org). The pull request is opened by the app, one per repository.
+// `--source <repo>` moves the pins of another repository's reusable workflows instead (default `.github`), in the
+// `<repo>-*` repositories of the org: `node scripts/propagate-pins.mjs <its main sha> --source <repo>`. No repository
+// shares a workflow that way today. The pull request is opened by the app, one per repository.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { askedBy } from "./caller-permissions.mjs";
 
 /** The pins of one source repository's workflows and actions: `krizaka/<source>/<path>@<sha>`. */
@@ -234,15 +235,19 @@ export function fetchPinState({ repo, branch, run = sh }) {
 }
 
 function main(argv) {
-  const sha = argv[0];
-  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error("usage: propagate-pins.mjs <40-hex sha> [--repos a,b] [--dry-run]");
-  const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-  const dry = argv.includes("--dry-run");
-  const source = opt("--source") ?? ".github";
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { source: { type: "string", default: ".github" }, repos: { type: "string" }, work: { type: "string" }, "dry-run": { type: "boolean", default: false } },
+  });
+  const sha = positionals[0];
+  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error("usage: propagate-pins.mjs <40-hex sha> [--source .github] [--repos a,b] [--work <folder>] [--dry-run]");
+  const dry = values["dry-run"];
+  const source = values.source;
   // The pins move on every merge to main: they never wait for .github to be at 0 open pull requests (the « .github
   // first » rule was retired by the CTO rules review of 2026-11-05; .github goes first only when it blocks a product PR).
-  const repos = (opt("--repos") ?? defaultRepos(source)).split(",").filter((r) => r && r !== source);
-  const work = opt("--work") ?? mkdtempSync(join(tmpdir(), "pins-"));
+  const repos = (values.repos ?? defaultRepos(source)).split(",").filter((r) => r && r !== source);
+  const work = values.work ?? mkdtempSync(join(tmpdir(), "pins-"));
   const label = source === ".github" ? "org workflow pins" : `${source} workflow pins`;
   const branch = pinBranch(label);
   const today = new Date().toISOString().slice(0, 10); // the UTC day: at most one pin PR per repository per day
@@ -278,4 +283,4 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

@@ -2,17 +2,12 @@
 // applies. apps.json holds the apps of every team (`team`, default the Krizaka team): a run reads only the apps of its own team, so the
 // production team (krizaka-prod) is checked with its own token (KRIZAKA_DO_TEAM=krizaka-prod and DIGITALOCEAN_ACCESS_TOKEN set).
 import { appendFileSync } from "node:fs";
-import { assertContext, DEFAULT_TEAM } from "./doctl.mjs";
+import { assertContext, DEFAULT_TEAM, listApps } from "./doctl.mjs";
+import { githubHeaders } from "./github.mjs";
 import { parseSpec } from "./spec.mjs";
 import { specDrift } from "./drift.mjs";
 
 const raw = (repo, spec) => `https://raw.githubusercontent.com/${repo}/main/${spec}`;
-
-/** A private repository's spec (kridoc) answers 404 to an anonymous read: the token is sent when the run has one. */
-const readHeaders = (env) => {
-  const token = env.GITHUB_TOKEN || env.GH_TOKEN;
-  return { "user-agent": "krizaka-deploy", ...(token ? { authorization: `Bearer ${token}` } : {}) };
-};
 
 /** The one command that makes a dev app equal its merged spec again: the deploy-spec-apply workflow of krizaka/.github. */
 export const applyFix = (app) => `run deploy-spec-apply for ${app}: gh workflow run deploy-spec-apply.yml -R krizaka/.github -f app=${app}`;
@@ -22,7 +17,8 @@ async function appDrift({ app, repo, spec }, liveSpec, { team, fetch, env }) {
   if (!liveSpec) return { app, differences: [`listed in apps.json but not in the team ${team}`] };
   let res;
   try {
-    res = await fetch(raw(repo, spec), { headers: readHeaders(env), signal: AbortSignal.timeout(15_000) });
+    // A private repository's spec (kridoc) answers 404 to an anonymous read: the headers carry the token when the run has one.
+    res = await fetch(raw(repo, spec), { headers: githubHeaders(env), signal: AbortSignal.timeout(15_000) });
   } catch (error) {
     return { app, differences: [`cannot read ${repo}/${spec}: ${error.message}`] };
   }
@@ -43,7 +39,7 @@ export async function driftAll({ registry, doctl, fetch = globalThis.fetch, env 
   assertContext({ env, argv });
   const team = await doctl.assertTeam();
   const apps = registry.apps.filter((a) => (a.team ?? DEFAULT_TEAM) === team);
-  const live = JSON.parse((await doctl.run(["apps", "list", "-o", "json"])) || "[]");
+  const live = await listApps(doctl);
   const byName = new Map(live.map((a) => [a?.spec?.name, a?.spec]));
   const ok = [];
   const drift = [];

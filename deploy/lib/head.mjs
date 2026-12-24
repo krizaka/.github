@@ -4,25 +4,17 @@
 // read from GitHub: each component's `source_commit_hash`, the `Checking out commit` lines of the build log, and — for a
 // deployment caused by a push — `cause_details.git_push.commit_sha`. Anything else throws a GuardError("commit").
 import { GuardError } from "./errors.mjs";
-
-export const COMPONENT_KINDS = ["services", "static_sites", "workers", "jobs", "functions"];
-export const componentsOf = (obj) => COMPONENT_KINDS.flatMap((k) => obj?.[k] ?? []);
+import { readHead } from "./github.mjs";
+import { componentsOf } from "./spec.mjs";
 
 const short = (sha) => String(sha).slice(0, 10);
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 /** The head commit of `branch` of `repo`, from GitHub (a token from GITHUB_TOKEN / GH_TOKEN is used when set). */
 export async function branchHead(repo, branch, { fetch, env = process.env }) {
-  const token = env.GITHUB_TOKEN || env.GH_TOKEN;
-  const headers = { accept: "application/vnd.github.sha", "user-agent": "krizaka-deploy", ...(token ? { authorization: `Bearer ${token}` } : {}) };
-  let res;
-  try {
-    res = await fetch(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(branch)}`, { headers, signal: AbortSignal.timeout(15_000) });
-  } catch (error) {
-    throw new GuardError("commit", `cannot read the head of ${repo}@${branch}: ${error.message}`);
-  }
+  const res = await readHead(repo, branch, { fetch, env, accept: "application/vnd.github.sha" });
   const sha = (await res.text()).trim();
-  if (res.status !== 200 || !/^[0-9a-f]{40}$/.test(sha)) throw new GuardError("commit", `cannot read the head of ${repo}@${branch} (GitHub answered ${res.status})`);
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new GuardError("commit", `cannot read the head of ${repo}@${branch} (GitHub answered ${res.status})`);
   return sha;
 }
 

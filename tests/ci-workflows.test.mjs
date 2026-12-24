@@ -1,13 +1,15 @@
-// The shared CI (node-ci.yml, java-ci.yml): structure the pilots rely on, and the gate's verdict run for real.
+// The shared CI (node-ci.yml, maven.yml and the others): structure the pilots rely on, and the gate's verdict run for real.
 // No YAML dependency: the workflows are read as text; the gate's script is cut out of the file and run under bash.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { jobsWithoutTimeout } from "../scripts/check-timeouts.mjs";
+import { unpinnedUses } from "../scripts/pin-supply-chain.mjs";
 
-const WORKFLOWS = ["node-ci", "java-ci", "expo-ci", "python-ci", "krizaka-ci", "mobile-e2e"];
+const WORKFLOWS = ["node-ci", "expo-ci", "python-ci", "krizaka-ci", "mobile-e2e"];
 const read = (name) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
 
 /** The jobs of a workflow, as { id, text } (top-level `jobs:` entries, two-space indented). */
@@ -34,16 +36,12 @@ for (const name of WORKFLOWS) {
   });
 
   test(`${name}: every job has a timeout (calls to reusable workflows excepted)`, () => {
-    for (const job of jobs(src)) {
-      if (/^ {4}uses:/m.test(job.text)) continue;
-      assert.match(job.text, /^ {4}timeout-minutes:/m, `${name}/${job.id} has no timeout-minutes`);
-    }
+    assert.deepEqual(jobsWithoutTimeout(src), []);
   });
 
   test(`${name}: every action is pinned by a full commit SHA`, () => {
-    const uses = [...src.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]).filter((u) => !u.startsWith("./"));
-    assert.ok(uses.length > 0);
-    for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, `${u} is not pinned`);
+    assert.match(src, /^\s*(?:-\s+)?uses:\s*\S+@/m, "the workflow calls an action");
+    assert.deepEqual(unpinnedUses(src), []);
   });
 
   test(`${name}: the changes gate is the shared one and the gate job always reports`, () => {
@@ -183,18 +181,19 @@ test("node gate: the image is built whenever a Dockerfile, manifest or lockfile 
   assert.equal(runGate("node-ci", NODE({ ...base, DOCKER_CODE: "", CONTAINER: "skipped" })).status, 1);
 });
 
+// maven.yml is the Java workflow of the org: its gate is the one run here.
 const JAVA = (o) => ({ CODE: "true", CHANGES: "success", VERIFY: "success", ...o });
 
 test("java gate: green when verify succeeded, and on a docs-only change", () => {
-  assert.equal(runGate("java-ci", JAVA({})).status, 0);
-  assert.equal(runGate("java-ci", JAVA({ CODE: "false", VERIFY: "skipped" })).status, 0);
+  assert.equal(runGate("maven", JAVA({})).status, 0);
+  assert.equal(runGate("maven", JAVA({ CODE: "false", VERIFY: "skipped" })).status, 0);
 });
 
 test("java gate: red on failure, cancellation, or an unasked skip; open when the changes gate broke", () => {
-  assert.equal(runGate("java-ci", JAVA({ VERIFY: "failure" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ VERIFY: "cancelled" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ VERIFY: "skipped" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ CHANGES: "failure", CODE: "" })).status, 0);
+  assert.equal(runGate("maven", JAVA({ VERIFY: "failure" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ VERIFY: "cancelled" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ VERIFY: "skipped" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ CHANGES: "failure", CODE: "" })).status, 0);
 });
 
 // The daily SEO check (epic #119): the products' public addresses are www.<product>.com (indexed),
@@ -313,8 +312,10 @@ test("mobile-e2e: the required check is `gate`, a reusable workflow, and the hea
 test("mobile-e2e: Maestro is pinned by version and sha256, the emulator action by SHA, KVM is enabled", () => {
   const src = read("mobile-e2e");
   assert.match(src, /sha256sum -c/);
-  assert.match(src, /expected=[0-9a-f]{64}/);
-  assert.match(src, /maestro-version:\n\s+description:[^\n]*\n\s+type: string\n\s+default: "\d+\.\d+\.\d+"/);
+  // One version and one digest for both jobs, in the workflow's env; no input lets a caller ask for a version with no digest.
+  assert.match(src, /^env:\n(?: {2}.*\n)*? {2}MAESTRO_VERSION: "\d+\.\d+\.\d+"\n {2}MAESTRO_SHA256: [0-9a-f]{64}\n/m);
+  assert.equal(src.match(/"\$MAESTRO_SHA256 {2}\$RUNNER_TEMP\/maestro\.zip" \| (?:sha256sum|shasum -a 256) -c -/g).length, 2, "both jobs check the digest");
+  assert.doesNotMatch(src, /inputs\.maestro/i, "no input names a Maestro release");
   assert.match(src, /uses: reactivecircus\/android-emulator-runner@[0-9a-f]{40}/);
   assert.match(src, /99-kvm4all\.rules/);
 });
@@ -349,16 +350,16 @@ test("node gate: the image is not built when verify failed — verify alone make
 });
 
 test("java and python gates: SonarCloud wanted must succeed; not wanted changes nothing", () => {
-  assert.equal(runGate("java-ci", JAVA({ SONAR_WANTED: "true", SONAR: "success" })).status, 0);
-  assert.equal(runGate("java-ci", JAVA({ SONAR_WANTED: "true", SONAR: "skipped" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ SONAR_WANTED: "true", SONAR: "failure" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ SONAR: "skipped" })).status, 0);
+  assert.equal(runGate("maven", JAVA({ SONAR_WANTED: "true", SONAR: "success" })).status, 0);
+  assert.equal(runGate("maven", JAVA({ SONAR_WANTED: "true", SONAR: "skipped" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ SONAR_WANTED: "true", SONAR: "failure" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ SONAR: "skipped" })).status, 0);
   assert.equal(runGate("python-ci", SIMPLE({ SONAR_WANTED: "true", SONAR: "success" })).status, 0);
   assert.equal(runGate("python-ci", SIMPLE({ SONAR_WANTED: "true", SONAR: "skipped" })).status, 1);
   assert.equal(runGate("python-ci", SIMPLE({ SONAR_WANTED: "true", SONAR: "failure" })).status, 1);
 });
 
-for (const name of ["node-ci", "java-ci", "python-ci"]) {
+for (const name of ["node-ci", "maven", "python-ci"]) {
   test(`${name}: the sonar job waits for the tests, uses the org secret, awaits the quality gate and is part of the CI gate`, () => {
     const src = read(name);
     const sonar = jobs(src).find((j) => j.id === "sonar");
@@ -416,18 +417,19 @@ test("node-ci: the lcov rebase prefixes package-relative paths once, never twice
 
 // --- Light Sonar scan on docs-only changes (.github#330) and fix-needs-guard (.github#323).
 test("gates: docs-only with Sonar wanted needs the light scan to succeed; a failed light scan or guard is red", () => {
-  for (const [name, base] of [["node-ci", NODE], ["java-ci", JAVA]]) {
+  for (const [name, base] of [["node-ci", NODE], ["maven", JAVA]]) {
     const docs = { SONAR_WANTED: "true", CODE: "false", VERIFY: "skipped", SONAR: "skipped" };
     assert.equal(runGate(name, base({ ...docs, SONAR_LIGHT: "success" })).status, 0, name);
     assert.equal(runGate(name, base({ ...docs, SONAR_LIGHT: "skipped" })).status, 1, name);
     assert.equal(runGate(name, base({ ...docs, SONAR_LIGHT: "failure" })).status, 1, name);
-    assert.equal(runGate(name, base({ GUARD: "failure" })).status, 1, name);
-    assert.equal(runGate(name, base({ GUARD: "success" })).status, 0, name);
-    assert.equal(runGate(name, base({ GUARD: "skipped" })).status, 0, name);
   }
+  // The guard job is node-ci's alone: maven.yml has none.
+  assert.equal(runGate("node-ci", NODE({ GUARD: "failure" })).status, 1);
+  assert.equal(runGate("node-ci", NODE({ GUARD: "success" })).status, 0);
+  assert.equal(runGate("node-ci", NODE({ GUARD: "skipped" })).status, 0);
 });
 
-for (const name of ["node-ci", "java-ci"]) {
+for (const name of ["node-ci", "maven"]) {
   test(`${name}: sonar-light has no build or coverage step, uses the org secret and awaits the quality gate; guard reads the central config`, () => {
     const src = read(name);
     const light = jobs(src).find((j) => j.id === "sonar-light");
@@ -437,6 +439,7 @@ for (const name of ["node-ci", "java-ci"]) {
     assert.match(light.text, /SONAR_TOKEN: \$\{\{ secrets\.SONAR_TOKEN \}\}/);
     assert.match(light.text, /-Dsonar\.qualitygate\.wait=true/);
     assert.doesNotMatch(light.text, /download-artifact|setup-node|setup-java|npm |pnpm |mvnw/);
+    if (name !== "node-ci") return; // the guard job is node-ci's alone
     const guard = jobs(src).find((j) => j.id === "guard");
     assert.ok(guard, "a guard job exists");
     assert.match(guard.text, /scripts\/fix-needs-guard\.mjs/);
@@ -447,7 +450,7 @@ for (const name of ["node-ci", "java-ci"]) {
   });
 }
 
-// maven.yml (the Central-published JVM repositories) carries the same Sonar legs and an always-reporting gate as java-ci.yml.
+// maven.yml (the Central-published JVM repositories) carries the same Sonar legs and an always-reporting gate as node-ci.yml.
 test("maven.yml: sonar, sonar-light and an always-reporting gate, the release job is release-central only (ADR-021)", () => {
   const src = read("maven");
   const ids = jobs(src).map((j) => j.id);
@@ -460,14 +463,10 @@ test("maven.yml: sonar, sonar-light and an always-reporting gate, the release jo
   assert.match(src, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
 });
 
-// The reusable workflows all run the SAME repo-layout action (a stale pin once refused `.claude/` in every consumer).
+// The reusable workflows all run the repo-layout action; that they run the SAME commit of it is tests/repo-layout-pin.test.mjs
+// (every workflow and action, a stale pin once refused `.claude/` in every consumer).
 test("every reusable workflow pins actions/repo-layout to one and the same commit", () => {
-  const pins = new Set();
-  for (const name of [...WORKFLOWS.filter((w) => w !== "mobile-e2e"), "maven"]) {
-    for (const m of read(name).matchAll(/actions\/repo-layout@([0-9a-f]{40}) # main/g)) pins.add(m[1]);
-    assert.match(read(name), /actions\/repo-layout@[0-9a-f]{40} # main/, `${name} runs repo-layout`);
-  }
-  assert.equal(pins.size, 1, `one repo-layout pin, got ${[...pins].join(", ")}`);
+  for (const name of [...WORKFLOWS.filter((w) => w !== "mobile-e2e"), "maven"]) assert.match(read(name), /actions\/repo-layout@[0-9a-f]{40} # main/, `${name} runs repo-layout`);
 });
 
 // The build-pack actions the reusable workflows call by pin move together: a stale pin kept `npx playwright-core` (not found under pnpm) in every consumer.
@@ -507,51 +506,18 @@ test("org CI throughput: the shared visual regression is gated by changes.yml an
   assert.match(jobs(scan).find((j) => j.id === "trailers").text, /github\.event_name == 'merge_group'/, "trailers also checked in the merge queue");
 });
 
-test("java-ci: the workspace flow resolves a released krizaka-parent from an explicit registry (a parent is read before the pom's own repositories; krizaka-internal#2701: GitHub Packages is no longer the default)", () => {
-  const src = read("java-ci");
-  assert.match(src, /maven-packages-registry:\n(?: {8}.*\n)*? {8}default: ""/, "default is empty; callers that still resolve from a custom registry pass the URL explicitly");
-  const step = src.slice(src.indexOf("- name: Maven settings, released parents from GitHub Packages"));
-  assert.match(step, /if: \$\{\{ inputs\.workspace-component != '' && inputs\.maven-packages-registry != '' \}\}/);
-  assert.match(step, /<id>github<\/id>/, "the repository id is the server id setup-java writes credentials for");
-  assert.match(step, /<pluginRepositories><pluginRepository><id>github<\/id>/, "the plugins' dependencies (krizaka-quality) resolve from the same registry");
-  assert.ok(src.indexOf("actions/setup-java@") < src.indexOf("- name: Maven settings, released parents"), "after setup-java writes settings.xml");
-  assert.ok(src.indexOf("- name: Maven settings, released parents") < src.indexOf("node scripts/workspace.mjs ci"), "before the workspace build");
-});
-
-// krizaka-internal#2268: java-ci's verify reads the released krizaka-parent family from GitHub Packages with GITHUB_TOKEN. Without
-// packages: read every request is 401; and a called workflow cannot hold more than its caller grants (the run is a startup_failure).
-test("java-ci's verify reads GitHub Packages, and every job that calls java-ci, directly or through a local workflow, grants it", () => {
-  const PACKAGES = /^ {6}packages: read\b/m;
-  assert.match(jobs(read("java-ci")).find((j) => j.id === "verify").text, PACKAGES);
-  const all = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
-  const needs = new Set(["java-ci"]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const wf of all) {
-      if (needs.has(wf)) continue;
-      if ([...needs].some((n) => read(wf).includes(`uses: ./.github/workflows/${n}.yml`))) needs.add(wf), (grew = true);
+// The action's default is « latest », which resolved on the runner to a release whose spec parser refuses `schedule`
+// (krizaka-internal#3899): each workflow that installs doctl names the release the operators run, the same one.
+test("every workflow that installs doctl pins one version", () => {
+  const versions = [];
+  for (const file of readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => f.endsWith(".yml"))) {
+    for (const step of read(file.slice(0, -4)).split(/\n {6}- /).filter((s) => /uses: digitalocean\/action-doctl@/.test(s))) {
+      versions.push(`${file} ${/^ {10}version: "(\d+\.\d+\.\d+)"(?: #.*)?$/m.exec(step)?.[1] ?? "latest"}`);
     }
   }
-  const callers = [];
-  for (const wf of all)
-    for (const j of jobs(read(wf)))
-      for (const n of needs)
-        if (j.text.includes(`uses: ./.github/workflows/${n}.yml`)) callers.push([`${wf}/${j.id} -> ${n}`, j.text]);
-  assert.ok(callers.length >= 3, "the self-test calls java-ci, and the gate calls the self-test");
-  for (const [name, text] of callers) assert.match(text, PACKAGES, `${name} grants packages: read`);
-});
-
-// settings.xml names the server `github` with ${env.GITHUB_TOKEN} (setup-java `server-password`): a step that runs Maven
-// without that variable reads GitHub Packages anonymously and gets 401 on the released krizaka-parent family
-// (sovkora-knowledge-service#59: rewrite:dryRun could not read krizaka-rewrite-style 0.9.0).
-test("java-ci: every step that runs Maven passes GITHUB_TOKEN, the password settings.xml reads", () => {
-  const steps = read("java-ci").split(/\n {6}- /).slice(1);
-  const maven = steps.filter((s) => /\$mvn_cmd"|scripts\/workspace\.mjs ci /.test(s));
-  assert.ok(maven.length >= 3, "the Maven steps were not found");
-  for (const step of maven) {
-    const name = step.match(/^name: (.+)$/m)?.[1] ?? step.split("\n")[0];
-    assert.match(step, /^ {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}( |$)/m, `${name}: no GITHUB_TOKEN in its env`);
-  }
+  assert.ok(versions.length >= 3, "the workflows that install doctl are read");
+  assert.deepEqual([...new Set(versions.map((v) => v.split(" ")[1]))].length, 1, `one doctl release, got: ${versions.join(", ")}`);
+  assert.ok(!versions.some((v) => v.endsWith(" latest")), `no workflow takes « latest »: ${versions.join(", ")}`);
 });
 
 test("visual regression warns on a pull request and blocks only the release to production (rules review 2026-11-05)", () => {
@@ -633,7 +599,7 @@ function runCollect(name, { files = {}, reason = "" }) {
   return { status, output, summary: existsSync(summary) ? readFileSync(summary, "utf8") : "", tar: existsSync(join(dir, "out.tar")) };
 }
 
-for (const name of ["node-ci", "maven", "python-ci", "java-ci"]) {
+for (const name of ["node-ci", "maven", "python-ci"]) {
   const report = { "node-ci": "coverage/lcov.info", "python-ci": "coverage.xml" }[name] ?? "target/site/jacoco/jacoco.xml";
   const body = name === "node-ci" ? "SF:src/a.ts\nDA:1,1\n" : "<report/>\n";
 
@@ -659,7 +625,7 @@ for (const name of ["node-ci", "maven", "python-ci", "java-ci"]) {
 }
 
 // krizaka-internal#3567: a light scan has no coverage; run on a push to main it would replace main's measures with a partial analysis.
-for (const name of ["node-ci", "java-ci", "maven"]) {
+for (const name of ["node-ci", "maven"]) {
   test(`${name}: the docs-only light scan never runs on a push to main, and the gate does not ask for it there`, () => {
     const src = read(name);
     const light = jobs(src).find((j) => j.id === "sonar-light");
@@ -711,6 +677,75 @@ test("node-ci: a proven queue entry analyses with the pull-request run's coverag
   for (const other of jobs(src).filter((j) => j.id !== "sonar")) assert.doesNotMatch(other.text, /actions: read/, other.id);
   assert.match(job("container"), /needs\.changes\.outputs\.proven-run != ''/);
   assert.match(job("verify"), /name: sonar-coverage\n(?: {10}.*\n)*? {10}retention-days: 7$/m, "the coverage outlives a PR enqueued the next day");
+});
+
+// The light scan has no coverage and, outside a pull request, the full gate: on a proven queue entry (`code` is false) it would
+// fail the new-code coverage condition. node-ci keeps it off such an entry (the test above); maven.yml has no step that reads a
+// proven run, so its queue entry runs whole.
+test("maven.yml does not reuse the pull-request run", () => {
+  const job = (id) => jobs(read("maven")).find((j) => j.id === id).text;
+  assert.match(job("changes"), /^ {6}reuse-pr-run: false$/m);
+  assert.doesNotMatch(read("maven"), /outputs\.proven-run/, "no job of maven.yml reads a proven run");
+});
+
+// The shared CI workflows still write the scanner step inline (krizaka-internal#7497): each copy carries what actions/sonar-scan does.
+const INLINE_SCANNERS = ["node-ci", "maven", "python-ci"];
+/** The inline scanner steps of a workflow: from `uses: SonarSource/…` to the next step. */
+const scannerSteps = (src) => src.split(/\n {6}- /).filter((step) => /uses: SonarSource\/sonarqube-scan-action@/.test(step));
+
+test("every inline scanner step measures a merge-queue entry against main", () => {
+  for (const name of INLINE_SCANNERS) {
+    const steps = scannerSteps(read(name));
+    assert.ok(steps.length > 0, `${name} has a scanner step`);
+    for (const step of steps) {
+      const args = step.match(/^ {10}args: (.*)$/m)?.[1] ?? "";
+      // The whole expression: the reference branch on merge_group, an empty string on a pull request or a push.
+      assert.ok(
+        args.endsWith("${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}"),
+        `${name}: a scanner step does not pass the reference branch on merge_group only (args: ${args})`,
+      );
+      assert.equal(args.split("referenceBranch").length, 2, `${name}: the reference branch is named once`);
+    }
+  }
+});
+
+test("sonar-scan pins the current scanner", () => {
+  const pin = /SonarSource\/sonarqube-scan-action@([0-9a-f]{40}) # (v[\d.]+)/g;
+  const pins = new Set(INLINE_SCANNERS.flatMap((name) => [...read(name).matchAll(pin)].map((m) => `${m[1]} ${m[2]}`)));
+  assert.equal(pins.size, 1, `one scanner pin in the workflows, got ${[...pins].join(", ")}`);
+  const own = [...readFileSync(new URL("../actions/sonar-scan/action.yml", import.meta.url), "utf8").matchAll(pin)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(own, [...pins], "the action runs the release the workflows pin");
+});
+
+// The three alert workflows wrote their own filer and looked for the open issue in one page of 100 (krizaka-internal has
+// thousands of open issues): an alert older than that page was opened again. They file through actions/alert-issue, one key per site.
+const ALERT_WORKFLOWS = {
+  "post-deploy": { title: "fix(deploy): post-deploy check failing: ${host}", key: /key=post-deploy\/\$\{host\}/ },
+  "post-deploy-journeys": { title: "fix(journeys): post-deploy journeys red: ${PRODUCT} ${TARGET}", key: /key=post-deploy-journeys\/\$\{PRODUCT\}\/\$\{TARGET\}/ },
+  "seo-family": { title: "fix(seo): SEO family check failing: ${{ matrix.host }}", key: /alert-key: seo-family\/\$\{\{ matrix\.host \}\}/ },
+};
+
+test("the alert filers call alert-issue with a key per site", () => {
+  for (const [name, want] of Object.entries(ALERT_WORKFLOWS)) {
+    const text = read(name);
+    assert.match(text, /uses: krizaka\/\.github\/actions\/alert-issue@[0-9a-f]{40} # main/, name);
+    assert.match(text, /^ {10}alert-key: \S/m, `${name}: an alert key`);
+    assert.match(text, want.key, `${name}: the key names the site`);
+    assert.ok(text.includes(want.title), `${name}: the title « ${want.title} » is unchanged`);
+    assert.doesNotMatch(text, /per_page=100|gh issue list|gh api "?repos\/krizaka\/krizaka-internal\/issues/, `${name}: no hand-written lookup or filer`);
+    assert.doesNotMatch(text, /issues: write/, `${name}: the caller grants nothing for the alert, the action mints its own token`);
+  }
+});
+
+// The guard's issue is filed on a scheduled run only: a manual run that mints the write token mints it for nothing.
+test("an audit workflow mints its issues token on a scheduled run only", () => {
+  for (const name of ["actions-audit", "audit-guards", "sonar-drift"]) {
+    const text = read(name);
+    assert.ok(text.includes("      - id: issues\n"), `${name}: the step that mints the token`);
+    const mint = text.slice(text.indexOf("      - id: issues\n")).split("\n      - ")[0];
+    assert.match(mint, /permission-issues: write/, `${name}: the step that mints the write token`);
+    assert.match(mint, /^ {8}if: \$\{\{ always\(\) && github\.event_name == 'schedule' \}\}$/m, name);
+  }
 });
 
 // --- mobile-e2e.yml: a capture named by a flow is a proof (krizaka-internal#7402).

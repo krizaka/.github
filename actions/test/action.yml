@@ -2,17 +2,16 @@
 #
 #   node / blog  `<pm> run <test-script> [-- <test-args>]`, with Turborepo's local cache (.turbo) when asked
 #   maven        `mvnw -B -ntp <maven-args> <maven-goals>` (verify: compile, tests, the build's own checks)
-#   workspace    `node scripts/workspace.mjs ci <component>`: the upstreams built from source, then the component verified
 #   python       python-test (e.g. `pytest -n auto`)
 #   iac          for each module: `tofu init -backend=false`, `tofu validate`, and `tofu test` when it has tests. A test whose
 #                run blocks do not all say `command = plan` is refused: nothing here ever applies.
 name: test
-description: Tests of a Krizaka repository (Node, Maven, Sovkora workspace, Python, OpenTofu).
+description: Tests of a Krizaka repository (Node, Maven, Python, OpenTofu).
 author: Krizaka
 
 inputs:
   stack:
-    description: "node, blog, maven, workspace, python or iac."
+    description: "node, blog, maven, python or iac."
     default: node
   working-directory:
     description: "Directory of the project, relative to the repository root."
@@ -38,15 +37,6 @@ inputs:
   maven-args:
     description: "maven: extra arguments."
     default: ""
-  component:
-    description: "workspace: the repository name, as listed in sovkora.workspace.json."
-    default: ""
-  workspace-path:
-    description: "workspace: where krizaka/sovkora is checked out."
-    default: workspace
-  token:
-    description: "workspace: GITHUB_TOKEN of the Maven `github` server (read-only)."
-    default: ${{ github.token }}
   python-test:
     description: "python: test command; empty skips it."
     default: ""
@@ -96,15 +86,6 @@ runs:
         [ -x ./mvnw ] && mvn_cmd=./mvnw
         # shellcheck disable=SC2086  # goals and arguments are word-split on purpose
         "$mvn_cmd" -B -ntp $ARGS $GOALS
-
-    - name: Verify ${{ inputs.component }} against its upstreams
-      if: ${{ inputs.stack == 'workspace' }}
-      shell: bash
-      working-directory: ${{ inputs.workspace-path }}
-      env:
-        COMPONENT: ${{ inputs.component }}
-        GITHUB_TOKEN: ${{ inputs.token }}
-      run: node scripts/workspace.mjs ci "$COMPONENT"
 
     - name: Python tests
       if: ${{ inputs.stack == 'python' && inputs.python-test != '' }}

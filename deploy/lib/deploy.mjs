@@ -3,9 +3,9 @@
 import { readFile as readFileFs } from "node:fs/promises";
 import { resolve } from "node:path";
 import { GuardError } from "./errors.mjs";
-import { assertContext } from "./doctl.mjs";
-import { assertIndexing, assertIngressRoutes, mergeWithLive, parseSpec, dumpSpec } from "./spec.mjs";
-import { componentsOf, verifyRunningHead } from "./head.mjs";
+import { assertContext, findApp } from "./doctl.mjs";
+import { assertIndexing, assertIngressRoutes, componentsOf, mergeWithLive, parseSpec, dumpSpec } from "./spec.mjs";
+import { verifyRunningHead } from "./head.mjs";
 import { checkHealth, checkIndexing, checkSeoFamily } from "./checks.mjs";
 import { scopeToComponents, specChanges } from "./spec-apply.mjs";
 
@@ -58,10 +58,7 @@ const shortCommit = (commit) => commit.slice(0, 10);
 
 /** Step 2: the one app of the team that matches, and what runs now. */
 async function locateApp({ config, deps, report, step }) {
-  const apps = await deps.doctl.run(["apps", "list", "-o", "json"]).then((t) => JSON.parse(t || "[]"));
-  const found = apps.filter((a) => a?.spec?.name === config.app || a?.id === config.app);
-  if (found.length !== 1) throw new GuardError("app", `${found.length} apps match '${config.app}' in the Krizaka team (expected exactly one)`);
-  const appId = found[0].id;
+  const appId = (await findApp(deps.doctl, config.app)).id;
   report.appId = appId;
   const liveApp = await deps.doctl.json(["apps", "get", appId]);
   const previousDeployment = liveApp?.active_deployment;

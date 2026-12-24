@@ -218,7 +218,7 @@ test("grantAskedScopes adds the scope the moved reusable workflow asks to the ca
 test("grantAskedScopes leaves a job that already grants enough, an unknown callee and a job with no block of its own", () => {
   const enough = callerOf("    permissions:\n      contents: read\n      actions: write # reruns\n");
   assert.equal(grantAskedScopes(enough, readCallee), enough);
-  const unknown = callerOf("    permissions:\n      contents: read\n").replace("node-ci.yml", "java-ci.yml");
+  const unknown = callerOf("    permissions:\n      contents: read\n").replace("node-ci.yml", "expo-ci.yml");
   assert.equal(grantAskedScopes(unknown, readCallee), unknown);
   const noBlock = callerOf("");
   assert.equal(grantAskedScopes(noBlock, readCallee), noBlock, "the conformance check caller-permissions names it");

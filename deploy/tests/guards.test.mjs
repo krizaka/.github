@@ -1,7 +1,7 @@
 // Each guard refuses what it must, with doctl and HTTP mocked.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertContext, createDoctl } from "../lib/doctl.mjs";
+import { assertContext, createDoctl, findApp } from "../lib/doctl.mjs";
 import { assertIndexing, assertIngressRoutes, MAX_PATH_RULES, MAX_REDIRECT_RULES, mergeWithLive } from "../lib/spec.mjs";
 import { validateConfig } from "../lib/config.mjs";
 import { deploy } from "../lib/deploy.mjs";
@@ -154,4 +154,13 @@ test("routes: a component may carry at most MAX_PATH_RULES routing rules; retire
   assert.deepEqual(assertIngressRoutes(four), { redirects: 4, oauth: 1, web: 1 });
   const many = { ingress: { rules: Array.from({ length: 11 }, (_, i) => redirect(`/old${i}`)) } };
   assert.throws(() => assertIngressRoutes(many, { label: "app.yaml" }), /11 redirect rules for retired URLs \(max 10\)/);
+});
+
+test("the app lookup refuses a name that designates no app, or several", async () => {
+  const doctl = { run: async () => JSON.stringify([{ id: "a1", spec: { name: "demo" } }, { id: "a2", spec: { name: "twin" } }, { id: "a3", spec: { name: "twin" } }]) };
+  assert.equal((await findApp(doctl, "demo")).id, "a1");
+  assert.equal((await findApp(doctl, "a2")).spec.name, "twin", "an id designates its app");
+  await assert.rejects(findApp(doctl, "nope"), (e) => e instanceof GuardError && e.guard === "app" && /no app named 'nope'/.test(e.message));
+  await assert.rejects(findApp(doctl, "twin"), (e) => e.guard === "app" && /2 apps match 'twin'/.test(e.message));
+  await assert.rejects(findApp({ run: async () => "" }, "demo"), /no app named 'demo'/, "an empty answer lists no app");
 });

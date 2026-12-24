@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // The build pack's stack detection (krizaka/.github#113): which pipeline a repository needs, read from its checkout.
 //
-//   node detect.mjs [--dir .] [--base <project folder>] [--repository krizaka/<name>] [--manifest <file or URL>] [--timeout <minutes>] [--github-output]
+//   node detect.mjs [--dir .] [--base <project folder>] [--timeout <minutes>] [--github-output]
 //   node detect.mjs --tofu-guard <dir>       # refuse a `tofu test` whose run blocks may apply
 //
 // Order (the first that matches wins):
-//   workspace  the repository is listed in krizaka/sovkora's sovkora.workspace.json (component.yml's flow)
 //   maven      pom.xml
 //   blog       package.json (or pnpm-workspace.yaml) and an MDX `content/` folder: the Node pipeline, labelled blog
 //   node       pnpm-workspace.yaml or package.json
@@ -13,12 +12,10 @@
 //   iac        *.tf (OpenTofu: fmt, validate, test; never apply, never plan against real state)
 //
 // The repository may keep `.krizaka/ci.json` (values only, never steps): see CONFIG_KEYS. Nothing is guessed: no stack
-// is an error, an unknown key is an error, and a membership that cannot be read is an error.
+// is an error and an unknown key is an error.
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-
-export const MANIFEST_URL = "https://raw.githubusercontent.com/krizaka/sovkora/main/sovkora.workspace.json";
 
 /** The values `.krizaka/ci.json` may hold, with their type. It never lists steps. */
 export const CONFIG_KEYS = {
@@ -41,17 +38,15 @@ export const CONFIG_KEYS = {
 export const DEFAULT_IGNORE = {
   // node-ci.yml (and the blog: content/ is read by its build, so it is never ignored)
   node: "^\\.changeset/|^(LICENSE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\\.md)?$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
-  // java-ci.yml and python-ci.yml
+  // python-ci.yml, and the Java workflow retired since
   maven: "^[^/]+\\.md$|^docs/|^\\.changeset/|^(LICENSE|NOTICE)$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
-  // krizaka/sovkora component.yml (the governance rules read AGENTS.md, docs and READMEs)
-  workspace: "^\\.changeset/|^(LICENSE|NOTICE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\\.md)?$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
 };
 DEFAULT_IGNORE.blog = DEFAULT_IGNORE.node;
 DEFAULT_IGNORE.iac = DEFAULT_IGNORE.node;
 DEFAULT_IGNORE.python = DEFAULT_IGNORE.maven;
 
 /** The verify job's timeout of each stack (minutes): the former workflow's. */
-export const DEFAULT_TIMEOUT = { workspace: 60, maven: 45, node: 25, blog: 25, python: 20, iac: 15 };
+export const DEFAULT_TIMEOUT = { maven: 45, node: 25, blog: 25, python: 20, iac: 15 };
 
 /** package.json scripts run by the quality step when they exist (the ratchets, depcruise, ast-grep). */
 export const QUALITY_SCRIPTS = ["depcruise", "ast-grep", "ratchet", "ratchets"];
@@ -285,7 +280,6 @@ function basePlan(config, workingDirectory) {
   return {
     stack: "",
     workingDirectory,
-    component: "",
     packageManager: "",
     pnpmVersion: "",
     nodeVersion: config.nodeVersion ?? "22",
@@ -317,15 +311,6 @@ function basePlan(config, workingDirectory) {
     relevant: config.relevant ?? ".",
     timeout: 0,
   };
-}
-
-/** A component of the Sovkora workspace: `workspace.mjs ci` is the whole pipeline. */
-function detectWorkspace(plan, config, name) {
-  plan.stack = "workspace";
-  plan.component = name;
-  plan.rewrite = config.rewrite ?? false; // component.yml: opt-in, turned on in the pull request that applies rewrite:run
-  // The component is verified inside the workspace: `workspace.mjs ci` is the whole pipeline.
-  if (config.afterBuild) throw new Error('.krizaka/ci.json: "afterBuild" does not apply to a Sovkora workspace component (workspace.mjs ci runs everything)');
 }
 
 /** A Maven project: Spotless and OpenRewrite come from the pom itself or from the parents that declare them. */
@@ -385,30 +370,27 @@ function detectIac(plan, files) {
 /**
  * The stack and the plan of one checkout.
  * `base` is the project's folder in the checkout (default: its root); every path of the plan is relative to the checkout.
- * @param {{ root: string, base?: string, repository?: string, manifest?: { repositories: { name: string }[] } | null, timeout?: number }} options
+ * @param {{ root: string, base?: string, timeout?: number }} options
  */
-export function detect({ root, base = ".", repository = "", manifest = null, timeout = 0 }) {
+export function detect({ root, base = ".", timeout = 0 }) {
   const config = readConfig(join(root, base));
   const workingDirectory = posix.normalize(posix.join(base, config.workingDirectory ?? "."));
   const dir = join(root, workingDirectory);
   if (!existsSync(dir)) throw new Error(`working directory not found: ${workingDirectory}`);
-  const name = repository.split("/").pop();
   const files = walk(dir, 4);
   const plan = basePlan(config, workingDirectory);
 
-  const members = manifest?.repositories?.map((r) => r.name) ?? [];
   const pkg = has(dir, "package.json") ? readJson(join(dir, "package.json")) : null;
   const mdx = files.some((f) => /^content\/.*\.mdx$/.test(f));
-  if (name && members.includes(name)) detectWorkspace(plan, config, name);
-  else if (has(dir, "pom.xml")) detectMaven(plan, dir, config);
+  if (has(dir, "pom.xml")) detectMaven(plan, dir, config);
   else if (pkg || has(dir, "pnpm-workspace.yaml")) detectNode(plan, dir, pkg, mdx);
   else if (has(dir, "pyproject.toml")) detectPython(plan, dir, files);
   else if (files.some((f) => f.endsWith(".tf"))) detectIac(plan, files);
   else {
-    throw new Error("no stack detected: no sovkora.workspace.json membership, pom.xml, package.json, pnpm-workspace.yaml, pyproject.toml or *.tf");
+    throw new Error("no stack detected: no pom.xml, package.json, pnpm-workspace.yaml, pyproject.toml or *.tf");
   }
 
-  if (plan.stack !== "workspace" && has(dir, "Dockerfile")) {
+  if (has(dir, "Dockerfile")) {
     plan.container = true;
     plan.containerDockerfile = posix.join(workingDirectory, "Dockerfile");
   }
@@ -417,29 +399,12 @@ export function detect({ root, base = ".", repository = "", manifest = null, tim
   return plan;
 }
 
-/** Read the workspace manifest from a file or a URL (three tries: a membership is never guessed). */
-export async function loadManifest(source, { fetchImpl = fetch, waitMs = 1000 } = {}) {
-  if (!/^https?:\/\//.test(source)) return readJson(source);
-  let last;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const res = await fetchImpl(source, { signal: AbortSignal.timeout(20000) });
-      if (!res.ok) throw new Error(`${res.status}`);
-      return await res.json();
-    } catch (error) {
-      last = error;
-      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * waitMs));
-    }
-  }
-  throw new Error(`cannot read the Sovkora workspace manifest (${source}): ${last.message}`);
-}
-
 function arg(argv, name, fallback) {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : fallback;
 }
 
-async function main(argv = process.argv.slice(2)) {
+function main(argv = process.argv.slice(2)) {
   if (argv.includes("--pnpm-version")) {
     const root = arg(argv, "--dir", ".");
     const pkg = has(root, "package.json") ? readJson(join(root, "package.json")) : {};
@@ -459,13 +424,10 @@ async function main(argv = process.argv.slice(2)) {
     return;
   }
   const root = arg(argv, "--dir", ".");
-  const repository = arg(argv, "--repository", process.env.GITHUB_REPOSITORY ?? "");
-  const manifest = await loadManifest(arg(argv, "--manifest", MANIFEST_URL));
   const base = arg(argv, "--base", "") || ".";
   if (base.startsWith("/") || base.split("/").includes("..")) throw new Error("--base must stay inside the checkout");
-  const plan = detect({ root, base, repository, manifest, timeout: Number(arg(argv, "--timeout", "0")) });
-  const component = plan.component ? ` (component ${plan.component})` : "";
-  console.log(`stack: ${plan.stack}${component}`);
+  const plan = detect({ root, base, timeout: Number(arg(argv, "--timeout", "0")) });
+  console.log(`stack: ${plan.stack}`);
   console.log(JSON.stringify(plan, null, 2));
   if (argv.includes("--github-output") && process.env.GITHUB_OUTPUT) {
     const out = { stack: plan.stack, plan: JSON.stringify(plan), ignore: plan.ignore, relevant: plan.relevant, timeout: String(plan.timeout) };
@@ -475,7 +437,7 @@ async function main(argv = process.argv.slice(2)) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    await main();
+    main();
   } catch (error) {
     console.log(`::error::${error.message}`);
     process.exit(1);

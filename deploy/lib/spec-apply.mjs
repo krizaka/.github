@@ -4,9 +4,7 @@
 import { GuardError } from "./errors.mjs";
 import { DEFAULT_TEAM } from "./doctl.mjs";
 import { byCodeUnit, same } from "./drift.mjs";
-
-const SECTIONS = ["services", "workers", "jobs", "static_sites", "functions"];
-const isSecret = (env) => env?.type === "SECRET" || String(env?.value).startsWith("EV[");
+import { COMPONENT_KINDS, isSecret } from "./spec.mjs";
 
 /**
  * The registry entry a spec-apply run may apply: listed in apps.json, of the Krizaka team (krizaka-prod is out of scope), and the
@@ -32,9 +30,9 @@ export function scopeToComponents(fileSpec, liveSpec, only) {
   for (const id of only) {
     const [given, name] = id.split("/");
     // The key comes from the constant list, never from the input (no `__proto__` can reach the assignment below).
-    const section = SECTIONS.find((s) => s === given);
+    const section = COMPONENT_KINDS.find((s) => s === given);
     const component = section ? (fileSpec[section] ?? []).find((c) => c.name === name) : undefined;
-    if (!section || !component) throw new GuardError("only", `--only ${id}: the spec file has no such component (expected <${SECTIONS.join("|")}>/<name>)`);
+    if (!section || !component) throw new GuardError("only", `--only ${id}: the spec file has no such component (expected <${COMPONENT_KINDS.join("|")}>/<name>)`);
     const list = (scoped[section] ??= []);
     const at = list.findIndex((c) => c.name === name);
     if (at >= 0) list[at] = structuredClone(component);
@@ -70,9 +68,9 @@ const fieldChanges = (next = {}, live = {}, skip = new Set()) =>
  * only, never a value. Empty when the apply changes nothing.
  */
 export function specChanges(next, live) {
-  const out = fieldChanges(next, live, new Set(["envs", ...SECTIONS])).map((k) => `~ ${k}`);
+  const out = fieldChanges(next, live, new Set(["envs", ...COMPONENT_KINDS])).map((k) => `~ ${k}`);
   out.push(...envChanges("app", next.envs, live.envs));
-  for (const section of SECTIONS) {
+  for (const section of COMPONENT_KINDS) {
     const liveByName = new Map((live[section] ?? []).map((c) => [c.name, c]));
     for (const component of next[section] ?? []) {
       const where = `${section}/${component.name}`;

@@ -4,8 +4,8 @@
 // OWNER krizaka/.github (lane platform), ADR-026 phase D. Entry point: scripts/conformance.mjs.
 
 import { readFileSync } from "node:fs";
-import { callsOf, patternOf } from "./conformance-checks.mjs";
-import { byCodePoint, CHECK_TYPES, FIX_TYPES, sha256, WORKFLOW_PATH } from "./conformance-basics.mjs";
+import { callsOf, CHECK_TYPES, patternOf } from "./conformance-checks.mjs";
+import { byCodePoint, FIX_TYPES, sha256, WORKFLOW_PATH } from "./conformance-basics.mjs";
 
 export const HERE = new URL("../", import.meta.url);
 export const readJson = (path) => JSON.parse(readFileSync(new URL(path, HERE), "utf8"));
@@ -63,20 +63,16 @@ const composite = (check) =>
   check.checks.length > 0 &&
   check.checks.every((c) => CHECK_TYPES.includes(c.type) && (!["all-of", "any-of"].includes(c.type) || composite(c)));
 
+/** The fields a check type cannot run without; a type that is not here needs none. */
 function checkShape({ id, check = {} }) {
   const needs = {
     "workflow-calls": () => Boolean(check.workflows?.length || check.byKind),
-    "caller-permissions": () => true,
     "path-matches": () => Boolean(check.pattern),
     "path-forbids": () => Boolean(check.pattern),
     "lists-rule-ids": () => Boolean(check.path),
     manual: () => Boolean(check.note),
     "workflow-matches": () => Boolean(check.pattern),
     "workflow-forbids": () => Boolean(check.pattern),
-    "scheduled-probe-only": () => true,
-    "workflow-runs-no-tests": () => true,
-    "workflow-commit-identity": () => true,
-    "token-permissions": () => true,
     "file-exists": () => Boolean(check.paths?.length),
     "file-matches": () => Boolean(check.path && check.pattern),
     "manifests-forbid": () => Boolean(check.pattern),
@@ -86,17 +82,9 @@ function checkShape({ id, check = {} }) {
     "all-of": () => composite(check),
     "any-of": () => composite(check),
     "required-check": () => Boolean(check.context),
-    "merged-result": () => true,
-    "main-protected": () => true,
-    "queue-reports": () => true,
-    "time-limits": () => true,
-    "format-declared": () => true,
-    "product-readme": () => true,
     "versions-current": () => !check.ecosystems || check.ecosystems.every((e) => ["npm", "maven"].includes(e)),
     "kit-lag": () => Array.isArray(check.packages) && check.packages.length > 0,
     "playwright-locked": () => /^\d+\.\d+$/.test(check.minimum ?? ""),
-    "raw-colour": () => true,
-    "bird-literal": () => true,
     "required-profile": () => Boolean(check.byKind && Object.values(check.byKind).every((gs) => Array.isArray(gs) && gs.every((g) => g.name && g.pattern))),
   };
   return needs[check.type]?.() === false ? [`${id}: the ${check.type} check is incomplete`] : [];
