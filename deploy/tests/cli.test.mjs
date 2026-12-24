@@ -102,3 +102,17 @@ test("routes: the offline command fails a spec that lists routes", () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /4 path rules/);
 });
+
+test("the usage text names every command", async () => {
+  const { COMMANDS } = await import("../lib/cli.mjs");
+  const names = Object.keys(COMMANDS);
+  assert.deepEqual(names, ["deploy", "check", "watch", "verify", "routes", "drift", "drift-all"]);
+  // No command and --help: the usage on stdout, exit 0. An unknown command: the same text, exit 2.
+  const help = spawnSync("node", [CLI, "--help"], { encoding: "utf8" });
+  assert.equal(help.status, 0);
+  for (const name of names) assert.match(help.stdout, new RegExp(`^  krizaka-deploy ${name}( |$)`, "m"), `${name} has its line`);
+  const unknown = spawnSync("node", [CLI, "nope"], { encoding: "utf8" });
+  assert.equal(unknown.status, 2);
+  assert.equal(unknown.stdout, help.stdout);
+  for (const name of names) assert.equal(spawnSync("node", [CLI, name, "--help"], { encoding: "utf8" }).status, 0, `${name} is a command`);
+});
