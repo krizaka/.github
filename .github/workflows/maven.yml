@@ -384,7 +384,7 @@ jobs:
           if [ ! -f .krizaka-sonar-gate/scripts/sonar-gate.mjs ]; then echo "::error::scripts/sonar-gate.mjs is not on krizaka/.github main: the full quality gate failed"; exit 1; fi
           node .krizaka-sonar-gate/scripts/sonar-gate.mjs --report "$REPORT"
 
-  # ALWAYS reports (see java-ci.yml): green when verify succeeded or the changes gate legitimately skipped it; the merge queue
+  # ALWAYS reports (see node-ci.yml): green when verify succeeded or the changes gate legitimately skipped it; the merge queue
   # and branch protection can require this one name whatever the change.
   gate:
     name: CI gate

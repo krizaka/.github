@@ -48,7 +48,7 @@ test("oneLine strips CR/LF so a Sonar value cannot inject a workflow command (lo
 });
 
 test("every Sonar scan of the shared CI keeps the full gate except on a pull request, where sonar-gate.mjs decides", () => {
-  for (const name of ["node-ci", "java-ci", "maven", "python-ci"]) {
+  for (const name of ["node-ci", "maven", "python-ci"]) {
     const src = readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
     const scans = src.split("- id: scan\n").slice(1);
     const waits = src.match(/-Dsonar\.qualitygate\.wait=true/g).length;

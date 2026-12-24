@@ -1,4 +1,4 @@
-# Self-test of the reusable CI workflows (krizaka/.github#113): node-ci.yml, expo-ci.yml, python-ci.yml and java-ci.yml run against the tiny projects of
+# Self-test of the reusable CI workflows (krizaka/.github#113): node-ci.yml, expo-ci.yml and python-ci.yml run against the tiny projects of
 # tests/fixtures/, and the build pack (krizaka-ci.yml) against those of tests/buildpack/, the way a repository calls them. It proves the two outcomes that matter: a change that needs the heavy
 # jobs RUNS them, and a change that needs none SKIPS them while the gate still reports green. Runs only when the
 # workflows or the fixtures change. pages-site.yml (krizaka-internal#4149) is proven on a fixture site, with deploy off.
@@ -11,7 +11,6 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/node-ci.yml"
-      - ".github/workflows/java-ci.yml"
       - ".github/workflows/expo-ci.yml"
       - ".github/workflows/python-ci.yml"
       - ".github/workflows/krizaka-ci.yml"
@@ -140,27 +139,6 @@ jobs:
       ignore: "."
       timeout-minutes: 10
 
-  java-runs:
-    name: java-ci runs
-    permissions:
-      contents: read
-      packages: read # java-ci's verify reads the released krizaka-parent family from GitHub Packages (krizaka-internal#2268)
-    uses: ./.github/workflows/java-ci.yml
-    with:
-      working-directory: tests/fixtures/java-app
-      timeout-minutes: 10
-
-  java-skips:
-    name: java-ci skips when nothing is relevant
-    permissions:
-      contents: read
-      packages: read # java-ci's verify reads the released krizaka-parent family from GitHub Packages (krizaka-internal#2268)
-    uses: ./.github/workflows/java-ci.yml
-    with:
-      working-directory: tests/fixtures/java-app
-      ignore: "."
-      timeout-minutes: 10
-
   pack-node:
     name: krizaka-ci detects and runs node (npm, .krizaka/ci.json env + afterBuild)
     permissions:
@@ -223,7 +201,7 @@ jobs:
 
   verdict:
     name: The runs ran, the skips skipped, every gate reported
-    needs: [node-runs, node-container, node-parallel, node-e2e-skips, node-skips, expo-runs, python-runs, python-skips, java-runs, java-skips, pack-node, pack-maven, pack-python, pack-iac, pack-skips, pages-site-check]
+    needs: [node-runs, node-container, node-parallel, node-e2e-skips, node-skips, expo-runs, python-runs, python-skips, pack-node, pack-maven, pack-python, pack-iac, pack-skips, pages-site-check]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -243,10 +221,6 @@ jobs:
       PYTHON_SKIPS_GATE: ${{ needs.python-skips.outputs.result }}
       NODE_SKIPS: ${{ needs.node-skips.outputs.verify-result }}
       NODE_SKIPS_GATE: ${{ needs.node-skips.outputs.result }}
-      JAVA_RUNS: ${{ needs.java-runs.outputs.verify-result }}
-      JAVA_RUNS_GATE: ${{ needs.java-runs.outputs.result }}
-      JAVA_SKIPS: ${{ needs.java-skips.outputs.verify-result }}
-      JAVA_SKIPS_GATE: ${{ needs.java-skips.outputs.result }}
       PACK_NODE: ${{ needs.pack-node.outputs.stack }}/${{ needs.pack-node.outputs.verify-result }}/${{ needs.pack-node.outputs.result }}
       PACK_MAVEN: ${{ needs.pack-maven.outputs.stack }}/${{ needs.pack-maven.outputs.verify-result }}/${{ needs.pack-maven.outputs.result }}
       PACK_PYTHON: ${{ needs.pack-python.outputs.stack }}/${{ needs.pack-python.outputs.verify-result }}/${{ needs.pack-python.outputs.result }}
@@ -269,14 +243,10 @@ jobs:
           expect "expo gate"              "$EXPO_GATE"       success
           expect "python gate"            "$PYTHON_GATE"     success
           expect "python-skips gate"      "$PYTHON_SKIPS_GATE" success
-          expect "java-runs verify"       "$JAVA_RUNS"       success
-          expect "java-runs gate"         "$JAVA_RUNS_GATE"  success
           # The skip is only decided on a pull request or a branch push; a manual run executes everything.
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then skipped=skipped; else skipped=success; fi
           expect "node-skips verify"      "$NODE_SKIPS"      "$skipped"
           expect "node-skips gate"        "$NODE_SKIPS_GATE" success
-          expect "java-skips verify"      "$JAVA_SKIPS"      "$skipped"
-          expect "java-skips gate"        "$JAVA_SKIPS_GATE" success
           # The build pack: stack/verify/gate.
           expect "pack-node"              "$PACK_NODE"       node/success/success
           expect "pack-maven"             "$PACK_MAVEN"      maven/success/success

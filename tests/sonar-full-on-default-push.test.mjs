@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const CALLERS = ["node-ci", "java-ci", "maven", "python-ci"];
+const CALLERS = ["node-ci", "maven", "python-ci"];
 const read = (name) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
 
 /** The `uses: …changes.yml@<sha>` block of the job named `job`: its `with:` lines. */

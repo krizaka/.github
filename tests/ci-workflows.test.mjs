@@ -1,13 +1,13 @@
-// The shared CI (node-ci.yml, java-ci.yml): structure the pilots rely on, and the gate's verdict run for real.
+// The shared CI (node-ci.yml, maven.yml and the others): structure the pilots rely on, and the gate's verdict run for real.
 // No YAML dependency: the workflows are read as text; the gate's script is cut out of the file and run under bash.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const WORKFLOWS = ["node-ci", "java-ci", "expo-ci", "python-ci", "krizaka-ci", "mobile-e2e"];
+const WORKFLOWS = ["node-ci", "expo-ci", "python-ci", "krizaka-ci", "mobile-e2e"];
 const read = (name) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
 
 /** The jobs of a workflow, as { id, text } (top-level `jobs:` entries, two-space indented). */
@@ -183,18 +183,19 @@ test("node gate: the image is built whenever a Dockerfile, manifest or lockfile 
   assert.equal(runGate("node-ci", NODE({ ...base, DOCKER_CODE: "", CONTAINER: "skipped" })).status, 1);
 });
 
+// maven.yml is the Java workflow of the org: its gate is the one run here.
 const JAVA = (o) => ({ CODE: "true", CHANGES: "success", VERIFY: "success", ...o });
 
 test("java gate: green when verify succeeded, and on a docs-only change", () => {
-  assert.equal(runGate("java-ci", JAVA({})).status, 0);
-  assert.equal(runGate("java-ci", JAVA({ CODE: "false", VERIFY: "skipped" })).status, 0);
+  assert.equal(runGate("maven", JAVA({})).status, 0);
+  assert.equal(runGate("maven", JAVA({ CODE: "false", VERIFY: "skipped" })).status, 0);
 });
 
 test("java gate: red on failure, cancellation, or an unasked skip; open when the changes gate broke", () => {
-  assert.equal(runGate("java-ci", JAVA({ VERIFY: "failure" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ VERIFY: "cancelled" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ VERIFY: "skipped" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ CHANGES: "failure", CODE: "" })).status, 0);
+  assert.equal(runGate("maven", JAVA({ VERIFY: "failure" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ VERIFY: "cancelled" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ VERIFY: "skipped" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ CHANGES: "failure", CODE: "" })).status, 0);
 });
 
 // The daily SEO check (epic #119): the products' public addresses are www.<product>.com (indexed),
@@ -349,16 +350,16 @@ test("node gate: the image is not built when verify failed — verify alone make
 });
 
 test("java and python gates: SonarCloud wanted must succeed; not wanted changes nothing", () => {
-  assert.equal(runGate("java-ci", JAVA({ SONAR_WANTED: "true", SONAR: "success" })).status, 0);
-  assert.equal(runGate("java-ci", JAVA({ SONAR_WANTED: "true", SONAR: "skipped" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ SONAR_WANTED: "true", SONAR: "failure" })).status, 1);
-  assert.equal(runGate("java-ci", JAVA({ SONAR: "skipped" })).status, 0);
+  assert.equal(runGate("maven", JAVA({ SONAR_WANTED: "true", SONAR: "success" })).status, 0);
+  assert.equal(runGate("maven", JAVA({ SONAR_WANTED: "true", SONAR: "skipped" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ SONAR_WANTED: "true", SONAR: "failure" })).status, 1);
+  assert.equal(runGate("maven", JAVA({ SONAR: "skipped" })).status, 0);
   assert.equal(runGate("python-ci", SIMPLE({ SONAR_WANTED: "true", SONAR: "success" })).status, 0);
   assert.equal(runGate("python-ci", SIMPLE({ SONAR_WANTED: "true", SONAR: "skipped" })).status, 1);
   assert.equal(runGate("python-ci", SIMPLE({ SONAR_WANTED: "true", SONAR: "failure" })).status, 1);
 });
 
-for (const name of ["node-ci", "java-ci", "python-ci"]) {
+for (const name of ["node-ci", "maven", "python-ci"]) {
   test(`${name}: the sonar job waits for the tests, uses the org secret, awaits the quality gate and is part of the CI gate`, () => {
     const src = read(name);
     const sonar = jobs(src).find((j) => j.id === "sonar");
@@ -416,19 +417,20 @@ test("node-ci: the lcov rebase prefixes package-relative paths once, never twice
 
 // --- Light Sonar scan on docs-only changes (.github#330) and fix-needs-guard (.github#323).
 test("gates: docs-only with Sonar wanted needs the light scan to succeed; a failed light scan or guard is red", () => {
-  for (const [name, base] of [["node-ci", NODE], ["java-ci", JAVA]]) {
+  for (const [name, base] of [["node-ci", NODE], ["maven", JAVA]]) {
     const docs = { SONAR_WANTED: "true", CODE: "false", VERIFY: "skipped", SONAR: "skipped" };
     assert.equal(runGate(name, base({ ...docs, SONAR_LIGHT: "success" })).status, 0, name);
     assert.equal(runGate(name, base({ ...docs, SONAR_LIGHT: "skipped" })).status, 1, name);
     assert.equal(runGate(name, base({ ...docs, SONAR_LIGHT: "failure" })).status, 1, name);
-    assert.equal(runGate(name, base({ GUARD: "failure" })).status, 1, name);
-    assert.equal(runGate(name, base({ GUARD: "success" })).status, 0, name);
-    assert.equal(runGate(name, base({ GUARD: "skipped" })).status, 0, name);
   }
+  // The guard job is node-ci's alone: maven.yml has none.
+  assert.equal(runGate("node-ci", NODE({ GUARD: "failure" })).status, 1);
+  assert.equal(runGate("node-ci", NODE({ GUARD: "success" })).status, 0);
+  assert.equal(runGate("node-ci", NODE({ GUARD: "skipped" })).status, 0);
 });
 
-for (const name of ["node-ci", "java-ci"]) {
-  test(`${name}: sonar-light has no build or coverage step, uses the org secret and awaits the quality gate; guard reads the central config`, () => {
+for (const name of ["node-ci", "maven"]) {
+  test(`${name}: sonar-light has no build or coverage step, uses the org secret and awaits the quality gate${name === "node-ci" ? "; guard reads the central config" : ""}`, () => {
     const src = read(name);
     const light = jobs(src).find((j) => j.id === "sonar-light");
     assert.ok(light, "a sonar-light job exists");
@@ -437,6 +439,7 @@ for (const name of ["node-ci", "java-ci"]) {
     assert.match(light.text, /SONAR_TOKEN: \$\{\{ secrets\.SONAR_TOKEN \}\}/);
     assert.match(light.text, /-Dsonar\.qualitygate\.wait=true/);
     assert.doesNotMatch(light.text, /download-artifact|setup-node|setup-java|npm |pnpm |mvnw/);
+    if (name !== "node-ci") return; // the guard job is node-ci's alone
     const guard = jobs(src).find((j) => j.id === "guard");
     assert.ok(guard, "a guard job exists");
     assert.match(guard.text, /scripts\/fix-needs-guard\.mjs/);
@@ -447,7 +450,7 @@ for (const name of ["node-ci", "java-ci"]) {
   });
 }
 
-// maven.yml (the Central-published JVM repositories) carries the same Sonar legs and an always-reporting gate as java-ci.yml.
+// maven.yml (the Central-published JVM repositories) carries the same Sonar legs and an always-reporting gate as node-ci.yml.
 test("maven.yml: sonar, sonar-light and an always-reporting gate, the release job is release-central only (ADR-021)", () => {
   const src = read("maven");
   const ids = jobs(src).map((j) => j.id);
@@ -505,53 +508,6 @@ test("org CI throughput: the shared visual regression is gated by changes.yml an
   // The trailers job is the one that runs in the queue on purpose: it checks the squash commit itself.
   for (const j of jobs(scan).filter((x) => x.id !== "trailers")) assert.match(j.text, /if: \$\{\{ github\.event_name != 'merge_group' \}\}/, `${j.id} skipped in the merge queue`);
   assert.match(jobs(scan).find((j) => j.id === "trailers").text, /github\.event_name == 'merge_group'/, "trailers also checked in the merge queue");
-});
-
-test("java-ci: the workspace flow resolves a released krizaka-parent from an explicit registry (a parent is read before the pom's own repositories; krizaka-internal#2701: GitHub Packages is no longer the default)", () => {
-  const src = read("java-ci");
-  assert.match(src, /maven-packages-registry:\n(?: {8}.*\n)*? {8}default: ""/, "default is empty; callers that still resolve from a custom registry pass the URL explicitly");
-  const step = src.slice(src.indexOf("- name: Maven settings, released parents from GitHub Packages"));
-  assert.match(step, /if: \$\{\{ inputs\.workspace-component != '' && inputs\.maven-packages-registry != '' \}\}/);
-  assert.match(step, /<id>github<\/id>/, "the repository id is the server id setup-java writes credentials for");
-  assert.match(step, /<pluginRepositories><pluginRepository><id>github<\/id>/, "the plugins' dependencies (krizaka-quality) resolve from the same registry");
-  assert.ok(src.indexOf("actions/setup-java@") < src.indexOf("- name: Maven settings, released parents"), "after setup-java writes settings.xml");
-  assert.ok(src.indexOf("- name: Maven settings, released parents") < src.indexOf("node scripts/workspace.mjs ci"), "before the workspace build");
-});
-
-// krizaka-internal#2268: java-ci's verify reads the released krizaka-parent family from GitHub Packages with GITHUB_TOKEN. Without
-// packages: read every request is 401; and a called workflow cannot hold more than its caller grants (the run is a startup_failure).
-test("java-ci's verify reads GitHub Packages, and every job that calls java-ci, directly or through a local workflow, grants it", () => {
-  const PACKAGES = /^ {6}packages: read\b/m;
-  assert.match(jobs(read("java-ci")).find((j) => j.id === "verify").text, PACKAGES);
-  const all = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
-  const needs = new Set(["java-ci"]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const wf of all) {
-      if (needs.has(wf)) continue;
-      if ([...needs].some((n) => read(wf).includes(`uses: ./.github/workflows/${n}.yml`))) needs.add(wf), (grew = true);
-    }
-  }
-  const callers = [];
-  for (const wf of all)
-    for (const j of jobs(read(wf)))
-      for (const n of needs)
-        if (j.text.includes(`uses: ./.github/workflows/${n}.yml`)) callers.push([`${wf}/${j.id} -> ${n}`, j.text]);
-  assert.ok(callers.length >= 3, "the self-test calls java-ci, and the gate calls the self-test");
-  for (const [name, text] of callers) assert.match(text, PACKAGES, `${name} grants packages: read`);
-});
-
-// settings.xml names the server `github` with ${env.GITHUB_TOKEN} (setup-java `server-password`): a step that runs Maven
-// without that variable reads GitHub Packages anonymously and gets 401 on the released krizaka-parent family
-// (sovkora-knowledge-service#59: rewrite:dryRun could not read krizaka-rewrite-style 0.9.0).
-test("java-ci: every step that runs Maven passes GITHUB_TOKEN, the password settings.xml reads", () => {
-  const steps = read("java-ci").split(/\n {6}- /).slice(1);
-  const maven = steps.filter((s) => /\$mvn_cmd"|scripts\/workspace\.mjs ci /.test(s));
-  assert.ok(maven.length >= 3, "the Maven steps were not found");
-  for (const step of maven) {
-    const name = step.match(/^name: (.+)$/m)?.[1] ?? step.split("\n")[0];
-    assert.match(step, /^ {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}( |$)/m, `${name}: no GITHUB_TOKEN in its env`);
-  }
 });
 
 test("visual regression warns on a pull request and blocks only the release to production (rules review 2026-11-05)", () => {
@@ -633,7 +589,7 @@ function runCollect(name, { files = {}, reason = "" }) {
   return { status, output, summary: existsSync(summary) ? readFileSync(summary, "utf8") : "", tar: existsSync(join(dir, "out.tar")) };
 }
 
-for (const name of ["node-ci", "maven", "python-ci", "java-ci"]) {
+for (const name of ["node-ci", "maven", "python-ci"]) {
   const report = { "node-ci": "coverage/lcov.info", "python-ci": "coverage.xml" }[name] ?? "target/site/jacoco/jacoco.xml";
   const body = name === "node-ci" ? "SF:src/a.ts\nDA:1,1\n" : "<report/>\n";
 
@@ -659,7 +615,7 @@ for (const name of ["node-ci", "maven", "python-ci", "java-ci"]) {
 }
 
 // krizaka-internal#3567: a light scan has no coverage; run on a push to main it would replace main's measures with a partial analysis.
-for (const name of ["node-ci", "java-ci", "maven"]) {
+for (const name of ["node-ci", "maven"]) {
   test(`${name}: the docs-only light scan never runs on a push to main, and the gate does not ask for it there`, () => {
     const src = read(name);
     const light = jobs(src).find((j) => j.id === "sonar-light");

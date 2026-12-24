@@ -24,7 +24,6 @@ export function globToRegExp(glob) {
 
 const SELFTEST = [
   ".github/workflows/node-ci.yml",
-  ".github/workflows/java-ci.yml",
   ".github/workflows/expo-ci.yml",
   ".github/workflows/python-ci.yml",
   ".github/workflows/krizaka-ci.yml",

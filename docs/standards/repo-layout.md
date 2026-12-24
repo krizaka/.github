@@ -2,7 +2,7 @@
 
 A Krizaka repository opens on a short, predictable root: a reader finds the code, the docs, the scripts and the tests
 without scrolling past notes, scratch files or build output. The guard is `scripts/check-repo-layout.mjs`, run in every
-shared CI (`node-ci`, `java-ci`, `python-ci`, `maven`, `krizaka-ci`, `expo-ci`) through the action
+shared CI (`node-ci`, `python-ci`, `maven`, `krizaka-ci`, `expo-ci`) through the action
 `krizaka/.github/actions/repo-layout`. Its unit tests are `tests/check-repo-layout.test.mjs`.
 
 ## The rules

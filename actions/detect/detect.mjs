@@ -41,7 +41,7 @@ export const CONFIG_KEYS = {
 export const DEFAULT_IGNORE = {
   // node-ci.yml (and the blog: content/ is read by its build, so it is never ignored)
   node: "^\\.changeset/|^(LICENSE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\\.md)?$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
-  // java-ci.yml and python-ci.yml
+  // python-ci.yml, and java-ci.yml before it was retired
   maven: "^[^/]+\\.md$|^docs/|^\\.changeset/|^(LICENSE|NOTICE)$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",
   // krizaka/sovkora component.yml (the governance rules read AGENTS.md, docs and READMEs)
   workspace: "^\\.changeset/|^(LICENSE|NOTICE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\\.md)?$|^\\.github/(ISSUE_TEMPLATE/|pull_request_template\\.md$|FUNDING\\.yml$|dependabot\\.yml$)",

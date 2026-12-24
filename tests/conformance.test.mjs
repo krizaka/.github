@@ -40,11 +40,11 @@ test("paused, archived and « Archive » repositories are out of scope", () => {
 });
 
 test("workflow-calls reads the called workflows, per stack", async () => {
-  const check = { type: "workflow-calls", byKind: { site: ["node-ci.yml"], maven: ["maven.yml", "java-ci.yml"] } };
+  const check = { type: "workflow-calls", byKind: { site: ["node-ci.yml"], maven: ["maven.yml", "krizaka-ci.yml"] } };
   assert.equal((await runCheck(check, snap("b", "site", { ".github/workflows/ci.yml": call("node-ci.yml") }))).ok, true);
   assert.equal((await runCheck(check, snap("b", "site", { ".github/workflows/ci.yml": "steps:\n  - run: npm ci\n" }))).ok, false);
   assert.equal((await runCheck(check, snap("m", "maven", { ".github/workflows/ci.yml": call("node-ci.yml") }))).ok, false);
-  assert.equal((await runCheck(check, snap("m", "maven", { ".github/workflows/ci.yml": call("java-ci.yml") }))).ok, true);
+  assert.equal((await runCheck(check, snap("m", "maven", { ".github/workflows/ci.yml": call("krizaka-ci.yml") }))).ok, true);
 });
 
 test("a Sovkora component calls component.yml of krizaka/sovkora", async () => {

@@ -90,7 +90,6 @@
           ],
           "maven": [
             "maven.yml",
-            "java-ci.yml",
             "krizaka-ci.yml",
             "component.yml"
           ],
