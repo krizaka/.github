@@ -4,8 +4,9 @@
 # digest): docs/standards/supply-chain.md.
 version: 2
 updates:
+  # `/` is .github/workflows; the composite actions and the starter workflows pin actions too, each in its own folder.
   - package-ecosystem: github-actions
-    directories: ["/"]
+    directories: ["/", "/actions/*", "/workflow-templates"]
     cooldown:
       default-days: 7
     schedule:

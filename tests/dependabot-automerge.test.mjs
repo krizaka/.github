@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -27,4 +27,16 @@ test("dependabot_zone_is_montreal", () => {
   const zones = [...read(".github/dependabot.yml").matchAll(/timezone: (\S+)/g)].map((m) => m[1]);
   assert.equal(zones.length, 4);
   assert.deepEqual([...new Set(zones)], ["America/Toronto"]);
+});
+
+// Dependabot reads `.github/workflows` for the directory `/`, and the YAML files of any other directory it is given. The composite
+// actions and the starter workflows pin actions too: left out, their pins lagged behind the workflows' (eight of them, 2026-12).
+test("Dependabot's github-actions entry reads every folder of this repository that pins an action", () => {
+  const entry = read(".github/dependabot.yml").split("  - package-ecosystem: ").find((e) => e.startsWith("github-actions"));
+  const directories = JSON.parse(entry.match(/^ {4}directories: (\[.*\])$/m)[1]);
+  const pinsAnAction = (path) => /^\s*(?:- )?uses: [^.\s][^\s]*@[0-9a-f]{40}/m.test(read(path));
+  const actions = readdirSync(new URL("../actions/", import.meta.url)).filter((d) => pinsAnAction(`actions/${d}/action.yml`));
+  const templates = readdirSync(new URL("../workflow-templates/", import.meta.url)).filter((f) => f.endsWith(".yml") && pinsAnAction(`workflow-templates/${f}`));
+  assert.ok(actions.length > 0 && templates.length > 0, "both folders pin actions");
+  assert.deepEqual(directories, ["/", "/actions/*", "/workflow-templates"]);
 });
