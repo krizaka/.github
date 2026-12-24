@@ -6,9 +6,11 @@ import { parse } from "yaml";
 import { GuardError } from "./errors.mjs";
 
 export const INDEXING_KEY = "APP_SEARCH_INDEXING";
-/** The component lists of a spec, and of a deployment: the one list, in the order every report follows. */
+/** The component lists of a spec, in the order its checks and reports walk them. */
 export const COMPONENT_KINDS = ["services", "workers", "jobs", "static_sites", "functions"];
-export const componentsOf = (obj) => COMPONENT_KINDS.flatMap((kind) => obj?.[kind] ?? []);
+/** The components of a spec or a deployment, flat, static sites right after the services: the first one is what `watch` falls back to. */
+const READ_ORDER = ["services", "static_sites", "workers", "jobs", "functions"];
+export const componentsOf = (obj) => READ_ORDER.flatMap((kind) => obj?.[kind] ?? []);
 
 export const parseSpec = (text) => parse(text);
 /**
