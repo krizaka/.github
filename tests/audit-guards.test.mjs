@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { missingRequiredChecks, releaseTokenProblems, noassertionProblems, selfHostedLines, selfHostedProblems, SELF_HOSTED_EXCEPTIONS, configToolStems, localCopyProblems, LOCAL_COPY_EXCEPTIONS, CONFIG_HOME } from "../scripts/audit-guards.mjs";
 
@@ -44,7 +45,11 @@ test("a public repo with a recognised licence passes", () => {
   assert.deepEqual(noassertionProblems("some-lib", "MIT"), []);
 });
 test("FSL repos are exempt from NOASSERTION (GitHub cannot classify FSL-1.1-ALv2)", () => {
-  for (const repo of ["sovkora", "verikora", "folioviv", "kridoc"]) assert.deepEqual(noassertionProblems(repo, "NOASSERTION"), []);
+  // The FSL repositories are the `fair-source` ones of the product registry, and only they: an open-source or private one is not exempt.
+  const repos = JSON.parse(readFileSync(new URL("../products.json", import.meta.url), "utf8")).products.flatMap((p) => p.repos);
+  const fair = repos.filter((r) => r.code === "fair-source");
+  assert.ok(fair.length > 0 && fair.length < repos.length);
+  for (const { name, code } of repos) assert.equal(noassertionProblems(name, "NOASSERTION").length, code === "fair-source" ? 0 : 1, `${name} (${code})`);
 });
 test("a null spdx_id is not NOASSERTION and does not fail", () => {
   assert.deepEqual(noassertionProblems("some-lib", null), []);
