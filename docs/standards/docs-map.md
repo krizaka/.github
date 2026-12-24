@@ -29,16 +29,16 @@ repository fails.
 
 | Category | A pull request that touches | Updates |
 | :-- | :-- | :-- |
-| `way-of-working` | krizaka-agents `tools/`, `skills/`, `subagents/`, `AGENTS.md`, `install.sh`; this repository's `docs/standards/` | the four newcomer guides (krizaka-internal `docs/onboarding/`), krizaka-agents README and AGENTS, the lane-session skill (bumped), `AGENTS.template.md` |
+| `way-of-working` | krizaka-agents `src/krizaka_agents/`, `tools/`, `plugins/`, `AGENTS.md`, `install.sh`; this repository's `docs/standards/` | the four newcomer guides (krizaka-internal `docs/onboarding/`), krizaka-agents README and AGENTS, `AGENTS.template.md` |
 | `java-norm` | krizaka-java's parent, test support, quality and rewrite style | krizaka-java AGENTS and README, the `krizaka-java` skill (bumped), `AGENTS.template.md` |
 | `typescript-norm` | krizaka-ts `packages/config/` | the config package README, the `krizaka-typescript` skill (bumped), `AGENTS.template.md` |
 | `new-repository` | `repos.json` | the org profile README, `docs/standards/repositories.md`, the four newcomer guides |
 | `product-rename` | `@krizaka/org` (`packages/org/`), `docs/standards/renames-*.md` | krizaka-com AGENTS, the org profile, the renames record, the four newcomer guides |
-| `automation` | krizaka-agents `install.json` and git hooks; this repository's workflows, actions, `scripts/`, `tools/` | krizaka-agents README (crons), `docs/standards/guards.md`, `docs/standards/automation-catalogue.md`, the guide « with Claude Code », the cockpit's « Automatismes » view (local) |
+| `automation` | krizaka-agents `tools/install.json`, the git hooks (`tools/githooks/`), the formatter and the two guards (`src/krizaka_agents/core/fmt.py`, `guards/git_guard.py`, `guards/secret_scan.py`); this repository's workflows, actions, `scripts/`, `tools/` | krizaka-agents README (crons) and AGENTS, the `krizaka-landing` and `krizaka-engineering` skills (bumped), `docs/standards/guards.md`, `docs/standards/automation-catalogue.md`, the guide « with Claude Code », the cockpit's « Automatismes » view (local) |
 | `release-process` | `release-repos.json`, `bump-krizaka.yml`, `krizaka-release.mjs`, `gen-release-consumers.mjs` | `docs/standards/ci-and-deploy.md`, the `krizaka-landing` skill (bumped) |
-| `board-lanes` | krizaka-agents `tools/lanes/`, `board-*.py`, `kz.py`; `LABELS.md` | the lane-session and issue skills (bumped), `LABELS.md`, the guides « with Claude Code » |
+| `board-lanes` | krizaka-agents `tools/repos.json` (the lanes), `src/krizaka_agents/board/`, `src/krizaka_agents/core/kz.py`; `LABELS.md` | the `krizaka-issue` skill (bumped), `LABELS.md`, the guides « with Claude Code » |
 | `product-readme` | this repository's `scripts/product-readme.mjs`, `product-readme.yml`, `docs/standards/product-readme.md` | `docs/standards/product-readme.md` |
-| `org-policy` | this repository's `policy.json`, `policy.schema.json`, `scripts/policy.mjs`, `scripts/pr-cap.mjs`; krizaka-agents `tools/policy.py` | `docs/standards/policy.md` |
+| `org-policy` | this repository's `policy.json`, `policy.schema.json`, `scripts/policy.mjs`, `scripts/pr-cap.mjs`; krizaka-agents `src/krizaka_agents/core/policy.py` | `docs/standards/policy.md` |
 | `architecture` | this repository's `docs/architecture/`, `tools/architecture/`, `architecture.schema.json`; krizaka-ts `packages/architecture/` | `docs/standards/architecture.md`, the `@krizaka/architecture` README, the cockpit's « Architecture » view (local) |
 
 ## How a pull request is held to it
