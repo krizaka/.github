@@ -13,7 +13,7 @@ if command -v gitleaks >/dev/null 2>&1 && gitleaks version 2>/dev/null | grep -q
   exit 0
 fi
 
-if [ "${RUNNER_OS:-}" = "macOS" ]; then
+if [[ "${RUNNER_OS:-}" == "macOS" ]]; then
   platform="darwin_arm64"
   expected="${GITLEAKS_SHA256_DARWIN_ARM64:?}"
   dest="${GITLEAKS_INSTALL_DIR:-/opt/homebrew/bin}"
@@ -30,7 +30,7 @@ mkdir -p "${cache}"
 
 verified() { echo "${expected}  ${archive}" | shasum -a 256 -c - >/dev/null 2>&1; }
 
-if [ -f "${archive}" ] && verified; then
+if [[ -f "${archive}" ]] && verified; then
   echo "gitleaks ${version}: archive restored from the cache, nothing downloaded"
 else
   rm -f "${archive}"
