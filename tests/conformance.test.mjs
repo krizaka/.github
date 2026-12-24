@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FIX_TYPES } from "../scripts/conformance-basics.mjs";
+import { CHECK_TYPES } from "../scripts/conformance-checks.mjs";
 import { readJson, missingFromOrg, missingMessage, appliesTo, evaluate, loadRules, patternOf, render, runCheck, scopeOf, snapshotOf, summarise, validateRules } from "../scripts/conformance.mjs";
 
 const snap = (name, kind, files) => snapshotOf(name, kind, Object.keys(files), async (p) => files[p]);
@@ -27,6 +29,33 @@ test("a rule without its check, or with an incomplete one, is refused", () => {
   assert.match(validateRules([{ id: "x", title: "t", issue: "oops", check: { type: "file-exists", paths: ["a"] }, fix: { type: "manual" } }]).join(), /no issue/);
 });
 
+// A fix type that wrote for none of the 62 rules is gone with its branch of the fan-out (krizaka-internal#7945, STD-14).
+test("a fix type is one the fan-out writes, or manual: any other is refused", () => {
+  const fixed = (type) => validateRules([{ id: "x", title: "t", issue: "krizaka/.github#1", check: { type: "file-exists", paths: ["a"] }, fix: { type } }]).join();
+  assert.match(fixed("write-section"), /no fix/);
+  for (const type of FIX_TYPES) assert.equal(fixed(type), "", type);
+  assert.deepEqual(FIX_TYPES, ["copy", "settings-hook", "agents-template", "manual"]);
+});
+
+// One handler per check type, and the list is its keys: a type with no handler cannot be listed, a handler cannot be left out.
+test("the check types are the handlers' keys", async () => {
+  const checked = (type) => validateRules([{ id: "x", title: "t", issue: "krizaka/.github#1", check: { type, checks: [{ type: "manual" }] }, fix: { type: "manual", note: "n" } }]).join();
+  assert.ok(CHECK_TYPES.length > 30 && new Set(CHECK_TYPES).size === CHECK_TYPES.length);
+  for (const type of CHECK_TYPES) {
+    assert.doesNotMatch(checked(type), /no check/, `${type} is a check a rule may name`);
+    const answer = await runCheck({ type, checks: [], paths: [], pattern: "x" }, snap("r", "npm", {})).catch((error) => ({ why: String(error) }));
+    assert.doesNotMatch(String(answer.why), /^unknown check/, `${type} has its handler`);
+  }
+  assert.match(checked("nope"), /no check/);
+  assert.deepEqual(await runCheck({ type: "nope" }, snap("r", "npm", {})), { ok: false, why: "unknown check nope" });
+  // The registry describes some types and the fixes in its `checks` text: it names no type without a handler, and the fan-out's fixes.
+  const [types, scope] = readJson(new URL("../docs/standards/rules.json", import.meta.url).pathname).checks.split("`applies`");
+  const named = (text) => [...text.matchAll(/(?:^|[|:] )([a-z][a-z-]*) \{/g)].map((m) => m[1]);
+  assert.ok(named(types).length > 10);
+  for (const type of named(types)) assert.ok(CHECK_TYPES.includes(type), `rules.json describes ${type}, which has no handler`);
+  assert.deepEqual(named(scope.split("`fix`")[1]), FIX_TYPES);
+});
+
 test("paused, archived and « Archive » repositories are out of scope", () => {
   const { active, paused } = scopeOf([
     { name: "a", status: "Complies", archived: false },
@@ -40,11 +69,11 @@ test("paused, archived and « Archive » repositories are out of scope", () => {
 });
 
 test("workflow-calls reads the called workflows, per stack", async () => {
-  const check = { type: "workflow-calls", byKind: { site: ["node-ci.yml"], maven: ["maven.yml", "java-ci.yml"] } };
+  const check = { type: "workflow-calls", byKind: { site: ["node-ci.yml"], maven: ["maven.yml", "krizaka-ci.yml"] } };
   assert.equal((await runCheck(check, snap("b", "site", { ".github/workflows/ci.yml": call("node-ci.yml") }))).ok, true);
   assert.equal((await runCheck(check, snap("b", "site", { ".github/workflows/ci.yml": "steps:\n  - run: npm ci\n" }))).ok, false);
   assert.equal((await runCheck(check, snap("m", "maven", { ".github/workflows/ci.yml": call("node-ci.yml") }))).ok, false);
-  assert.equal((await runCheck(check, snap("m", "maven", { ".github/workflows/ci.yml": call("java-ci.yml") }))).ok, true);
+  assert.equal((await runCheck(check, snap("m", "maven", { ".github/workflows/ci.yml": call("krizaka-ci.yml") }))).ok, true);
 });
 
 test("a Sovkora component calls component.yml of krizaka/sovkora", async () => {
@@ -87,7 +116,7 @@ test("conditions: kinds, pnpm workspaces, Expo apps, release consumers", async (
 test("the matrix counts red and green per rule and lists what is out of scope", async () => {
   const rules = loadRules().filter((r) => ["security-scan", "dependabot-config"].includes(r.id));
   const cells = await evaluate(rules, [
-    snap("ok", "app", { ".github/workflows/s.yml": call("security-scan.yml"), ".github/dependabot.yml": "v" }),
+    snap("ok", "app", { ".github/workflows/s.yml": call("security-scan.yml"), ".github/dependabot.yml": "version: 2\nupdates:\n  - package-ecosystem: npm\n    labels: [\"area:deps\", \"type:chore\", \"repo:ok\", \"lane:platform\"]\n" }),
     snap("bad", "app", {}),
   ]);
   const summary = summarise(rules, cells);
@@ -365,7 +394,7 @@ test("rules review 2026-11-05: the same-day rollout is for the security rules on
 const fixture = () => {
   const files = {
     ".github/workflows/s.yml": call("security-scan.yml"),
-    ".github/dependabot.yml": "version: 2\n",
+    ".github/dependabot.yml": "version: 2\nupdates:\n  - package-ecosystem: npm\n    labels: [\"area:deps\", \"type:chore\", \"repo:good\", \"lane:platform\"]\n",
     "apps/web/lib/privacy-officer.test.ts": "it('names the officer', () => expect(page).toMatch('confidentialite@krizaka.com'))\n",
     "apps/web/app/[locale]/privacy/page.tsx": "export default function Page() {}\n",
     "docs/rules-register.md": "x\n<!-- org-rules:start -->\n| `security-scan` | a |\n| `privacy-officer` | b |\n<!-- org-rules:end -->\n",
@@ -409,7 +438,7 @@ test("a repository that cannot be read is unknown in every cell, never pass nor 
     throw new Error("socket hang up");
   });
   const out = await evaluate(rules, [throwing]);
-  assert.equal(out.t["dependabot-config"].status, "pass", "file-exists reads no content");
+  assert.equal(out.t["dependabot-config"].status, "unknown", "the labels are read from the file: unreadable is unknown, never pass");
   assert.equal(out.t["security-scan"].status, "fail", "no workflow tracked: a real fail");
   const reading = snapshotOf("r", "app", [".github/workflows/ci.yml"], async () => {
     throw new Error("socket hang up");

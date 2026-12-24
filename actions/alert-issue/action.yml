@@ -5,7 +5,7 @@
 #     uses: krizaka/.github/actions/alert-issue@<sha> # main
 #     with:
 #       app-id: ${{ vars.RELEASE_APP_ID }}
-#       private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}   # an org secret: a reusable workflow receives it with `secrets: inherit`
+#       private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}   # an org secret: a reusable workflow declares it and its caller passes it by name
 #       title: "sovkora · fix(ci): main is red"               # `<repo> · <type>(<scope>): …`
 #       body-file: body.md                                     # what the issue (or the comment) says; link the run
 #       labels: repo:sovkora,type:fix
@@ -47,7 +47,7 @@ runs:
   using: composite
   steps:
     - id: app
-      uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}

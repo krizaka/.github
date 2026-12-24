@@ -10,6 +10,7 @@
    nothing is news. */
 
 import { appendFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 export const SHOWN = ["feat", "fix", "perf"];
 export const SECTIONS = [
@@ -108,4 +109,11 @@ async function main() {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\n`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+}

@@ -35,7 +35,8 @@
 # light scan, which has no coverage and would fail the new-code coverage condition.
 # A pull request that is docs only (same verdict function as the pull-request run, release-files included) uploaded no coverage:
 # its entry stays `code=false` with an empty `proven-run`, so the light scan runs there and no artifact is asked for (krizaka-internal#5638).
-# Security scans are not behind this gate (security-scan.yml, CodeQL): they keep running on every merge_group.
+# Security scans are not behind this gate (security-scan.yml, CodeQL). In the merge queue security-scan.yml runs its commit-trailers
+# job only: gitleaks and zizmor judged the pull request and skip the entry.
 name: changes
 
 on:

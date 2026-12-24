@@ -112,6 +112,17 @@ test("the skill and packages links point into a repository the org really has, n
   assert.ok(PACKAGES_URL.endsWith("/skills/krizaka-engineering/references/packages.md"));
 });
 
+// The contract of this repository linked the skill in krizaka-skills, a repository the org never had (krizaka-internal#7945, STD-03).
+test("this repository's AGENTS.md links the skill at its live URL and names only repositories of repos.json", () => {
+  const own = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
+  const { repositories } = JSON.parse(readFileSync(new URL("../repos.json", import.meta.url), "utf8"));
+  const names = new Set(repositories.map((r) => r.name));
+  assert.deepEqual(warningsOf(own), []);
+  assert.ok(own.includes(PACKAGES_URL), "the packages reference is linked at its live URL");
+  const linked = [...own.matchAll(/\]\(https:\/\/github\.com\/krizaka\/([^/)#]+)/g)].map((m) => m[1]);
+  assert.deepEqual(linked.filter((repo) => !names.has(repo)), []);
+});
+
 test("the new skill link passes with no warning; the legacy link passes with one warning naming the new URL; none fails", () => {
   const ok = render(ENTRY, { packageJson: PKG });
   const paths = ["docs/agents.md"];

@@ -10,6 +10,7 @@
    Owner: krizaka/.github, security lane. The word lists are data in scripts/public-issue-rules.mjs (ADR-026 phase D).
    Env: GH_TOKEN (read the public repos, write issues in krizaka-internal); SCAN_DAYS (default 7); SCAN_DRY_RUN=1 (no write). */
 
+import { pathToFileURL } from "node:url";
 import { LABEL_HINTS, RULES } from "./public-issue-rules.mjs";
 import { countSignals } from "./signal-match.mjs";
 
@@ -113,4 +114,4 @@ async function main() {
   console.log(outcome);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

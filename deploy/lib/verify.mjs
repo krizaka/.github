@@ -1,7 +1,7 @@
 // The per-merge deploy guard (krizaka-internal#3780): did the App Platform deployment caused by THIS commit reach ACTIVE?
 // An automatic rollback that is ACTIVE after an ERROR is not a pass: the commit did not deploy.
 import { GuardError } from "./errors.mjs";
-import { assertContext } from "./doctl.mjs";
+import { assertContext, findApp } from "./doctl.mjs";
 import { causedBy, failureReason, isRollback } from "./watch.mjs";
 
 const PASSED = new Set(["ACTIVE", "SUPERSEDED"]); // SUPERSEDED: it was live, a newer deployment replaced it
@@ -28,8 +28,7 @@ export async function verify(options, deps) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new GuardError("commit", `'${sha}' is not a full commit sha`);
   assertContext({ env, argv });
   await doctl.assertTeam();
-  const found = JSON.parse((await doctl.run(["apps", "list", "-o", "json"])) || "[]").find((a) => a?.spec?.name === app);
-  if (!found) throw new GuardError("app", `no app named '${app}' in the team`);
+  const found = await findApp(doctl, app);
   const short = sha.slice(0, 10);
   const started = now();
   for (;;) {

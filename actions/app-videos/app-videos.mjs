@@ -119,9 +119,10 @@ export function merge(manifest, entry) {
   return { product: manifest.product, videos };
 }
 
-export function writeManifest(file, manifest) {
+/** Writes the manifest; `cdn` is the pull zone the clips of this run were uploaded to. */
+export function writeManifest(file, manifest, pullZone) {
   mkdirSync(dirname(resolve(file)), { recursive: true });
-  const cdn = `https://${DEFAULT_CDN}`;
+  const cdn = `https://${pullZone}`;
   writeFileSync(file, `${JSON.stringify({ product: manifest.product, cdn, videos: manifest.videos }, null, 2)}\n`);
 }
 
@@ -170,7 +171,7 @@ export async function publish({ product, inputs, manifestFile, dryRun = false, e
     manifest = merge(manifest, { platform: rec.platform, flow: rec.flow, seconds: t.seconds, capturedAt: now().toISOString(), files });
   }
   if (!dryRun) {
-    writeManifest(manifestFile, manifest);
+    writeManifest(manifestFile, manifest, cfg.pullZone);
     await prunePreview({ cfg, product, manifest, fetchImpl, log });
   }
   return { manifest, published: recordings.length };

@@ -8,6 +8,7 @@
 // group moves those pins, and this report is the one place that shows the stale ones: repo, file, workflow, pinned tag.
 // Read-only: the public API (an environment credential only raises the rate limit).
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const USES = /krizaka\/\.github\/\.github\/workflows\/([\w.-]+\.yml)@([0-9a-f]{40})(?:\s*#\s*(\S+))?/g;
 
@@ -71,15 +72,15 @@ async function reportRepository(org, repo, latest) {
 }
 
 async function main() {
-  const argv = process.argv.slice(2);
-  const org = argv.includes("--org") ? argv[argv.indexOf("--org") + 1] : "krizaka";
+  const { values } = parseArgs({ options: { org: { type: "string", default: "krizaka" }, "fail-on-stale": { type: "boolean", default: false } } });
+  const org = values.org;
   const latest = await latestRelease(org);
   console.log(`latest release: ${latest.tag} (${latest.sha.slice(0, 7)})`);
   const repos = (await api(`/orgs/${org}/repos?per_page=100&type=public`)).filter((r) => !r.archived && r.name !== ".github");
   let stale = 0;
   for (const repo of repos) stale += await reportRepository(org, repo, latest);
   console.log(`${stale} stale call(s)`);
-  if (argv.includes("--fail-on-stale") && stale) process.exit(1);
+  if (values["fail-on-stale"] && stale) process.exit(1);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error(e.message); process.exit(1); });

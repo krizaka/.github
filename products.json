@@ -59,10 +59,6 @@
         {
           "name": "krizaka-agents",
           "code": "private"
-        },
-        {
-          "name": "krizaka-agents-site",
-          "code": "open-source"
         }
       ]
     },
@@ -137,8 +133,8 @@
           "code": "private"
         },
         {
-          "name": "krizaka-social",
-          "code": "private"
+          "name": "krizaka-agents-site",
+          "code": "open-source"
         }
       ]
     },
@@ -178,6 +174,10 @@
         },
         {
           "name": "krizaka-cla-signatures",
+          "code": "private"
+        },
+        {
+          "name": "krizaka-social",
           "code": "private"
         }
       ]

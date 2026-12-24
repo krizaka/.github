@@ -113,10 +113,16 @@ test("the summary renders both ecosystems", () => {
   assert.match(md, /\| b \| 1 \|/);
 });
 
-test("tools are run by absolute path: <home>/bin, else /usr/bin", () => {
+test("tools are run by absolute path: <home>/bin, else the first folder of the fixed list that holds the tool, else /usr/bin", () => {
+  const first = mkdtempSync(join(tmpdir(), "tools-first-"));
+  const second = mkdtempSync(join(tmpdir(), "tools-second-"));
+  for (const dir of [first, second]) writeFileSync(join(dir, "mvn"), "");
+  writeFileSync(join(second, "git"), "");
   assert.equal(toolPath("java", "/opt/jdk"), "/opt/jdk/bin/java");
-  assert.equal(toolPath("git"), "/usr/bin/git");
-  assert.equal(toolPath("mvn", ""), "/usr/bin/mvn");
+  assert.equal(toolPath("mvn", "", [first, second]), join(first, "mvn"));
+  assert.equal(toolPath("git", "", [first, second]), join(second, "git"));
+  assert.equal(toolPath("java", "", [first, second]), "/usr/bin/java");
+  assert.equal(toolPath("mvn", "/opt/maven", [first]), "/opt/maven/bin/mvn");
 });
 
 test("the CLI refuses to run without --out", () => {

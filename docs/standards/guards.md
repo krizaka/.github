@@ -28,7 +28,7 @@ This page lists the guards that catch each lesson, and the repos where each guar
 | Server code calling client code (dossiers crash) | `krizaka-server-client-boundary` (`@krizaka/config` 0.10) | verikora, folioviv, sovkora-web, krizaka-com, krizaka-blog; **not** krizaka-ui | verikora#458 → krizaka-ui#785, krizaka-ts#165 |
 | Dev migrations not applied; numbering collision | **missing** | verikora, folioviv | krizaka-ts#168 |
 | A committed `.vitest` output | repo-layout check (clean root) should refuse it | krizaka-ui | krizaka-ui#783 |
-| Docs-only PRs blocked: required checks never report | `sonar-light` job of `node-ci` / `java-ci`: a docs-only PR gets a real Sonar scan (no build), the `CI gate` requires it (tested) | every repo on the shared CI | .github#330 (replaces folioviv#456) |
+| Docs-only PRs blocked: required checks never report | `sonar-light` job of `node-ci` / `maven`: a docs-only PR gets a real Sonar scan (no build), the `CI gate` requires it (tested) | every repo on the shared CI | .github#330 (replaces folioviv#456) |
 | Packs step ids versus refs | blueprint step-id guard on every pack | sovkora-packs | sovkora-packs#160, #161 |
 | GitHub Actions injection, permissions, unpinned steps | Sonar only (actionlint does not check them) | all | .github#268 → .github#325 |
 | OS command resolved by PATH | Sonar S4036; local `sonarjs/no-os-command-from-path` once enabled | all TS | krizaka-com#408 → krizaka-ts#164 |
@@ -55,7 +55,7 @@ This page lists the guards that catch each lesson, and the repos where each guar
 | sovkora-conversation-service | – | – | – | – | – | Y (frozen store) | sovkora-parent | – | – | – | Y (added 2026-10-27) |
 | krizaka-java | – | – | – | – | – | Y (source: test-support) | Y (source) | – | – | – | Y |
 | The bar flashed « Sign in » to a signed-in person, or flipped back to it after a failed `/api/me` refetch (pending drawn as signed out; an error read as a sign-out). The caching case was ruled out: pages hold no personal HTML, `/api/me` is `private, no-store` + `Vary: Cookie` | `useNavSession` / `NavBar.Session` in `@krizaka/ui/nav-bar` (pending is its own state, only an answer changes the state, `initial` for a server-read session) with its tests; `GET /api/me` route tests assert `Cache-Control: private, no-store` and `Vary: Cookie` for signed in and signed out; each app's bar test asserts the first render is neither state while pending, then the session's | krizaka-ui, verikora, folioviv, sovkora-web | krizaka-ui#800 |
-| A fix that ships without a guard (the lessons loop itself) | `guard` job of `node-ci` / `java-ci`, in the `CI gate`: a `fix` PR adds a test, a rule or an audit (patterns: [`guard-paths.json`](guard-paths.json)), or carries `guard-exempt` and a `Guard exemption:` line (`scripts/fix-needs-guard.mjs`, tested) | every repo on the shared CI | .github#323 |
+| A fix that ships without a guard (the lessons loop itself) | `guard` job of `node-ci`, in the `CI gate`: a `fix` PR adds a test, a rule or an audit (patterns: [`guard-paths.json`](guard-paths.json)), or carries `guard-exempt` and a `Guard exemption:` line (`scripts/fix-needs-guard.mjs`, tested) | every repo on the shared CI | .github#323 |
 
 No repo runs SpotBugs, PMD, Error Prone, gitleaks or zizmor yet.
 

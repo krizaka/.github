@@ -9,7 +9,7 @@
 #   jobs:
 #     release:
 #       permissions: { contents: write }
-#       uses: krizaka/.github/.github/workflows/release-notes.yml@10140f24680f66980862a3d90978c016942f74e8 # main
+#       uses: krizaka/.github/.github/workflows/release-notes.yml@<sha> # main
 #       secrets: { RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }} }
 #
 # The dispatch needs the same GitHub App as krizaka-ui's release workflow: the repository variable RELEASE_APP_ID and the
@@ -21,7 +21,7 @@ on:
   workflow_call:
     secrets:
       RELEASE_APP_PRIVATE_KEY:
-        description: "Private key of the GitHub App that may send repository_dispatch to krizaka-com (optional)."
+        description: "Private key of the GitHub App that may send repository_dispatch to krizaka/.github (optional)."
         required: false
 
 permissions: {}
@@ -37,12 +37,12 @@ jobs:
       group: release-notes-${{ github.repository }}
       cancel-in-progress: false
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
       - id: notes
-        uses: krizaka/.github/actions/release-notes@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/release-notes@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           token: ${{ github.token }}
 

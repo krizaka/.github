@@ -1,7 +1,7 @@
 // `krizaka-deploy verify --app <name> --sha <sha>`: exit 1 unless the deployment caused by that commit reaches ACTIVE.
 import { appendFileSync } from "node:fs";
 import { createDoctl } from "./doctl.mjs";
-import { GuardError } from "./errors.mjs";
+import { printError } from "./errors.mjs";
 import { verify } from "./verify.mjs";
 
 export async function verifyCommand({ value }) {
@@ -21,7 +21,7 @@ export async function verifyCommand({ value }) {
     else console.log(result.message);
     process.exit(result.ok ? 0 : 1);
   } catch (error) {
-    console.error(error instanceof GuardError ? `REFUSED ${error.message}` : `FAILED ${error.message}`);
+    printError(error);
     process.exit(1);
   }
 }

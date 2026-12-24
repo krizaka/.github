@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install a checkout's dependencies, the build pack's way (actions/setup). Runs in the working directory.
-#   STACK     node | blog | python | maven | workspace | iac
+#   STACK     node | blog | python | maven | iac
 #   PM        npm | pnpm                 (node, blog)
 #   INSTALL   replaces the default Node install when set
 #   PY_PM     pip | uv                   (python)
@@ -29,6 +29,6 @@ case "$STACK" in
       if [[ -n "${EXTRA:-}" ]]; then pip install $EXTRA; fi
     fi
     ;;
-  maven|workspace|iac) ;; # Maven resolves while it builds; OpenTofu initialises each module in the test step.
+  maven|iac) ;; # Maven resolves while it builds; OpenTofu initialises each module in the test step.
   *) echo "::error::unknown stack '$STACK'"; exit 1 ;;
 esac

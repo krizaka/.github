@@ -6,6 +6,8 @@
    The logs of this repository are public: the script prints counts only, never a title or a body.
    Env: GH_TOKEN (read the public repos, write issues in krizaka-internal); CHECK_DRY_RUN=1 (no write). */
 
+import { pathToFileURL } from "node:url";
+
 export const ORG = "krizaka";
 export const INTERNAL = "krizaka-internal";
 export const TRACKING_LABEL = "conformance-public-issues";
@@ -96,4 +98,4 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

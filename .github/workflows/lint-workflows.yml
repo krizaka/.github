@@ -32,12 +32,15 @@ jobs:
       - name: actionlint (shellcheck included)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
       - name: Every action pinned by SHA, with its exact version in the comment
         run: node scripts/pin-supply-chain.mjs . --no-docker --exact --check
+
+      - name: Every package upgrade of a Dockerfile declares SECURITY_REFRESH above it
+        run: node scripts/check-security-refresh.mjs
 
       - name: Repository layout of this repository
         run: node scripts/check-repo-layout.mjs
@@ -51,7 +54,7 @@ jobs:
         run: zizmor --config actions/security-tools/zizmor.yml --min-severity medium --no-progress .
 
       - name: Unit tests of the shared CI
-        run: node --test tests/ci-workflows.test.mjs tests/buildpack.test.mjs tests/repos-registry.test.mjs tests/rename-repo.test.mjs tests/workflows-lint.test.mjs tests/workflow-identities.test.mjs tests/ci-scope.test.mjs actions/security-tools/security-tools.test.mjs tests/check-repo-layout.test.mjs tests/tauri-macos.test.mjs tests/token-permissions.test.mjs tests/weekly-digest.test.mjs tests/scan-public-issues.test.mjs tests/signal-match.test.mjs actions/dup-check/dup-ratchet.test.mjs tests/repo-layout-pin.test.mjs actions/release-notes/release-notes.test.mjs actions/licence-check/licence-gate.test.mjs actions/cdn-purge/cdn-purge.test.mjs actions/app-videos/app-videos.test.mjs tests/fix-needs-guard.test.mjs tests/check-expo-sdk.test.mjs tests/krizaka-release.test.mjs tests/code-names.test.mjs tests/conformance.test.mjs tests/conformance-fanout.test.mjs tests/agents-md.test.mjs tests/ci-speed.test.mjs tests/journeys.test.mjs scripts/post-deploy.test.mjs scripts/propagate-pins.test.mjs tests/sonar-gate.test.mjs
+        run: node --test tests/ci-workflows.test.mjs tests/buildpack.test.mjs tests/repos-registry.test.mjs tests/rename-repo.test.mjs tests/workflows-lint.test.mjs tests/workflow-identities.test.mjs tests/ci-scope.test.mjs actions/security-tools/security-tools.test.mjs tests/check-repo-layout.test.mjs tests/tauri-macos.test.mjs tests/token-permissions.test.mjs tests/scan-public-issues.test.mjs tests/signal-match.test.mjs actions/dup-check/dup-ratchet.test.mjs tests/repo-layout-pin.test.mjs actions/release-notes/release-notes.test.mjs actions/licence-check/licence-gate.test.mjs actions/cdn-purge/cdn-purge.test.mjs actions/app-videos/app-videos.test.mjs tests/fix-needs-guard.test.mjs tests/check-expo-sdk.test.mjs tests/krizaka-release.test.mjs tests/code-names.test.mjs tests/conformance.test.mjs tests/conformance-fanout.test.mjs tests/agents-md.test.mjs tests/ci-speed.test.mjs tests/journeys.test.mjs scripts/post-deploy.test.mjs scripts/propagate-pins.test.mjs tests/sonar-gate.test.mjs tests/check-security-refresh.test.mjs
 
       - name: krizaka-deploy — unit tests (doctl and HTTP mocked)
         working-directory: deploy

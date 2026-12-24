@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { unpinnedUses } from "../scripts/pin-supply-chain.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const reusable = read(".github/workflows/dependabot-automerge.yml");
@@ -12,7 +13,7 @@ test("the reusable workflow is callable (a file that only calls itself never run
 });
 
 test("every uses: of the reusable workflow is pinned by SHA", () => {
-  for (const m of reusable.matchAll(/^\s*(?:- )?uses:\s*(\S+)/gm)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1]);
+  assert.deepEqual(unpinnedUses(reusable), []);
 });
 
 test("the caller template is read-only at the top and writes only on its job (Scorecard Token-Permissions)", () => {

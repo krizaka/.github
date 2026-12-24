@@ -18,8 +18,8 @@ const said = (comment) => Boolean(comment?.trim());
 const indentOf = (line) => /^ */.exec(line)[0].length;
 const isTopLevelKey = (line) => /^\S/.test(line) && !line.startsWith("#");
 
-/** The `permissions:` at `indent` on line `i`: { inline, why, rows: [{ scope, level, why, line }] }, or null when line `i` is not one. */
-function permissionsAt(lines, i, indent) {
+/** The `permissions:` at `indent` on line `i`: { inline, why, rows: [{ scope, level, why, line }] }, or null when line `i` is not one. The one reader of the key: scripts/caller-permissions.mjs imports it. */
+export function permissionsAt(lines, i, indent) {
   const m = keyAt(indent).exec(lines[i]);
   if (!m) return null;
   const block = { inline: m[1]?.trim(), why: said(m[2]), line: i + 1, rows: [] };

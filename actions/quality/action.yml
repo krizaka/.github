@@ -3,7 +3,6 @@
 #
 #   node / blog  lint-script, quality-scripts (package.json scripts, one per line), typecheck-script
 #   maven        spotless (spotless:check), rewrite (rewrite:dryRun)
-#   workspace    rewrite (rewrite:dryRun in the component, after `workspace.mjs ci` installed its upstreams)
 #   python       python-lint (e.g. `ruff check .`)
 #   iac          `tofu fmt -check -recursive`
 #   any          duplication (actions/dup-check's script: jscpd + the repository's dup-ratchet.json, which may only go down)
@@ -13,7 +12,7 @@ author: Krizaka
 
 inputs:
   stack:
-    description: "node, blog, maven, workspace, python or iac."
+    description: "node, blog, maven, python or iac."
     default: node
   working-directory:
     description: "Directory of the project, relative to the repository root."
@@ -34,14 +33,8 @@ inputs:
     description: "maven: fail when Spotless would reformat (spotless:check)."
     default: "false"
   rewrite:
-    description: "maven / workspace: fail when an OpenRewrite recipe would change code (rewrite:dryRun)."
+    description: "maven: fail when an OpenRewrite recipe would change code (rewrite:dryRun)."
     default: "false"
-  component:
-    description: "workspace: the repository name, as listed in sovkora.workspace.json."
-    default: ""
-  workspace-path:
-    description: "workspace: where krizaka/sovkora is checked out."
-    default: workspace
   python-lint:
     description: "python: lint command (e.g. `ruff check .`); empty skips it."
     default: ""
@@ -101,21 +94,10 @@ runs:
     # The recipes live in krizaka-parent (every repository inherits them). A change a recipe would make is debt:
     # `./mvnw rewrite:run` then `./mvnw spotless:apply` (twice until clean), run the tests, commit.
     - name: OpenRewrite — no change pending
-      if: ${{ (inputs.stack == 'maven' || inputs.stack == 'workspace') && inputs.rewrite == 'true' }}
+      if: ${{ inputs.stack == 'maven' && inputs.rewrite == 'true' }}
       shell: bash
-      env:
-        STACK: ${{ inputs.stack }}
-        COMPONENT: ${{ inputs.component }}
-        WORKDIR: ${{ inputs.working-directory }}
-        WORKSPACE_PATH: ${{ inputs.workspace-path }}
+      working-directory: ${{ inputs.working-directory }}
       run: |
-        if [ "$STACK" = workspace ]; then
-          cd "$WORKSPACE_PATH" || exit 1
-          target=$(node -e "const m=require('./sovkora.workspace.json');console.log(m.repositories.find(x=>x.name===process.env.COMPONENT).path)")
-          cd "$target" || exit 1
-        else
-          cd "$WORKDIR" || exit 1
-        fi
         mvn_cmd=mvn
         [ -x ./mvnw ] && mvn_cmd=./mvnw
         "$mvn_cmd" -B -ntp rewrite:dryRun

@@ -13,17 +13,17 @@ import { spawnSync } from "node:child_process";
 const root = resolve(import.meta.dirname, "../..");
 const run = (cmd, args, cwd) => spawnSync(cmd, args, { cwd, encoding: "utf8" });
 
-test("gitleaks: the hook refuses a fixture config holding a webhook-style secret, and passes a clean one", () => {
+test("gitleaks: the hook refuses a fixture config holding a GitHub-token-shaped value, and passes a clean one", () => {
   const dir = mkdtempSync(join(tmpdir(), "kz-gl-"));
   const git = (...a) => run("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], dir);
   git("init", "-q");
-  const aws = "ghp_" + randomBytes(27).toString("base64url").replace(/[-_]/g, "a").slice(0, 36);
-  writeFileSync(join(dir, "config.yml"), `github_token: ${aws}\n`);
+  const token = "ghp_" + randomBytes(27).toString("base64url").replace(/[-_]/g, "a").slice(0, 36);
+  writeFileSync(join(dir, "config.yml"), `github_token: ${token}\n`);
   git("add", ".");
   const bad = run("bash", [join(root, "scripts/hooks/gitleaks-staged.sh")], dir);
   assert.equal(bad.error, undefined, "gitleaks must be installed");
   assert.notEqual(bad.status, 0, "a staged secret must fail the hook");
-  assert.ok(!(bad.stdout + bad.stderr).includes(aws), "the value is never printed");
+  assert.ok(!(bad.stdout + bad.stderr).includes(token), "the value is never printed");
   writeFileSync(join(dir, "config.yml"), "name: example\n");
   git("add", ".");
   assert.equal(run("bash", [join(root, "scripts/hooks/gitleaks-staged.sh")], dir).status, 0);

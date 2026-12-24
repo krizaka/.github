@@ -6,7 +6,11 @@ import { parse } from "yaml";
 import { GuardError } from "./errors.mjs";
 
 export const INDEXING_KEY = "APP_SEARCH_INDEXING";
-const SECTIONS = ["services", "workers", "jobs", "static_sites", "functions"];
+/** The component lists of a spec, in the order its checks and reports walk them. */
+export const COMPONENT_KINDS = ["services", "workers", "jobs", "static_sites", "functions"];
+/** The components of a spec or a deployment, flat, static sites right after the services: the first one is what `watch` falls back to. */
+const READ_ORDER = ["services", "static_sites", "workers", "jobs", "functions"];
+export const componentsOf = (obj) => READ_ORDER.flatMap((kind) => obj?.[kind] ?? []);
 
 export const parseSpec = (text) => parse(text);
 /**
@@ -19,7 +23,7 @@ export const dumpSpec = (spec) => `${JSON.stringify(spec, null, 2)}\n`;
 export function envEntries(spec) {
   const out = [];
   for (const env of spec?.envs ?? []) out.push({ where: "app", env });
-  for (const section of SECTIONS) {
+  for (const section of COMPONENT_KINDS) {
     for (const component of spec?.[section] ?? []) {
       for (const env of component.envs ?? []) out.push({ where: `${section}/${component.name}`, env });
     }
@@ -133,7 +137,7 @@ function liveVariables(liveSpec) {
 function sharedSecrets(liveByWhere) {
   const byKey = new Map();
   for (const live of liveByWhere.values()) {
-    for (const [key, env] of live) if (isLiveSecret(env) && hasLiveValue(env) && !byKey.has(key)) byKey.set(key, env);
+    for (const [key, env] of live) if (isSecret(env) && hasLiveValue(env) && !byKey.has(key)) byKey.set(key, env);
   }
   return byKey;
 }
@@ -141,18 +145,19 @@ function sharedSecrets(liveByWhere) {
 /** The app and every component of a spec, with their variables. */
 function containersOf(spec) {
   const containers = [{ where: "app", envs: spec.envs }];
-  for (const section of SECTIONS) for (const c of spec[section] ?? []) containers.push({ where: `${section}/${c.name}`, envs: c.envs });
+  for (const section of COMPONENT_KINDS) for (const c of spec[section] ?? []) containers.push({ where: `${section}/${c.name}`, envs: c.envs });
   return containers;
 }
 
 const isListed = (list = [], where, key) => list.includes(key) || list.includes(`${where}:${key}`);
-const isLiveSecret = (live) => live?.type === "SECRET" || String(live?.value).startsWith("EV[");
+/** A variable App Platform holds as a secret: typed SECRET, or returned encrypted (`EV[…]`). */
+export const isSecret = (env) => env?.type === "SECRET" || String(env?.value).startsWith("EV[");
 const hasLiveValue = (live) => live?.value !== undefined && live.value !== "";
 const hasValue = (value) => value !== undefined && value !== null && value !== "";
 
 /** A variable the file gives a value for: a plain one that differs from the live one would be CHANGED by the apply. */
 function checkPlainChange(state, { allowChange }, where, env, fromLive) {
-  const plain = env.type !== "SECRET" && !isLiveSecret(fromLive);
+  const plain = env.type !== "SECRET" && !isSecret(fromLive);
   if (plain && fromLive?.value !== undefined && String(fromLive.value) !== String(env.value) && !isListed(allowChange, where, env.key)) {
     state.problems.push(`${where}: ${env.key} is '${fromLive.value}' in the live app and '${env.value}' in the file — applying would change it (fix the file, or --allow-change ${env.key})`);
   }
@@ -177,7 +182,7 @@ async function resolveVariable(state, options, where, env, fromLive) {
     return;
   }
   // « unset » for a secret means managed live: never overwrite the live encrypted value with a placeholder.
-  if ((env.type === "SECRET" || isLiveSecret(fromLive)) && hasLiveValue(fromLive) && isSecretPlaceholder(env.value)) {
+  if ((env.type === "SECRET" || isSecret(fromLive)) && hasLiveValue(fromLive) && isSecretPlaceholder(env.value)) {
     env.value = fromLive.value;
     state.carried.push(`${where}:${env.key}`);
     return;

@@ -1,0 +1,41 @@
+# Creates, in every repository of repos.json, the labels of LABELS.md that it lacks (colour and description from the file), so a Dependabot PR
+# and an agent PR carry the same labels (krizaka-internal#7078). Idempotent: a second run changes nothing. Rules and tests:
+# scripts/org-labels.mjs, tests/org-labels.test.mjs. The conformance rule `org-labels` is red for a repository the sync has not reached.
+#
+# It needs the organisation secret LABEL_SYNC_TOKEN: a token with « Issues: read and write » on all repositories (labels). Without it the job
+# does nothing and says so.
+name: Label sync
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Dry run: print what would be created, write nothing"
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # checkout of LABELS.md and repos.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node --test tests/org-labels.test.mjs
+      - name: Create the missing labels
+        env:
+          LABEL_SYNC_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
+          DRY: ${{ inputs.dry && '--dry' || '' }}
+        run: |
+          if [ -z "$LABEL_SYNC_TOKEN" ]; then echo "LABEL_SYNC_TOKEN is not set: nothing synced"; exit 0; fi
+          node scripts/org-labels.mjs sync ${DRY:+"$DRY"}

@@ -8,6 +8,7 @@
 //
 // `--update` lowers counts and records a new rule at its current count; it never raises one.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 export function countRuff(text) {
   const counts = {};
@@ -78,4 +79,4 @@ function main(argv) {
   return failures.length ? 1 : 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));

@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
-import { createSecretProvider } from "../lib/secrets.mjs";
-import { loadConfig } from "../lib/config.mjs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 
 const CLI = new URL("../bin/krizaka-deploy.mjs", import.meta.url).pathname;
 
@@ -94,40 +92,27 @@ test("cli: the configuration must say whether the site is indexed", async () => 
   assert.match(r.out, /"indexing" must be "on"/);
 });
 
-test("secrets: the environment first, then the vault tool; a missing key is undefined and nothing is printed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "kd-secret-"));
-  const tool = join(dir, "secret.sh");
-  writeFileSync(tool, '#!/bin/sh\n[ "$1" = "@demo" ] && [ "$2" = "VAULT_KEY" ] && echo "from-vault"\nexit 0\n');
-  chmodSync(tool, 0o755);
-  const secret = createSecretProvider({ env: { KRIZAKA_SECRET_ENV_KEY: "from-env" }, product: "demo", tool });
-  assert.equal(await secret("ENV_KEY"), "from-env");
-  assert.equal(await secret("VAULT_KEY"), "from-vault");
-  assert.equal(await secret("NOPE"), undefined);
-  const noProduct = createSecretProvider({ env: {}, product: null, tool });
-  assert.equal(await noProduct("VAULT_KEY"), undefined);
-});
-
-test("config: loads a file and resolves the health path against the site", () => {
-  const dir = mkdtempSync(join(tmpdir(), "kd-config-"));
-  writeFileSync(join(dir, "c.json"), JSON.stringify({ app: "a", url: "https://x.example/", health: "/h", indexing: "on", indexingVariable: false }));
-  const c = loadConfig(join(dir, "c.json"));
-  assert.equal(c.health, "https://x.example/h");
-  assert.equal(c.indexingVariable, false);
-  assert.throws(() => loadConfig(join(dir, "missing.json")), /cannot read/);
-});
-
-
-test("routes: the offline command fails a spec that lists routes", async () => {
-  const { execFileSync, spawnSync } = await import("node:child_process");
-  const { writeFileSync, mkdtempSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const dir = mkdtempSync(`${tmpdir()}/routes-`);
+test("routes: the offline command fails a spec that lists routes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routes-"));
   const rules = (paths) => paths.map((p) => `    - match: { path: { prefix: ${p} } }\n      component: { name: web }`).join("\n");
   writeFileSync(`${dir}/good.yaml`, `ingress:\n  rules:\n${rules(["/api", "/"])}\n`);
   writeFileSync(`${dir}/bad.yaml`, `ingress:\n  rules:\n${rules(["/a", "/b", "/c", "/"])}\n`);
-  const bin = new URL("../bin/krizaka-deploy.mjs", import.meta.url).pathname;
-  assert.doesNotThrow(() => execFileSync("node", [bin, "routes", `${dir}/good.yaml`], { stdio: "pipe" }));
-  const bad = spawnSync("node", [bin, "routes", `${dir}/bad.yaml`], { encoding: "utf8" });
+  assert.doesNotThrow(() => execFileSync("node", [CLI, "routes", `${dir}/good.yaml`], { stdio: "pipe" }));
+  const bad = spawnSync("node", [CLI, "routes", `${dir}/bad.yaml`], { encoding: "utf8" });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /4 path rules/);
+});
+
+test("the usage text names every command", async () => {
+  const { COMMANDS } = await import("../lib/cli.mjs");
+  const names = Object.keys(COMMANDS);
+  assert.deepEqual(names, ["deploy", "check", "watch", "verify", "routes", "drift", "drift-all"]);
+  // No command and --help: the usage on stdout, exit 0. An unknown command: the same text, exit 2.
+  const help = spawnSync("node", [CLI, "--help"], { encoding: "utf8" });
+  assert.equal(help.status, 0);
+  for (const name of names) assert.match(help.stdout, new RegExp(`^  krizaka-deploy ${name}( |$)`, "m"), `${name} has its line`);
+  const unknown = spawnSync("node", [CLI, "nope"], { encoding: "utf8" });
+  assert.equal(unknown.status, 2);
+  assert.equal(unknown.stdout, help.stdout);
+  for (const name of names) assert.equal(spawnSync("node", [CLI, name, "--help"], { encoding: "utf8" }).status, 0, `${name} is a command`);
 });

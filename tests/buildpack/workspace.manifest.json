@@ -1,9 +1,0 @@
-{
-  "$comment": "A trimmed sovkora.workspace.json for the detection tests (tests/buildpack.test.mjs).",
-  "org": "krizaka",
-  "repositories": [
-    { "name": "krizaka-build", "path": "krizaka/krizaka-build", "kind": "maven" },
-    { "name": "sovkora-edge-service", "path": "sovkora-apps/services/sovkora-edge-service", "kind": "maven" },
-    { "name": "sovkora-ui-kit", "path": "sovkora-apps/ui/sovkora-ui-kit", "kind": "npm" }
-  ]
-}

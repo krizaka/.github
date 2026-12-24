@@ -3,7 +3,7 @@
 # request run validates the registry and prints the matrix; the daily run reads main of every repository with the agents' app,
 # publishes the matrix on the branch conformance-matrix (conformance/matrix.md, .json), opens one issue per repository red on a
 # security rule and fails while a security cell is red. Rules review of 2026-11-05: the same-day rollout holds only for the rules
-# marked `"security": true`; the other rules are reported in the matrix, never fanned out (and the registry is frozen at 35 rules).
+# marked `"security": true`; the other rules are reported in the matrix, never fanned out.
 name: Conformance
 
 on:
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: The registry is valid and its tests pass
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund

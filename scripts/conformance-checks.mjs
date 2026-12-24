@@ -18,6 +18,7 @@ import { callerPermissionProblems } from "./caller-permissions.mjs";
 import { orgSecretVerdict, secretUsage } from "./org-secrets.mjs";
 import { ownTestRuns } from "./own-test-runs.mjs";
 import { byCodePoint, isPackageManifest, isTestConfig, WORKFLOW_PATH } from "./conformance-basics.mjs";
+import { dependabotLabelProblems, labelsFor, missingLabels, ownCatalogue } from "./org-labels.mjs";
 
 /** A workflow step that installs Playwright's browsers. */
 const PLAYWRIGHT_INSTALL = /playwright(?:@[\w.^~-]+)?\s+install\b/;
@@ -168,7 +169,7 @@ export function birdLiteralHits(text) {
   });
 }
 
-/** One handler per check type: each returns { ok, why }. */
+/** One handler per check type: each returns { ok, why }. Its keys are the check types (`CHECK_TYPES`): no second list. */
 const CHECKS = {
   // A tracked path matches `pattern` (the per-repo test a rule requires, named by convention); with `contains`, one of them also holds
   // that text. Paths are sorted, so the first match is always the same one.
@@ -313,6 +314,19 @@ const CHECKS = {
     const mergeQueue = snap.mergeGuard ? (await snap.mergeGuard()).mergeQueue : false;
     return queueReportsVerdict(await snap.requiredChecks(), workflows, { mergeQueue });
   },
+  // The repository holds every label of LABELS.md (krizaka-internal#7078). `labels` is absent offline: nothing to prove.
+  "labels-present": async (_check, snap) => {
+    if (!snap.labels) return unread("the labels of the repository");
+    const missing = missingLabels(labelsFor(ownCatalogue(), snap.name), await snap.labels());
+    return verdict(missing.length === 0, `${missing.length} label(s) missing, e.g. ${missing.slice(0, 5).join(", ")}; run the label sync`);
+  },
+  // Each `updates` entry of dependabot.yml names area:deps, type:chore, repo:<repo> and lane:<lane> (krizaka-internal#7078).
+  "dependabot-labels": async (check, snap) => {
+    const path = check.paths.find((p) => snap.paths.includes(p));
+    if (!path) return { ok: false, why: `no ${check.paths[0]}` };
+    const problems = dependabotLabelProblems((await snap.read(path)) ?? "", { repo: snap.name, lane: snap.lane });
+    return verdict(problems.length === 0, `${path}: ${problems.slice(0, 3).join("; ")}`);
+  },
   // Every language of the repository has its formatter declared and run in CI (krizaka-internal#2813): scripts/format-declared.mjs.
   "format-declared": async (_check, snap) => formatVerdict(snap),
   // Time limits everywhere (krizaka-internal#2007): every workflow job has `timeout-minutes` (a job that only calls a reusable workflow is exempt),
@@ -427,9 +441,8 @@ const CHECKS = {
     return verdict(hits.length === 0, `${hits.length} published file(s) name a departed product, e.g. ${hits.slice(0, 3).join(", ")}`);
   },
 };
+export const CHECK_TYPES = Object.keys(CHECKS);
 
-/** A check's pattern: `pattern`, or `patternBase64` when the words it looks for must not be spelled in the registry itself
-    (the names of the products that left the org, krizaka/.github#413). */
 /** The family pins of a snapshot that are behind what is published. */
 export async function lateOf(snap, { ecosystems, graceDays = 7 } = {}) {
   const pins = await pinsOf(snap, ecosystems);
@@ -448,6 +461,8 @@ export async function versionsReport(snapshots) {
   return out;
 }
 
+/** A check's pattern: `pattern`, or `patternBase64` when the words it looks for must not be spelled in the registry itself
+    (the names of the products that left the org, krizaka/.github#413). */
 export function patternOf(check) {
   return check.pattern ?? (check.patternBase64 ? Buffer.from(check.patternBase64, "base64").toString("utf8") : undefined);
 }

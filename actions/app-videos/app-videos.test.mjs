@@ -92,6 +92,23 @@ test("publish transcodes, uploads, writes the manifest and never prints the key"
   assert.ok(!lines.join("\n").includes("test-key-value"));
 });
 
+test("the manifest names the pull zone the clips were uploaded to", async () => {
+  const published = async (env) => {
+    const d = mkdtempSync(join(tmpdir(), "av-"));
+    writeFileSync(join(d, "web-binder.webm"), "raw");
+    const manifestFile = join(d, "app-videos.json");
+    const lines = [];
+    const run = (bin, args) => (bin === "ffprobe" ? "5\n" : (writeFileSync(args.at(-1), "out"), ""));
+    const fetchImpl = async () => ({ ok: true, status: 200, json: async () => [] });
+    await publish({ product: "verikora", inputs: [d], manifestFile, env: { MEDIA_STORAGE_API_KEY: "test-key-value", MEDIA_STORAGE_ZONE: "z", ...env }, run, log: (l) => lines.push(l), fetchImpl });
+    return { cdn: JSON.parse(readFileSync(manifestFile, "utf8")).cdn, sent: lines.filter((l) => l.startsWith("sent")) };
+  };
+  const other = await published({ MEDIA_CDN_HOSTNAME: "cdn.example" });
+  assert.equal(other.cdn, "https://cdn.example");
+  assert.ok(other.sent.every((l) => new URL(l.match(/https:\/\/\S+/)[0]).host === "cdn.example"), "the same host as the lines it logs");
+  assert.equal((await published({})).cdn, "https://krizaka-assets.b-cdn.net");
+});
+
 test("credentials are required and named", () => {
   assert.throws(() => loadConfig({}), /MEDIA_STORAGE_API_KEY is not set/);
   assert.equal(loadConfig({ MEDIA_STORAGE_API_KEY: "k", MEDIA_STORAGE_ZONE: "z" }).pullZone, "krizaka-assets.b-cdn.net");

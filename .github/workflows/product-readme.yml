@@ -12,12 +12,7 @@ on:
   workflow_call:
     inputs:
       repo:
-        description: The repository's name in repos.json (defaults to product input or github.event.repository.name)
-        required: false
-        type: string
-        default: ""
-      product:
-        description: Deprecated alias for repo (kept for backward compatibility)
+        description: The repository's name in repos.json (defaults to github.event.repository.name)
         required: false
         type: string
         default: ""
@@ -59,13 +54,13 @@ jobs:
             profile/products.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
       - name: The generated blocks are current and the template sections are there
         env:
-          REPO: ${{ inputs.repo || inputs.product || github.event.repository.name }}
+          REPO: ${{ inputs.repo || github.event.repository.name }}
           SCHEMA: ${{ inputs.schema }}
           README: ${{ inputs.readme }}
         run: node .org/scripts/product-readme.mjs --check --repo "$REPO" --schema "$SCHEMA" --readme "$README"

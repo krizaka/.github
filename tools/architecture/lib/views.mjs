@@ -7,7 +7,6 @@ const byString = (a, b) => Number(a > b) - Number(a < b);
 const ISSUE = /^(?:krizaka\/)?([\w.-]+)#(\d+)$/;
 const ADR = /^(?:([\w.-]+)\s+)?(ADR-\d+)$/i;
 const GH = "https://github.com/krizaka";
-export const LEVELS = { c1: "c1", c2: "c2" };
 
 /** The address of an ADR (`ADR-022` in krizaka/.github, `sovkora ADR-073` in sovkora), from the files of that repository. */
 export function adrUrl(ref, paths) {

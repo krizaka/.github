@@ -270,7 +270,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (merge queue reuses a proven pull-request run, krizaka-internal#4840; runs listed without the status filter)
+    uses: krizaka/.github/.github/workflows/changes.yml@6dede84de0530a554394b95b88b60e47646e7e17 # main (merge queue reuses a proven pull-request run, krizaka-internal#4840; runs listed without the status filter)
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -282,7 +282,7 @@ jobs:
     if: ${{ inputs.container }}
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (merge queue reuses a proven pull-request run, krizaka-internal#4840; runs listed without the status filter)
+    uses: krizaka/.github/.github/workflows/changes.yml@6dede84de0530a554394b95b88b60e47646e7e17 # main (merge queue reuses a proven pull-request run, krizaka-internal#4840; runs listed without the status filter)
     with:
       # What can break an image build whatever the caller's `ignore` says: the Dockerfile and .dockerignore, the manifests and
       # lockfiles the install COPYs, the workspace definition. Any other path a COPY names is covered by `relevant: .` of the main gate
@@ -297,7 +297,7 @@ jobs:
     if: ${{ inputs.e2e-script != '' }}
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main (merge queue reuses a proven pull-request run, krizaka-internal#4840; runs listed without the status filter)
+    uses: krizaka/.github/.github/workflows/changes.yml@6dede84de0530a554394b95b88b60e47646e7e17 # main (merge queue reuses a proven pull-request run, krizaka-internal#4840; runs listed without the status filter)
     with:
       relevant: ${{ inputs.e2e-relevant }}
       ignore: ${{ inputs.ignore }}
@@ -353,8 +353,6 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     permissions:
       contents: read
-    env:
-      PM: ${{ inputs.package-manager }}
     # The steps are the build pack's (actions/setup, quality, test, build, after-build), in the order and under the conditions
     # they always had: a leg runs only its task's steps (`all`: every step).
     steps:
@@ -363,10 +361,10 @@ jobs:
           persist-credentials: false
 
       # The repository's folders stay clean (docs/standards/repo-layout.md): once per run, on the lint leg.
-      - uses: krizaka/.github/actions/repo-layout@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/repo-layout@6dede84de0530a554394b95b88b60e47646e7e17 # main
         if: ${{ matrix.task == 'all' || matrix.task == 'lint' }}
 
-      - uses: krizaka/.github/actions/setup@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/setup@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           stack: node
           working-directory: ${{ inputs.working-directory }}
@@ -379,7 +377,7 @@ jobs:
           postgres-name: ${{ inputs.postgres-name }}
           free-disk-space: ${{ inputs.free-disk-space }}
 
-      - uses: krizaka/.github/actions/quality@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/quality@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
@@ -398,7 +396,7 @@ jobs:
 
       # Turborepo's local cache (every leg but lint), then the tests: the test leg only. The build leg ran them again from
       # the build pack (2026-10-25) to 2026-10-30, nine minutes of folioviv's critical path (ADR-018, measured).
-      - uses: krizaka/.github/actions/test@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/test@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
@@ -406,14 +404,14 @@ jobs:
           cache-scope: ${{ matrix.task }}
           test-script: ${{ (matrix.task == 'all' || matrix.task == 'test') && inputs.test-script || '' }}
 
-      - uses: krizaka/.github/actions/build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
           next-cache-paths: ${{ (matrix.task == 'all' || matrix.task == 'build') && inputs.next-cache-paths || '' }}
           build-script: ${{ (matrix.task == 'all' || matrix.task == 'build') && inputs.build-script || '' }}
 
-      - uses: krizaka/.github/actions/after-build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/after-build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
@@ -481,14 +479,12 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     permissions:
       contents: read
-    env:
-      PM: ${{ inputs.package-manager }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: krizaka/.github/actions/setup@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/setup@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           stack: node
           working-directory: ${{ inputs.working-directory }}
@@ -500,19 +496,19 @@ jobs:
           postgres-name: ${{ inputs.postgres-name }}
 
       # The Next.js cache only (no build here: the e2e script builds if it must).
-      - uses: krizaka/.github/actions/build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
           next-cache-paths: ${{ inputs.next-cache-paths }}
 
-      - uses: krizaka/.github/actions/after-build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/after-build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
           playwright: ${{ inputs.e2e-browsers }}
 
-      - uses: krizaka/.github/actions/test@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/test@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
@@ -531,10 +527,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
-      - uses: krizaka/.github/actions/dup-check@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/dup-check@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           paths: ${{ inputs.duplication-paths }}
           working-directory: ${{ inputs.working-directory }}
@@ -556,7 +552,7 @@ jobs:
 
       # buildx with the Actions cache (actions/build): layers are restored on every run and written on main only,
       # so a pull request never pays for the export. The image is loaded into the local daemon (never pushed) for the scan and the smoke script.
-      - uses: krizaka/.github/actions/build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           container: "true"
           container-context: ${{ inputs.container-context }}
@@ -591,7 +587,7 @@ jobs:
       # accepted exception in .licence-exceptions.json with a reason and an expiry. Report in the job summary.
       - name: Licence gate
         if: ${{ inputs.container-licence-gate }}
-        uses: krizaka/.github/actions/licence-check@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+        uses: krizaka/.github/actions/licence-check@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           sbom: ${{ runner.temp }}/sbom.cdx.json
 
@@ -610,7 +606,7 @@ jobs:
           trivyignores: ${{ steps.allow.outputs.file }}
 
       # Node (and pnpm) only for a smoke script that needs them; a build-only job needs neither.
-      - uses: krizaka/.github/actions/setup@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/setup@6dede84de0530a554394b95b88b60e47646e7e17 # main
         if: ${{ inputs.container-smoke != '' }}
         with:
           stack: node
@@ -619,7 +615,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
 
-      - uses: krizaka/.github/actions/after-build@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+      - uses: krizaka/.github/actions/after-build@6dede84de0530a554394b95b88b60e47646e7e17 # main
         with:
           working-directory: ${{ inputs.working-directory }}
           package-manager: ${{ inputs.package-manager }}
@@ -652,9 +648,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: |
-          # fail-open until the script is on main (and if it is ever moved): a broken gate never blocks a merge
-          if [ -f scripts/fix-needs-guard.mjs ]; then node scripts/fix-needs-guard.mjs; else echo "::warning::fix-needs-guard.mjs is not on krizaka/.github main yet: skipped"; fi
+        run: node scripts/fix-needs-guard.mjs
 
   # A docs-only change skips the heavy jobs, yet the required « SonarCloud Code Analysis » must still be posted by the SonarCloud app:
   # a light scan (checkout, no build, no tests, no coverage) does it, and its quality gate is real on the changed files (.github#330).
@@ -684,12 +678,13 @@ jobs:
       # Rules review of 2026-11-05: on a pull request only the Security rating blocks (sonar-gate.mjs reads the gate); elsewhere the full gate fails.
       - id: scan
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           projectBaseDir: ${{ inputs.working-directory }}
-          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }}
+          # A merge-queue branch has no PR key: its new code is measured against main, as actions/sonar-scan does (krizaka-internal#7689).
+          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }} ${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}
       - name: Sonar on a pull request, the Security rating only
         if: ${{ github.event_name == 'pull_request' && steps.scan.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -757,12 +752,13 @@ jobs:
       # Rules review of 2026-11-05: on a pull request only the Security rating blocks (sonar-gate.mjs reads the gate); elsewhere the full gate fails.
       - id: scan
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           projectBaseDir: ${{ inputs.working-directory }}
-          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }}
+          # A merge-queue branch has no PR key: its new code is measured against main, as actions/sonar-scan does (krizaka-internal#7689).
+          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }} ${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}
       - name: Sonar on a pull request, the Security rating only
         if: ${{ github.event_name == 'pull_request' && steps.scan.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

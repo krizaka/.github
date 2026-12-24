@@ -1,24 +1,17 @@
 // The post-merge deploy check (krizaka/.github#113 P2-8): a merge to main that starts no deployment within the grace
 // period is reported — and, with `trigger`, deployed with a plain create-deployment. One run looks at every app of the
-// Krizaka team (a few doctl reads, no polling job per merge); the workflow runs it on a short schedule.
+// Krizaka team (a few doctl reads, no polling job per merge). No workflow runs it since krizaka/.github#763: it is a tool
+// an operator runs by hand (`krizaka-deploy watch`); deploy-verify.yml is the per-merge guard.
 import { GuardError } from "./errors.mjs";
-import { assertContext } from "./doctl.mjs";
-import { componentsOf } from "./head.mjs";
+import { assertContext, listApps } from "./doctl.mjs";
+import { readHead } from "./github.mjs";
+import { componentsOf } from "./spec.mjs";
 
 const STARTED_PHASES = new Set(["PENDING_BUILD", "BUILDING", "PENDING_DEPLOY", "DEPLOYING", "ACTIVE", "SUPERSEDED", "ERROR", "CANCELED"]);
 
 /** The head of `branch` and when it was committed. */
 async function headOf(repo, branch, { fetch, env }) {
-  const auth = env.GITHUB_TOKEN || env.GH_TOKEN;
-  const headers = { accept: "application/vnd.github+json", "user-agent": "krizaka-deploy", ...(auth ? { authorization: `Bearer ${auth}` } : {}) };
-  let res;
-  try {
-    res = await fetch(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(branch)}`, { headers, signal: AbortSignal.timeout(15_000) });
-  } catch (error) {
-    throw new GuardError("commit", `cannot read the head of ${repo}@${branch}: ${error.message}`);
-  }
-  if (res.status !== 200) throw new GuardError("commit", `cannot read the head of ${repo}@${branch} (GitHub answered ${res.status})`);
-  const body = await res.json();
+  const body = await (await readHead(repo, branch, { fetch, env, accept: "application/vnd.github+json" })).json();
   const date = Date.parse(body?.commit?.committer?.date ?? "");
   if (!/^[0-9a-f]{40}$/.test(body?.sha ?? "") || Number.isNaN(date)) throw new GuardError("commit", `GitHub's answer for ${repo}@${branch} has no sha or date`);
   return { sha: body.sha, at: date };
@@ -104,7 +97,7 @@ export async function watch(options, deps) {
   const { doctl, fetch = globalThis.fetch, now = Date.now, log = console.log, env = process.env, argv = [] } = deps;
   assertContext({ env, argv });
   await doctl.assertTeam();
-  const apps = JSON.parse((await doctl.run(["apps", "list", "-o", "json"])) || "[]");
+  const apps = await listApps(doctl);
   const report = { ok: [], waiting: [], missing: [], failed: [], manual: [] };
   for (const app of apps.filter((a) => !only.length || only.includes(a?.spec?.name))) {
     const seen = new Set();

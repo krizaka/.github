@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { deploy, waitActive, commitsOf, rollbackNote } from "../lib/deploy.mjs";
 import { GuardError } from "../lib/errors.mjs";
+import { COMPONENT_KINDS, componentsOf } from "../lib/spec.mjs";
 import { SHA, APP_ID, baseConfig, fakeDoctl, fakeFetch, head, ROBOTS_ON } from "./helpers.mjs";
 
 const site = (sha = SHA) => fakeFetch({ "/api/health": { status: 200 }, "/robots.txt": { body: ROBOTS_ON }, ...head(sha) });
@@ -159,4 +160,10 @@ test("the krizaka-blog wipe: a spec whose secret is written 'unset' still sends 
   const update = calls.find((c) => c.args[1] === "update");
   assert.match(update.input, /EV\[1:ciphertext-a\]/, "the live encrypted secret survives the apply");
   assert.doesNotMatch(update.input, /"unset"/, "the placeholder is never sent");
+});
+
+test("a deployment's components are read services, static sites, workers, jobs, functions; a spec's are walked services, workers, jobs, static sites, functions", () => {
+  const all = { functions: [{ name: "f" }], jobs: [{ name: "j" }], workers: [{ name: "w" }], static_sites: [{ name: "s" }], services: [{ name: "v" }] };
+  assert.deepEqual(componentsOf(all).map((c) => c.name), ["v", "s", "w", "j", "f"]);
+  assert.deepEqual(COMPONENT_KINDS, ["services", "workers", "jobs", "static_sites", "functions"]);
 });

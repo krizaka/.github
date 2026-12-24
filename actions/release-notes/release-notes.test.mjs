@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { entriesFrom, nextTag, noDash, parseTitle, releaseNote, renderBody } from "./release-notes.mjs";
 
 const pr = (title, body = "", n = 1) => ({ title, body, html_url: `https://github.com/krizaka/verikora/pull/${n}` });
@@ -54,3 +58,17 @@ test("renderBody gives both languages, counts and one bullet per change with its
 });
 
 test("noDash", () => assert.equal(noDash("a — b—c"), "a: b-c"));
+
+// « Am I the entry point » compared import.meta.url with a hand-built `file://` string: in a path with a space (or any character a
+// URL encodes) the two differ, `main` never ran, and the step ended green having done nothing.
+test("the script runs from a path with a space", () => {
+  const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "release-notes-"))), "a folder");
+  mkdirSync(dir);
+  cpSync(new URL("./release-notes.mjs", import.meta.url), join(dir, "release-notes.mjs"));
+  // GitHub as a stub: no release yet, no merged pull request.
+  writeFileSync(join(dir, "github.mjs"), 'globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes("/search/") ? { items: [] } : []));\n');
+  const env = { PATH: process.env.PATH, GH_TOKEN: "t", GITHUB_REPOSITORY: "krizaka/example", GITHUB_SHA: "a".repeat(40) };
+  const run = spawnSync(process.execPath, ["--import", "./github.mjs", join(dir, "release-notes.mjs")], { cwd: dir, env, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /release-notes: nothing but housekeeping since the last release, no release/, "main ran");
+});

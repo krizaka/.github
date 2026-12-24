@@ -29,6 +29,20 @@ test("caller-permissions: the job that grants contents: read, or write, passes; 
   ]) assert.deepEqual(await callerPermissionProblems("c.yml", caller(top, job), reusable), [], top + job);
 });
 
+// One YAML construct, one reader (krizaka-internal#7945, STD-01): the flow map the standards recommend (docs/standards/ci-and-deploy.md,
+// `permissions: { contents: read, actions: read }`) was read as « grants nothing » on the caller side and « asks nothing » on the called side.
+test("a flow-style permissions map is read on the caller side and on the called side", async () => {
+  const flow = "    permissions: { contents: write, pull-requests: write } # opens the bump PR\n";
+  assert.deepEqual(shapeOf(caller("permissions: {}\n", flow)).jobs[0].perms, { contents: "write", "pull-requests": "write" });
+  const writes = async () => CALLEE.replace("    permissions:\n      contents: read\n", "    permissions: { contents: write }\n");
+  assert.deepEqual(askedBy(await writes()), { contents: "write" });
+  assert.deepEqual(await callerPermissionProblems("c.yml", caller("permissions: {}\n", flow), writes), []);
+  assert.deepEqual(shapeOf(caller("permissions: { contents: read }\n", "")).top, { contents: "read" });
+  const refused = await callerPermissionProblems("c.yml", caller("permissions: { contents: read }\n", ""), writes);
+  assert.equal(refused.length, 1);
+  assert.match(refused[0], /asks contents: write, but grants contents: read/);
+});
+
 test("caller-permissions: a job-level grant replaces the workflow-level one, so a job that grants nothing is refused whatever the top says", async () => {
   const text = caller("permissions:\n  contents: read\n", "    permissions: {}\n");
   assert.equal((await callerPermissionProblems("c.yml", text, reusable)).length, 1);

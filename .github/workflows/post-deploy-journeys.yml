@@ -1,12 +1,12 @@
 # The critical journeys against the DEPLOYED site (krizaka-internal#1939), dev and prod: a product calls it from a `workflow_run` of
 # its deploy (or a schedule) with the deployed URL. Demo personas only (the seed cast, never a real account), test-mode payments only
 # (a live key is refused). A missing credential FAILS the run: it never prints « nothing checked » and stays green. Red opens or
-# updates ONE issue per product, environment and lane in krizaka-internal (a comment when it is already open).
+# updates ONE issue per product and environment in krizaka-internal (actions/alert-issue: a comment when it is open, reopened when closed).
 #
 #   post-deploy-journeys:
 #     if: ${{ github.event.workflow_run.conclusion == 'success' }}
 #     uses: krizaka/.github/.github/workflows/post-deploy-journeys.yml@<sha> # main
-#     permissions: { contents: read, issues: write }
+#     permissions: { contents: read }
 #     with:
 #       product: folioviv
 #       lane: folioviv
@@ -116,7 +116,7 @@ jobs:
           persist-credentials: false
           path: ${{ github.workspace }}/.org-tools
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           package-manager-cache: false
@@ -174,24 +174,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - id: alert-app
-        if: ${{ failure() }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: krizaka-internal
-          permission-issues: write
-
-      - name: Open or update the internal issue (one per product, environment and lane; never a public one)
+      - name: The alert (title, key, body)
+        id: alert
         if: ${{ failure() }}
         env:
-          GH_TOKEN: ${{ steps.alert-app.outputs.token }}
           LANE: ${{ inputs.lane }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="${GITHUB_REPOSITORY#*/} · fix(journeys): post-deploy journeys red: ${PRODUCT} ${TARGET}"
+          {
+            echo "title=${GITHUB_REPOSITORY#*/} · fix(journeys): post-deploy journeys red: ${PRODUCT} ${TARGET}"
+            echo "key=post-deploy-journeys/${PRODUCT}/${TARGET}"
+            echo "labels=repo:${GITHUB_REPOSITORY#*/},lane:${LANE},type:fix"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "The critical journeys failed against \`${SITE}\` (${TARGET}, lane ${LANE}): ${RUN_URL}"
             echo
@@ -199,6 +193,14 @@ jobs:
             tail -c 5000 "${RUNNER_TEMP}/journeys.log" 2>/dev/null || echo "no log"
             echo '```'
           } > "${RUNNER_TEMP}/body.md"
-          n=$(gh api "repos/krizaka/krizaka-internal/issues?state=open&per_page=100" --jq ".[] | select(.title == \"${title}\" and (.pull_request | not)) | .number" 2>/dev/null | head -1 || true)
-          if [ -n "${n}" ]; then gh api "repos/krizaka/krizaka-internal/issues/${n}/comments" -F body=@"${RUNNER_TEMP}/body.md"
-          else gh api "repos/krizaka/krizaka-internal/issues" -f title="${title}" -f "labels[]=repo:${GITHUB_REPOSITORY#*/}" -f "labels[]=lane:${LANE}" -f "labels[]=type:fix" -F body=@"${RUNNER_TEMP}/body.md"; fi
+
+      - name: File the alert in krizaka-internal (one per product and environment; never a public issue)
+        if: ${{ failure() }}
+        uses: krizaka/.github/actions/alert-issue@6dede84de0530a554394b95b88b60e47646e7e17 # main
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          title: ${{ steps.alert.outputs.title }}
+          body-file: ${{ runner.temp }}/body.md
+          labels: ${{ steps.alert.outputs.labels }}
+          alert-key: ${{ steps.alert.outputs.key }}

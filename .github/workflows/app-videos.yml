@@ -13,7 +13,12 @@
 #       artifacts: |
 #         maestro-e2e        # Maestro: `startRecording: android-documents` … `stopRecording` (files named <platform>-<flow>.mp4)
 #         showcase-web       # Playwright: video of a showcase journey, saved as web-<flow>.webm
-#     secrets: inherit       # the org secrets MEDIA_STORAGE_API_KEY, MEDIA_STORAGE_ZONE, MEDIA_STORAGE_ENDPOINT, MEDIA_CDN_HOSTNAME
+#     secrets:               # by name: the org secrets of the media storage, and the key of the app that opens the pull request
+#       MEDIA_STORAGE_API_KEY: ${{ secrets.MEDIA_STORAGE_API_KEY }}
+#       MEDIA_STORAGE_ZONE: ${{ secrets.MEDIA_STORAGE_ZONE }}
+#       MEDIA_STORAGE_ENDPOINT: ${{ secrets.MEDIA_STORAGE_ENDPOINT }}
+#       MEDIA_CDN_HOSTNAME: ${{ secrets.MEDIA_CDN_HOSTNAME }}
+#       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 #
 # What it does: downloads the artifacts, transcodes (webm + mp4 + poster, <= 30 s, no audio), uploads to Bunny under
 # sites/<product>/download/<platform>-<flow>.<hash>.<ext> (hashed, immutable), merges the manifest and opens (or
@@ -70,7 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
       - name: Artifact names
@@ -86,7 +91,6 @@ jobs:
             i=$((i + 1))
             echo "n$i=$name" >> "$GITHUB_OUTPUT"
           done <<< "$ARTIFACTS"
-          echo "count=$i" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ steps.names.outputs.n1 != '' }}
         with:
@@ -103,7 +107,7 @@ jobs:
           name: ${{ steps.names.outputs.n3 }}
           path: recordings/3
       - name: Transcode, upload, manifest
-        uses: krizaka/.github/actions/app-videos@70d5ed78df30f9dfb955144a742f80287c46a35c # main (sites/<product>/download, Bunny layout v2)
+        uses: krizaka/.github/actions/app-videos@6dede84de0530a554394b95b88b60e47646e7e17 # main (sites/<product>/download, Bunny layout v2)
         with:
           product: ${{ inputs.product }}
           inputs: recordings
@@ -140,7 +144,7 @@ jobs:
           git commit -q -m "chore(media): $PRODUCT download videos, recorded by the e2e tests" -m "Automated by krizaka/.github app-videos (krizaka/.github#315)."
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$branch"
           if [ -z "$(gh pr list --repo "$REPO" --head "$branch" --json number -q '.[0].number')" ]; then
-            body="$(printf '%s\n\n%s\n' "The download page's videos, re-recorded by the e2e tests on main and uploaded to Bunny (hashed, immutable). Only the manifest changes. Old objects are listed in the run's log, never deleted." '🤖 Generated with [Claude Code](https://claude.com/claude-code)')"
+            body="The download page's videos, re-recorded by the e2e tests on main and uploaded to Bunny (hashed, immutable). Only the manifest changes. Old objects are listed in the run's log, never deleted."
             gh pr create --repo "$REPO" --head "$branch" --base main \
               --title "chore(media): $PRODUCT download videos (recorded by the e2e tests)" --body "$body"
           fi

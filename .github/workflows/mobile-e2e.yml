@@ -24,6 +24,9 @@
 #             `setup-command` (the backend, if any); the pinned Maestro CLI (sha256-checked); an emulator with KVM
 #             (reactivecircus/android-emulator-runner, SHA-pinned); the flows of `flows-directory`; the screenshots,
 #             the screen recording and the JUnit report are uploaded as artifacts, always.
+#             After the flows, every `takeScreenshot` name of the flows selected by the tags (sub-flows included) must have its
+#             PNG: a missing one fails the job and is named; the job summary lists the captures. No image baseline.
+#             `animations: true` (showcases only) keeps the animation scales at 1; `retention-days` (default 90) keeps the artifact.
 #   gate      ALWAYS reports: `mobile-e2e / gate`. It is never skipped to get green: a failed or cancelled flow run fails it.
 #
 # The demo account: its address is `demo-email` (or the secret), its password the secret or, without one, a random value made
@@ -35,7 +38,10 @@
 # then `app-videos.yml` collects the artifact. It can never block `mobile-e2e / gate`.
 #
 # Flows tagged `manual` (a paid engine run, a system picker) do not run here; tag a flow `manual` instead of deleting it.
-# iOS (macos-latest, on main and on PRs labelled `ios`) is a second, optional job, not part of this file yet.
+# iOS (`ios: true`): a second, optional job `ios` on a hosted Mac, on main and on PRs labelled `ios` only (never a merge-queue entry,
+# never every PR: a Mac costs about ten times Linux once a repository is private). It builds an unsigned simulator app (Expo prebuild,
+# xcodebuild, Xcode 26 or later), runs the flows of `ios-include-tags`, the capture check, and uploads `maestro-e2e-ios`.
+# It is not in `gate` and not a required check until it has been green on main for a while. Xcode 27 simulators need Maestro 2.12.0.
 name: mobile-e2e
 
 on:
@@ -117,10 +123,6 @@ on:
         description: "changes.yml: JavaScript RegExp, a changed file matching it never needs the job."
         type: string
         default: '^\.changeset/|^(LICENSE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\.md)?$|^\.github/(ISSUE_TEMPLATE/|pull_request_template\.md$|FUNDING\.yml$|dependabot\.yml$)'
-      maestro-version:
-        description: "Maestro CLI version (its sha256 is pinned in this file; change both together)."
-        type: string
-        default: "2.11.0"
       flow-attempts:
         description: "How many times a flow that failed is run (1 = no retry). Only the failed flows are run again, each must pass: an emulator on a shared runner drops a flow now and then (a cold start, a dialog), a real regression fails every attempt."
         type: number
@@ -133,6 +135,26 @@ on:
         description: "Record the whole run with screenrecord. false for a showcase flow that records itself (startRecording): two recorders on one emulator fight."
         type: boolean
         default: true
+      retention-days:
+        description: "Days the artifact (screenshots, recording, JUnit report) is kept."
+        type: number
+        default: 90
+      animations:
+        description: "true keeps the Android animation scales at 1 and leaves the emulator runner's disable-animations off. For showcases only (motion is filmed): flows stay stable without it."
+        type: boolean
+        default: false
+      ios:
+        description: "Also run the flows on an iPhone simulator (a hosted Mac), on main and on pull requests labelled `ios`. Not part of the gate."
+        type: boolean
+        default: false
+      ios-include-tags:
+        description: "Maestro tags to run on iOS (e.g. a signed-out flow); empty: all but the excluded ones."
+        type: string
+        default: ""
+      ios-setup-command:
+        description: "Bash run from the repository root before the simulator flows (the Android setup starts Postgres in Docker, so it is not reused). Gets the demo account variables."
+        type: string
+        default: ""
       timeout-minutes:
         description: "Timeout of the heavy job."
         type: number
@@ -149,6 +171,115 @@ on:
         description: "success or failure: the gate's verdict."
         value: ${{ jobs.gate.outputs.result }}
 
+env:
+  # The Maestro CLI both jobs install, and the sha256 of its maestro.zip (GitHub release digest): change both together.
+  # 2.11.0 fits an Xcode 26 simulator; an Xcode 27 simulator needs 2.12.0 and its new sha256.
+  MAESTRO_VERSION: "2.11.0"
+  MAESTRO_SHA256: 5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
+  # The capture check, shared by the Android and the iOS jobs: written to a file by each.
+  CHECK_CAPTURES_PY: |
+    """Every takeScreenshot of the selected flows (sub-flows included) must have its PNG.
+
+    usage: check-captures.py FLOWS_DIR SCREENSHOTS_DIR EXCLUDE_TAGS INCLUDE_TAGS [SUMMARY_FILE]
+    Appends a markdown table to SUMMARY_FILE (or prints it); an `::error::` line names each missing capture; exit 1 when one is missing.
+    """
+    import os, sys
+
+    def unquote(value):
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            return value[1:-1]
+        return value
+
+    def split_tags(text):
+        return {t for t in text.replace(",", " ").split() if t}
+
+    def read_flow(path):
+        """(tags, captures, sub-flow paths) of one flow file."""
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        head, _, body = text.partition("\n---")
+        tags, in_tags = set(), False
+        for raw in head.splitlines():
+            line = raw.strip()
+            if line.startswith("tags:"):
+                rest = line[5:].strip().strip("[]")
+                tags |= {unquote(t) for t in rest.split(",") if t.strip()}
+                in_tags = rest == ""
+            elif in_tags and line.startswith("- "):
+                tags.add(unquote(line[2:]))
+            elif line and not line.startswith("#"):
+                in_tags = False
+        captures, subflows, pending = [], [], None
+        for raw in body.splitlines():
+            line = raw.strip()
+            if line.startswith("- "):
+                line, pending = line[2:].strip(), None
+            for key, sink, field in (("takeScreenshot", captures, "path"), ("runFlow", subflows, "file")):
+                if line.startswith(key + ":"):
+                    value = unquote(line[len(key) + 1:])
+                    if value:
+                        sink.append(value)
+                    else:
+                        pending = (sink, field)
+            if pending and line.startswith(pending[1] + ":"):
+                pending[0].append(unquote(line[len(pending[1]) + 1:]))
+                pending = None
+        return tags, captures, [os.path.join(os.path.dirname(path), f) for f in subflows]
+
+    def captures_of(path, seen):
+        """Capture names of a flow and of its sub-flows, in order, each file once."""
+        if path in seen or not os.path.isfile(path):
+            return []
+        seen.add(path)
+        _, own, subflows = read_flow(path)
+        return own + [name for sub in subflows for name in captures_of(sub, seen)]
+
+    def selected_flows(flows, exclude, include):
+        for name in sorted(os.listdir(flows)):
+            path = os.path.join(flows, name)
+            if not name.endswith((".yaml", ".yml")) or name == "config.yaml" or not os.path.isfile(path):
+                continue
+            tags = read_flow(path)[0]
+            if tags & exclude or (include and not tags & include):
+                continue
+            yield path
+
+    def png_files(screenshots):
+        found = set()
+        for root, _, names in os.walk(screenshots):
+            for name in names:
+                if name.endswith(".png"):
+                    found.add(os.path.relpath(os.path.join(root, name), screenshots))
+                    found.add(name)
+        return found
+
+    def main(flows, screenshots, exclude, include, summary=None):
+        present = png_files(screenshots)
+        rows, missing = [], 0
+        for path in selected_flows(flows, split_tags(exclude), split_tags(include)):
+            flow = os.path.relpath(path, flows)
+            for name in captures_of(path, set()):
+                if "${" in name:
+                    rows.append(f"| `{name}` | `{flow}` | not checked (a variable) |")
+                    continue
+                png = name if name.endswith(".png") else name + ".png"
+                ok = png in present
+                missing += 0 if ok else 1
+                rows.append(f"| `{name}` | `{flow}` | {'present' if ok else 'MISSING'} |")
+                if not ok:
+                    print(f"::error::the capture '{name}' of the flow {flow} has no PNG")
+        table = "\n".join(["### Captures", "| capture | flow | PNG |", "| --- | --- | --- |", *rows]) if rows else "### Captures\nNo selected flow takes a screenshot."
+        if summary:
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write(table + "\n")
+        else:
+            print(table)
+        return 1 if missing else 0
+
+    if __name__ == "__main__":
+        sys.exit(main(*sys.argv[1:6]))
+
 permissions:
   contents: read
 
@@ -157,7 +288,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@70d5ed78df30f9dfb955144a742f80287c46a35c # main
+    uses: krizaka/.github/.github/workflows/changes.yml@6dede84de0530a554394b95b88b60e47646e7e17 # main
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -216,7 +347,7 @@ jobs:
         with:
           package_json_file: ${{ inputs.lockfile-directory || inputs.app-directory }}/package.json
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.package-manager }}
@@ -268,14 +399,9 @@ jobs:
         run: bash -eo pipefail -c "$SETUP"
 
       - name: Maestro CLI (pinned, sha256-checked)
-        env:
-          MAESTRO_VERSION: ${{ inputs.maestro-version }}
         run: |
-          # sha256 of maestro.zip of cli-2.11.0 (GitHub release digest); bump the version and this line together.
-          expected=5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-          [ "$MAESTRO_VERSION" = "2.11.0" ] || { echo "::error::no sha256 pinned for Maestro $MAESTRO_VERSION"; exit 1; }
-          curl --proto "=https" --tlsv1.2 -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
-          echo "$expected  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
+          curl --proto "=https" --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
           echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
 
@@ -343,6 +469,9 @@ jobs:
                           print(path)
           PY
 
+      - name: The capture check helper
+        run: printf '%s\n' "$CHECK_CAPTURES_PY" > "$RUNNER_TEMP/check-captures.py"
+
       - name: The run script
         run: |
           mkdir -p "$OUT/screenshots" "$OUT/video"
@@ -355,7 +484,10 @@ jobs:
             sleep 2
           done
           # Animations off (the emulator action does it too; made certain here, the flows must not depend on it).
-          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0 || true; done
+          # `animations: true` (a showcase) leaves the three scales at 1.
+          if [ "$ANIMATIONS" != "true" ]; then
+            for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0 || true; done
+          fi
           # A slow emulator makes system apps "not respond": that dialog would cover the app and fail every assertion.
           adb shell settings put global hide_error_dialogs 1 || true
           adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null || true
@@ -436,6 +568,7 @@ jobs:
           LOCALE: ${{ inputs.locale }}
           FLOW_ATTEMPTS: ${{ inputs.flow-attempts }}
           SCREEN_RECORDING: ${{ inputs.screen-recording }}
+          ANIMATIONS: ${{ inputs.animations }}
         with:
           api-level: ${{ inputs.android-api-level }}
           target: google_apis
@@ -443,10 +576,18 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
-          disable-animations: true
+          disable-animations: ${{ !inputs.animations }}
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash "$RUNNER_TEMP/e2e-run.sh"
+
+      - name: Every named capture has its PNG
+        env:
+          FLOWS_DIR: ${{ inputs.flows-directory }}
+          EXCLUDE_TAGS: ${{ inputs.exclude-tags }}
+          INCLUDE_TAGS: ${{ inputs.include-tags }}
+        run: |
+          python3 "$RUNNER_TEMP/check-captures.py" "$GITHUB_WORKSPACE/$APP_DIR/$FLOWS_DIR" "$OUT/screenshots" "$EXCLUDE_TAGS" "$INCLUDE_TAGS" "$GITHUB_STEP_SUMMARY"
 
       - name: Scrub the demo account from the reports
         if: ${{ always() }}
@@ -479,7 +620,152 @@ jobs:
           name: ${{ inputs.artifact-name }}
           path: e2e-out
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: ${{ inputs.retention-days }}
+
+  ios:
+    name: Maestro (iOS)
+    needs: changes
+    if: ${{ !cancelled() && inputs.ios && needs.changes.outputs.code != 'false' && (github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'ios')) }}
+    runs-on: macos-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    env:
+      PM: ${{ inputs.package-manager }}
+      APP_DIR: ${{ inputs.app-directory }}
+      OUT: ${{ github.workspace }}/e2e-out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The demo account (masked, never printed)
+        env:
+          SECRET_EMAIL: ${{ secrets.DEMO_ACCOUNT_EMAIL }}
+          SECRET_PASSWORD: ${{ secrets.DEMO_ACCOUNT_PASSWORD }}
+          INPUT_EMAIL: ${{ inputs.demo-email }}
+        run: |
+          case "$PM" in npm|pnpm) ;; *) echo "::error::package-manager must be npm or pnpm, got '$PM'"; exit 1 ;; esac
+          email="${SECRET_EMAIL:-$INPUT_EMAIL}"
+          password="${SECRET_PASSWORD:-}"
+          if [ -z "$password" ]; then password="$(openssl rand -hex 16)"; fi
+          if [ -z "$email" ]; then echo "::error::no demo account: set the demo-email input or the DEMO_ACCOUNT_EMAIL secret"; exit 1; fi
+          echo "::add-mask::$email"
+          echo "::add-mask::$password"
+          {
+            echo "DEMO_ACCOUNT_EMAIL=$email"
+            echo "DEMO_ACCOUNT_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      - name: The build environment
+        env:
+          APP_ENV: ${{ inputs.env }}
+        run: |
+          # KEY=VALUE lines only; anything else is refused rather than guessed.
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            case "$line" in \#*) continue ;; *) ;; esac
+            if ! printf '%s' "$line" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*=[^[:cntrl:]]*$'; then
+              echo "::error::env: not a KEY=VALUE line"; exit 1
+            fi
+            printf '%s\n' "$line" >> "$GITHUB_ENV"
+          done <<< "$APP_ENV"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: ${{ inputs.package-manager == 'pnpm' }}
+        with:
+          package_json_file: ${{ inputs.lockfile-directory || inputs.app-directory }}/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.package-manager }}
+          cache-dependency-path: ${{ inputs.lockfile-directory || inputs.app-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
+
+      - name: Install
+        env:
+          INSTALL: ${{ inputs.install-command }}
+          LOCK_DIR: ${{ inputs.lockfile-directory || inputs.app-directory }}
+        run: |
+          if [ -n "$INSTALL" ]; then bash -eo pipefail -c "$INSTALL"
+          elif [ "$PM" = pnpm ]; then pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+          else (cd "$LOCK_DIR" && npm ci --ignore-scripts --prefer-offline --no-audit --no-fund); fi
+
+      - name: Prebuild (iOS)
+        working-directory: ${{ inputs.app-directory }}
+        run: |
+          if [ "$PM" = pnpm ]; then pnpm exec expo prebuild --platform ios --no-install --clean
+          else npx expo prebuild --platform ios --no-install --clean; fi
+
+      - name: Build the simulator app (unsigned, Xcode 26 or later)
+        working-directory: ${{ inputs.app-directory }}/ios
+        run: |
+          major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')"
+          [ "${major:-0}" -ge 26 ] || { echo "::error::Xcode 26 or later is needed, got ${major:-none}"; exit 1; }
+          workspace="$(find . -maxdepth 1 -name "*.xcworkspace" | head -1)"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild build -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 40
+
+      - name: Backend and demo data
+        if: ${{ inputs.ios-setup-command != '' }}
+        env:
+          SETUP: ${{ inputs.ios-setup-command }}
+        run: bash -eo pipefail -c "$SETUP"
+
+      - name: Maestro CLI (pinned, sha256-checked)
+        run: |
+          curl --proto "=https" --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
+          echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Simulator and flows
+        env:
+          FLOWS_DIR: ${{ inputs.flows-directory }}
+          APP_ENV: ${{ inputs.env }}
+          EXCLUDE_TAGS: ${{ inputs.exclude-tags }}
+          INCLUDE_TAGS: ${{ inputs.ios-include-tags }}
+        run: |
+          mkdir -p "$OUT/screenshots"
+          udid="$(xcrun simctl list devices available | sed -n 's/.*iPhone.* (\([0-9A-F-]\{36\}\)) (Shutdown).*/\1/p' | head -1)"
+          [ -n "$udid" ] || { echo "::error::no iPhone simulator is available"; exit 1; }
+          # One booted simulator: Maestro picks it without a device flag.
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          app="$(find "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)"
+          xcrun simctl install "$udid" "$app"
+          args=(--format junit --output "$OUT/junit.xml" --test-output-dir "$OUT/screenshots" -e "PERSONA_EMAIL=$DEMO_ACCOUNT_EMAIL" -e "PERSONA_PASSWORD=$DEMO_ACCOUNT_PASSWORD")
+          [ -n "$EXCLUDE_TAGS" ] && args+=(--exclude-tags "$EXCLUDE_TAGS")
+          [ -n "$INCLUDE_TAGS" ] && args+=(--include-tags "$INCLUDE_TAGS")
+          while IFS= read -r line; do
+            [ -n "$line" ] && args+=(-e "$line")
+          done <<< "$APP_ENV"
+          (cd "$OUT/screenshots" && maestro test "${args[@]}" "$GITHUB_WORKSPACE/$APP_DIR/$FLOWS_DIR")
+
+      - name: Every named capture has its PNG
+        env:
+          FLOWS_DIR: ${{ inputs.flows-directory }}
+          EXCLUDE_TAGS: ${{ inputs.exclude-tags }}
+          INCLUDE_TAGS: ${{ inputs.ios-include-tags }}
+        run: |
+          printf '%s\n' "$CHECK_CAPTURES_PY" > "$RUNNER_TEMP/check-captures.py"
+          python3 "$RUNNER_TEMP/check-captures.py" "$GITHUB_WORKSPACE/$APP_DIR/$FLOWS_DIR" "$OUT/screenshots" "$EXCLUDE_TAGS" "$INCLUDE_TAGS" "$GITHUB_STEP_SUMMARY"
+
+      - name: Scrub the demo account from the reports
+        if: ${{ always() }}
+        run: |
+          [ -d "$OUT" ] || exit 0
+          grep -rIl -F -e "$DEMO_ACCOUNT_PASSWORD" "$OUT" 2>/dev/null | while IFS= read -r f; do
+            P="$DEMO_ACCOUNT_PASSWORD" perl -0pi -e 's/\Q$ENV{P}\E/***/g' "$f"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: maestro-e2e-ios
+          path: e2e-out
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.retention-days }}
 
   gate:
     name: gate

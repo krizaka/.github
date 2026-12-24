@@ -16,7 +16,6 @@
 //   node scripts/profile-readme.mjs --print    # print the block, write nothing
 //
 // GH_TOKEN (the GitHub App token in CI; it needs Packages: read for the Java versions) is read from the environment.
-import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

@@ -1,11 +1,12 @@
 # Dependabot — the Krizaka model (monthly, quiet; DEPS 2026-10-13). This file is the template for every repository.
-# Once a month (the 1st, 06:00 Paris), ONE grouped pull request per ecosystem, at most one open per ecosystem.
+# Once a month (the 1st, 06:00 in Montréal), ONE grouped pull request per ecosystem, at most one open per ecosystem.
 # Security fixes stay on and arrive grouped apart. It also keeps the supply-chain pins fresh (actions by SHA, images by
 # digest): docs/standards/supply-chain.md.
 version: 2
 updates:
+  # `/` is .github/workflows; the composite actions and the starter workflows pin actions too, each in its own folder.
   - package-ecosystem: github-actions
-    directories: ["/"]
+    directories: ["/", "/actions/*", "/workflow-templates"]
     cooldown:
       default-days: 7
     schedule:
@@ -17,7 +18,7 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "ci(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1
 
   # krizaka-deploy's one runtime dependency (the YAML parser), locked in deploy/package-lock.json.
@@ -34,7 +35,7 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1
 
   # The architecture tool's dependencies (@krizaka/org, the LikeC4 language services), locked in its package-lock.json: the daily
@@ -52,7 +53,7 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1
 
   # The automation catalogue's two runtime dependencies (the TypeScript compiler and the YAML parser), locked in its package-lock.json.
@@ -74,5 +75,5 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
-    labels: ["area:deps"]
+    labels: ["area:deps", "type:chore", "repo:.github", "lane:platform"]
     open-pull-requests-limit: 1

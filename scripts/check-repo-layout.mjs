@@ -22,21 +22,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { globToRegExp } from "./ci-scope.mjs";
 
 export const CONFIG_FILE = ".repo-layout.json";
 
-/** Glob (`*`, `**`) to an anchored RegExp. */
-export function globToRegExp(glob) {
-  const DEEP = "@@deep@@"; // `**/`: any folders, or none
-  const ANY = "@@any@@"; // `**`: anything
-  const body = glob
-    .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`)
-    .replaceAll(/\*\*\/?/g, (m) => (m.endsWith("/") ? DEEP : ANY))
-    .replaceAll("*", "[^/]*")
-    .replaceAll(DEEP, "(?:.*/)?")
-    .replaceAll(ANY, ".*");
-  return new RegExp(`^${body}$`);
-}
 const matchesAny = (name, globs) => globs.some((g) => globToRegExp(g).test(name));
 
 // ---- what every repository may hold at its root ------------------------------------------------------------------

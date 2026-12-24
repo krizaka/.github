@@ -49,7 +49,7 @@ matrix lists as out of scope. There are no exceptions.
   krizaka-internal, and the next green run closes it (`scripts/red-run-issue.mjs`). Any alert passes `alert-key` to `actions/alert-issue`:
   one issue per key whatever its title does (comment, reopen, or close with the green run as proof; krizaka-internal#2282).
 - **Fan-out**: `node scripts/conformance-fanout.mjs --matrix matrix.json [--rules a,b] [--repos x] [--apply]` opens one pull request per
-  red repository for the rules that have a template (`copy`, `append-section`, `settings-hook`, `agents-template` — it renders AGENTS.md from the
+  red repository for the rules that have a template (`copy`, `settings-hook`, `agents-template` — it renders AGENTS.md from the
   repository's line of `repos.json` and its scripts, writes `CLAUDE.md` as `@AGENTS.md`, and moves the old AGENTS.md (and a former CLAUDE.md) to `docs/agents.md`, never overwriting one); `manual` rules are listed, never guessed.
 - **Closing**: the issue of a rule closes when its column is green in every active repository. Report the matrix, not « done for most ».
 - **Adding a rule**: add the entry (and its template under `workflow-templates/` when it can be one), run the matrix, fan out, fix the rest.

@@ -184,7 +184,7 @@ Three layers, from cheapest to broadest:
 
 1. **A named list** (in the same map): `local paths that must not exist` per domain, for example `**/lib/rate-limit.ts`, `**/lib/audit.ts`, `**/lib/client-ip.ts`, `**/lib/password.ts`, `**/lib/session*.ts`. dependency-cruiser refuses **an import of** such a module; the file-name check (`krizaka-rules names`) refuses its existence. Seeded from the copies the refactor issues of section 2 already named (kind A).
 2. **A syntax fingerprint** for the cases the list cannot name (the `Intl` rule above).
-3. **Cross-repository duplicate detection.** A weekly job in `.github` (next to `weekly-digest`) clones the `@krizaka` package sources (krizaka-ts, krizaka-ui `packages/`) and each product, runs `jscpd` with the org thresholds across the roots, and keeps the clones that span one package and one product. First a **report** (an issue per product, counts only down), then a gate if the noise is low. It is not a pull-request check: it needs several repositories and takes minutes.
+3. **Cross-repository duplicate detection.** A weekly job in `.github` clones the `@krizaka` package sources (krizaka-ts, krizaka-ui `packages/`) and each product, runs `jscpd` with the org thresholds across the roots, and keeps the clones that span one package and one product. First a **report** (an issue per product, counts only down), then a gate if the noise is low. It is not a pull-request check: it needs several repositories and takes minutes.
 
 ## 6. The cut: ordered issues
 
