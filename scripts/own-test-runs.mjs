@@ -1,6 +1,6 @@
 // WHY  The org runs each repository's test suite once, in the shared CI workflow (krizaka-internal#5427); a workflow of the repository that runs it again is a second pass the CI pays for.
 // WHAT `ownTestRuns(text)`: the `run:` lines of one workflow file that start a unit-test suite, as { line, command }; a reusable workflow (workflow_call) is the shared pass itself and has none.
-//      `runLines(text)`: the lines of every `run:` value, whatever they start.
+//      `runLines(text)`: the lines of every `run:` value, whatever they start; `commandsOf(line)`: its simple commands, as words.
 // HOW  Imported by scripts/conformance-checks.mjs (check type `workflow-runs-no-tests`) and tests/every-test-runs.test.mjs. Tests: tests/conformance.test.mjs.
 // OWNER krizaka/.github (lane platform).
 
@@ -21,7 +21,7 @@ function isTestCommand(words) {
 }
 
 /** A command line as its simple commands, split on `;`, `&&`, `||`, `|` and `(`, each as words. */
-const commandsOf = (line) => line.split(/[;&|(]/).map((part) => part.trim().split(/\s+/).filter(Boolean)).filter((w) => w.length > 0);
+export const commandsOf = (line) => line.split(/[;&|(]/).map((part) => part.trim().split(/\s+/).filter(Boolean)).filter((w) => w.length > 0);
 
 const isReusable = (text) => text.split(/^jobs:/m)[0].split("\n").some((l) => l.includes("workflow_call") && !l.trim().startsWith("#"));
 

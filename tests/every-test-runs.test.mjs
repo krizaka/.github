@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 
 import { globToRegExp } from "../scripts/ci-scope.mjs";
-import { runLines } from "../scripts/own-test-runs.mjs";
+import { commandsOf, runLines } from "../scripts/own-test-runs.mjs";
 
 // A test file that no CI job runs can go red on main and nobody sees it (krizaka/.github#489, krizaka-internal#2095). This guard
 // lists the tracked `*.test.mjs` files and the runners of the workflows, and names each file no runner reaches. A runner is:
@@ -65,13 +65,12 @@ function stepsOf(job) {
 const stepFolder = (step) => step.map((l) => /^ {6}(?:- | {2})working-directory:(.*)$/.exec(l)?.[1]).find((v) => v !== undefined);
 const jobFolder = (job) => blockOf(job, 4, "defaults").map((l) => /^\s+working-directory:(.*)$/.exec(l)?.[1]).find((v) => v !== undefined);
 
-const simpleCommands = (command) => command.split(/&&|\|\||[;|]/).map((part) => part.trim().split(/\s+/).filter(Boolean));
 /** The path arguments of the `node --test` commands of one command line. */
 const testPaths = (command) =>
-  simpleCommands(command)
+  commandsOf(command)
     .filter((words) => words[0] === "node" && words.includes("--test"))
     .flatMap((words) => words.slice(1).filter((word) => !word.startsWith("-")));
-const runsNpmTest = (command) => simpleCommands(command).some((words) => words[0] === "npm" && words[1] === "test");
+const runsNpmTest = (command) => commandsOf(command).some((words) => words[0] === "npm" && words[1] === "test");
 
 /**
  * The globs CI runs, relative to the root.
