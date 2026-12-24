@@ -103,7 +103,7 @@ jobs:
           name: ${{ steps.names.outputs.n3 }}
           path: recordings/3
       - name: Transcode, upload, manifest
-        uses: krizaka/.github/actions/app-videos@70d5ed78df30f9dfb955144a742f80287c46a35c # main (sites/<product>/download, Bunny layout v2)
+        uses: krizaka/.github/actions/app-videos@dbb58ae187bc05e9534a834e3f647426a4db0577 # main (sites/<product>/download, Bunny layout v2)
         with:
           product: ${{ inputs.product }}
           inputs: recordings
