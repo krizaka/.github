@@ -190,3 +190,13 @@ for (const [name, want] of Object.entries(ALERT_WORKFLOWS)) {
     assert.doesNotMatch(text, /issues: write/, "the caller grants nothing for the alert: the action mints its own token");
   });
 }
+
+// The guard's issue is filed on a scheduled run only: a manual run that mints the write token mints it for nothing.
+for (const name of ["actions-audit", "audit-guards", "sonar-drift"]) {
+  test(`${name}.yml mints its issues token on a scheduled run only`, () => {
+    const text = readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+    const mint = text.slice(text.indexOf("      - id: issues\n")).split("\n      - ")[0];
+    assert.match(mint, /permission-issues: write/, "the step that mints the write token");
+    assert.match(mint, /^ {8}if: \$\{\{ always\(\) && github\.event_name == 'schedule' \}\}$/m);
+  });
+}
