@@ -13,6 +13,7 @@
 // Reads and writes GitHub with GH_TOKEN (the app token: the pull requests are the agents').
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { isSecurity, loadRules } from "./conformance.mjs";
 import { ANY_MARKER, CLAUDE_LINE, CLAUDE_PATH, claudeProblems, DETAILS_PATH, detailsOf, render, TEMPLATE_PATH } from "./agents-md.mjs";
 
@@ -136,19 +137,21 @@ async function openPullRequest({ repo, rules }, all, sha) {
   return pr.html_url;
 }
 
-const flag = (argv, name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-
 export async function main(argv) {
-  const matrix = JSON.parse(readFileSync(flag(argv, "--matrix") ?? "matrix.json", "utf8"));
+  const { values } = parseArgs({
+    args: argv,
+    options: { matrix: { type: "string", default: "matrix.json" }, rules: { type: "string" }, repos: { type: "string" }, skip: { type: "string" }, apply: { type: "boolean", default: false } },
+  });
+  const matrix = JSON.parse(readFileSync(values.matrix, "utf8"));
   const rules = loadRules();
-  const apply = argv.includes("--apply");
-  const asked = flag(argv, "--rules")?.split(",");
+  const apply = values.apply;
+  const asked = values.rules?.split(",");
   const reportOnly = (asked ?? []).filter((id) => !isSecurity(rules.find((r) => r.id === id)));
   if (apply && reportOnly.length) {
     console.error(`Refused: ${reportOnly.join(", ")} not a security rule. Only security rules are fanned out (rules review of 2026-11-05); the others are reported by the matrix.`);
     return 2;
   }
-  const plan = planOf(rules, matrix.cells, { rules: asked, repos: flag(argv, "--repos")?.split(","), skip: flag(argv, "--skip")?.split(","), securityOnly: apply });
+  const plan = planOf(rules, matrix.cells, { rules: asked, repos: values.repos?.split(","), skip: values.skip?.split(","), securityOnly: apply });
   const sha = apply ? (await api("GET", "/repos/krizaka/.github/commits/main")).sha : "<sha of main>";
   for (const step of plan) {
     const manual = step.manual.length ? ` (manual: ${step.manual.join(", ")})` : "";

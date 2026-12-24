@@ -8,6 +8,7 @@
 // OWNER krizaka/.github (lane security).
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { WORKFLOW_PATH } from "./conformance-basics.mjs";
 import { liveSnapshot, orgSecretsOf } from "./conformance-live.mjs";
 import { inventoryRows, renderInventory, secretUsage } from "./org-secrets.mjs";
@@ -35,12 +36,12 @@ export async function inventory(org = "krizaka") {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { json } = parseArgs({ options: { json: { type: "string" } } }).values;
   const { secrets, repos, unread } = await inventory();
   console.log(renderInventory(inventoryRows(secrets, repos)));
   console.log("\n`secrets: inherit` callers (caller file, job → called workflow):\n");
   for (const r of repos) for (const i of r.usage.inherits) console.log(`- ${r.name}: \`${i.path}\` job \`${i.job}\` → \`${i.target}\``);
   for (const r of repos) for (const u of r.usage.unknown) console.log(`- not judged, ${r.name}: ${u}`);
   for (const u of unread) console.log(`- unread: ${u}`);
-  const out = process.argv.indexOf("--json");
-  if (out > 0) writeFileSync(process.argv[out + 1], `${JSON.stringify({ secrets, repos: repos.map((r) => ({ ...r, usage: { ...r.usage, used: Object.fromEntries(r.usage.used) } })), unread }, null, 2)}\n`);
+  if (json) writeFileSync(json, `${JSON.stringify({ secrets, repos: repos.map((r) => ({ ...r, usage: { ...r.usage, used: Object.fromEntries(r.usage.used) } })), unread }, null, 2)}\n`);
 }

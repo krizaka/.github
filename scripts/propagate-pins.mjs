@@ -17,6 +17,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { askedBy } from "./caller-permissions.mjs";
 
 /** The pins of one source repository's workflows and actions: `krizaka/<source>/<path>@<sha>`. */
@@ -235,15 +236,19 @@ export function fetchPinState({ repo, branch, run = sh }) {
 }
 
 function main(argv) {
-  const sha = argv[0];
-  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error("usage: propagate-pins.mjs <40-hex sha> [--repos a,b] [--dry-run]");
-  const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-  const dry = argv.includes("--dry-run");
-  const source = opt("--source") ?? ".github";
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { source: { type: "string", default: ".github" }, repos: { type: "string" }, work: { type: "string" }, "dry-run": { type: "boolean", default: false } },
+  });
+  const sha = positionals[0];
+  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error("usage: propagate-pins.mjs <40-hex sha> [--source .github] [--repos a,b] [--work <folder>] [--dry-run]");
+  const dry = values["dry-run"];
+  const source = values.source;
   // The pins move on every merge to main: they never wait for .github to be at 0 open pull requests (the « .github
   // first » rule was retired by the CTO rules review of 2026-11-05; .github goes first only when it blocks a product PR).
-  const repos = (opt("--repos") ?? defaultRepos(source)).split(",").filter((r) => r && r !== source);
-  const work = opt("--work") ?? mkdtempSync(join(tmpdir(), "pins-"));
+  const repos = (values.repos ?? defaultRepos(source)).split(",").filter((r) => r && r !== source);
+  const work = values.work ?? mkdtempSync(join(tmpdir(), "pins-"));
   const label = source === ".github" ? "org workflow pins" : `${source} workflow pins`;
   const branch = pinBranch(label);
   const today = new Date().toISOString().slice(0, 10); // the UTC day: at most one pin PR per repository per day

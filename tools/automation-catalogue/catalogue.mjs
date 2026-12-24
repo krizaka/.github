@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { scopeOf } from "../../scripts/conformance.mjs";
 import { buildCatalogue } from "./lib/assemble.mjs";
 import { appendHistory, entryOf } from "./lib/history.mjs";
@@ -21,7 +22,6 @@ import { renderCatalogue } from "./lib/render.mjs";
 import { directorySource, githubSource, lastRunsOf } from "./lib/sources.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const flag = (argv, name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 
 function activeRepositories() {
   const { repositories } = JSON.parse(readFileSync(join(here, "..", "..", "repos.json"), "utf8"));
@@ -29,8 +29,7 @@ function activeRepositories() {
 }
 
 /** The sources of every active repository, one at a time (dozens of parallel lookups exhaust the resolver). */
-async function sourcesOf(argv, active) {
-  const local = flag(argv, "--local");
+async function sourcesOf(local, active) {
   const sources = [];
   for (const repo of active) {
     try {
@@ -49,29 +48,33 @@ function printRepo(catalogue) {
 }
 
 export async function main(argv) {
-  const one = flag(argv, "--repo");
+  const { values } = parseArgs({
+    args: argv,
+    options: { repo: { type: "string" }, "publish-from": { type: "string" }, local: { type: "string" }, previous: { type: "boolean", default: false }, out: { type: "string" } },
+  });
+  const one = values.repo;
   if (one) {
     printRepo(buildCatalogue([directorySource(one)], new Map()));
     return 0;
   }
-  const from = flag(argv, "--publish-from");
+  const from = values["publish-from"];
   if (from) {
     const read = (name) => readFileSync(join(from, name), "utf8");
     console.log(`Published: ${await publish({ catalogue: JSON.parse(read("catalogue.json")), markdown: read("catalogue.md"), history: JSON.parse(read("history.json")) })}`);
     return 0;
   }
   const active = activeRepositories();
-  const sources = await sourcesOf(argv, active);
+  const sources = await sourcesOf(values.local, active);
   if (sources.length === 0) {
     console.error("no repository could be read");
     return 1;
   }
-  const previous = argv.includes("--previous") ? await readPublished(FILES.json) : null;
+  const previous = values.previous ? await readPublished(FILES.json) : null;
   const owners = new Map(active.map((r) => [r.name, r.team ?? null]));
   const catalogue = buildCatalogue(sources, owners, { runUrl: process.env.RUN_URL || null, previous });
   const history = appendHistory(previous ? await readPublished(FILES.history) : [], entryOf(catalogue));
   const markdown = renderCatalogue(catalogue, history);
-  const out = flag(argv, "--out");
+  const out = values.out;
   if (out) {
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "catalogue.json"), `${JSON.stringify(catalogue)}\n`);

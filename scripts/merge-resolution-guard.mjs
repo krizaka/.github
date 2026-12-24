@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 export const MAX_LINES = 50;
 const GENERATED = /(^|\/)(_generated|generated)\//;
@@ -51,14 +52,24 @@ export function judge(prDiff, mainDiff, body, max = MAX_LINES) {
 const git = (dir, ...args) => execFileSync("/usr/bin/git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
 export function main(argv) {
-  const flag = (n, d) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : d);
-  const dir = flag("--repo-dir", ".");
-  const base = flag("--base", "origin/main");
-  const max = Number(flag("--max", MAX_LINES));
-  const openedAt = flag("--opened-at");
-  const body = flag("--body-file") ? readFileSync(flag("--body-file"), "utf8") : (process.env.PR_BODY ?? "");
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      "repo-dir": { type: "string", default: "." },
+      base: { type: "string", default: "origin/main" },
+      max: { type: "string", default: String(MAX_LINES) },
+      "opened-at": { type: "string" },
+      "body-file": { type: "string" },
+      "branch-point": { type: "string" },
+    },
+  });
+  const dir = values["repo-dir"];
+  const base = values.base;
+  const max = Number(values.max);
+  const openedAt = values["opened-at"];
+  const body = values["body-file"] ? readFileSync(values["body-file"], "utf8") : (process.env.PR_BODY ?? "");
   const branchPointOf = () => {
-    if (flag("--branch-point")) return flag("--branch-point");
+    if (values["branch-point"]) return values["branch-point"];
     if (openedAt) return git(dir, "rev-list", "-1", `--before=${openedAt}`, base).trim();
     return git(dir, "merge-base", base, "HEAD").trim();
   };

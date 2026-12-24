@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { distribution, renderSummary } from "./lib/stats.mjs";
 import { measureTs } from "./lib/ts-health.mjs";
 
@@ -66,13 +67,9 @@ export async function measureRepo(repoDir, work) {
 }
 
 async function main(argv) {
-  const repos = [];
-  let out, md;
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--out") out = argv[++i];
-    else if (argv[i] === "--md") md = argv[++i];
-    else repos.push(resolve(argv[i]));
-  }
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { out: { type: "string" }, md: { type: "string" } } });
+  const { out, md } = values;
+  const repos = positionals.map((dir) => resolve(dir));
   if (!out || !repos.length) {
     console.error("usage: node code-health.mjs --out <measure.json> [--md <summary.md>] <repo-dir>...");
     process.exit(2);

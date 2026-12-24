@@ -23,6 +23,7 @@
 // Reads GitHub with GH_TOKEN / GITHUB_TOKEN (the app token for the private ones).
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { byCodePoint } from "./conformance-basics.mjs";
 import { runCheck, patternOf, lateOf, versionsReport } from "./conformance-checks.mjs";
 import { liveSnapshot } from "./conformance-live.mjs";
@@ -99,8 +100,6 @@ export function summarise(rules, cells) {
   });
 }
 
-const flag = (argv, name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-
 /** The repositories that learn of a release (krizaka/.github#388); none while that list is not merged. */
 function consumersList() {
   try {
@@ -120,31 +119,43 @@ function sitesList() {
 }
 
 export async function main(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      validate: { type: "boolean", default: false },
+      "check-org": { type: "string" },
+      "repo-list": { type: "boolean", default: false },
+      repos: { type: "string" },
+      rules: { type: "string" },
+      json: { type: "string" },
+      fail: { type: "boolean", default: false },
+    },
+  });
   const rules = loadRules();
   const problems = validateRules(rules);
   if (problems.length) {
     console.error(problems.join("\n"));
     return 1;
   }
-  if (argv.includes("--validate")) {
+  if (values.validate) {
     console.log(`${rules.length} rules, each with its check and its fix`);
     return 0;
   }
   const { active, paused } = scopeOf(readJson("repos.json").repositories);
   const doors = doorsOf(readJson("repos.json").repositories); // paused but still a door: only the rules marked everyRepo reach them
   const reached = [...active, ...doors];
-  if (argv.includes("--check-org")) {
-    const orgNames = readFileSync(flag(argv, "--check-org"), "utf8").split(/\s+/).filter(Boolean);
+  if (values["check-org"]) {
+    const orgNames = readFileSync(values["check-org"], "utf8").split(/\s+/).filter(Boolean);
     const message = missingMessage(missingFromOrg([...reached.map((r) => r.name), "krizaka-internal"], orgNames));
     if (message) console.error(message);
     return message ? 1 : 0;
   }
-  if (argv.includes("--repo-list")) {
+  if (values["repo-list"]) {
     console.log(reached.map((r) => r.name).join(","));
     return 0;
   }
-  const only = flag(argv, "--repos")?.split(",");
-  const onlyRules = flag(argv, "--rules")?.split(",");
+  const only = values.repos?.split(",");
+  const onlyRules = values.rules?.split(",");
   const picked = onlyRules ? rules.filter((r) => onlyRules.includes(r.id)) : rules;
   const targets = reached.filter((r) => !only || only.includes(r.name));
   const snapshots = [];
@@ -154,12 +165,12 @@ export async function main(argv) {
   const summary = summarise(picked, cells);
   const versions = await versionsReport(snapshots);
   console.log(`${render(picked, cells, summary, paused)}\n\n### Family versions\n\n${renderVersions(versions)}`);
-  const jsonOut = flag(argv, "--json");
+  const jsonOut = values.json;
   if (jsonOut) {
     const report = reportOf({ rules: picked, cells, summary, versions, paused, generatedAt: new Date().toISOString(), runUrl: process.env.RUN_URL || null, rulesCommit: process.env.GITHUB_SHA || null });
     writeFileSync(jsonOut, `${JSON.stringify(report, null, 2)}\n`);
   }
-  return argv.includes("--fail") && failing(picked, summary).length > 0 ? 1 : 0;
+  return values.fail && failing(picked, summary).length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(await main(process.argv.slice(2)));

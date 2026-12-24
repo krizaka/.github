@@ -25,6 +25,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const PAGE = /^page\.(tsx|ts|jsx|js|mdx)$/;
 /** Code-unit order, the order `.sort()` gave, spelled out. */
@@ -244,23 +245,23 @@ async function loadRoutes(src) {
 }
 
 /** The web half: the routes against the claimed paths, the served files, and routes.json up to date. */
-function checkWebConfig(root, config, arg, argv) {
+function checkWebConfig(root, config, values) {
   const gaps = [];
   const routes = nextRoutes(resolve(root, config.web.appDir));
   const { gaps: g, shareable } = checkWebRoutes({ routes, paths: config.paths, excluded: config.web.excluded, extra: config.web.extra });
   gaps.push(...g);
   for (const r of ["aasaRoute", "assetlinksRoute"]) if (!existsSync(resolve(root, config.web[r]))) gaps.push(`${config.web[r]} does not exist: the file is not served`);
   const manifest = { host: config.host, iosBundleId: config.iosBundleId, androidPackage: config.androidPackage, paths: config.paths, shareable };
-  const out = resolve(root, arg("--write-routes") ?? config.web.routesFile ?? "routes.json");
+  const out = resolve(root, values["write-routes"] ?? config.web.routesFile ?? "routes.json");
   const shown = out.replace(root + "/", "");
-  if (argv.includes("--write-routes")) writeFileSync(out, JSON.stringify(manifest, null, 2) + "\n");
+  if (values["write-routes"] !== undefined) writeFileSync(out, JSON.stringify(manifest, null, 2) + "\n");
   else if (!existsSync(out) || JSON.stringify(readJson(out)) !== JSON.stringify(manifest)) gaps.push(`${shown} is missing or out of date: run with --write-routes ${shown} and commit it`);
   return gaps;
 }
 
 /** The native half: app.json and the Expo Router screens against the web's claimed paths. */
-async function checkNativeConfig(root, config, arg) {
-  const web = await loadRoutes(arg("--routes") ?? config.native.routes);
+async function checkNativeConfig(root, config, values) {
+  const web = await loadRoutes(values.routes ?? config.native.routes);
   const paths = web.paths;
   const appDir = resolve(root, config.native.appDir);
   const nativeIntent = ["ts", "tsx", "js"].some((e) => existsSync(join(appDir, `+native-intent.${e}`)));
@@ -271,15 +272,25 @@ async function checkNativeConfig(root, config, arg) {
 }
 
 export async function main(argv) {
-  const arg = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
-  const root = resolve(arg("--root") ?? ".");
-  const config = readJson(resolve(root, arg("--config") ?? "app-links.json"));
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      root: { type: "string", default: "." },
+      config: { type: "string", default: "app-links.json" },
+      live: { type: "string" },
+      "no-cdn": { type: "boolean", default: false },
+      "write-routes": { type: "string" },
+      routes: { type: "string" },
+    },
+  });
+  const root = resolve(values.root);
+  const config = readJson(resolve(root, values.config));
   const gaps = [];
-  if (arg("--live")) {
-    gaps.push(...(await checkLive(arg("--live").replace(/\/$/, ""), config, { cdn: !argv.includes("--no-cdn") })));
+  if (values.live) {
+    gaps.push(...(await checkLive(values.live.replace(/\/$/, ""), config, { cdn: !values["no-cdn"] })));
   } else {
-    if (config.web) gaps.push(...checkWebConfig(root, config, arg, argv));
-    if (config.native) gaps.push(...(await checkNativeConfig(root, config, arg)));
+    if (config.web) gaps.push(...checkWebConfig(root, config, values));
+    if (config.native) gaps.push(...(await checkNativeConfig(root, config, values)));
   }
   if (gaps.length) {
     for (const g of gaps) console.error(`GAP ${g}`);

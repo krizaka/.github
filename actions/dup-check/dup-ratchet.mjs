@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 // @fixed: the version of the detector whose counts the baselines hold; a new version is a deliberate re-baseline.
 export const JSCPD_VERSION = "5.4.2";
@@ -39,14 +40,14 @@ export function nextBaseline(count, baseline) {
   return baseline === null || baseline === undefined ? count : Math.min(count, baseline);
 }
 
-function arg(argv, name, fallback) {
-  return argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback;
-}
-
 export function run(argv = process.argv.slice(2), { cwd = process.cwd(), exec = execFileSync, log = console.log } = {}) {
-  const paths = arg(argv, "--paths", ".").split(/\s+/).filter(Boolean);
-  const baselineFile = join(cwd, arg(argv, "--baseline", "dup-ratchet.json"));
-  const top = Number(arg(argv, "--top", "5"));
+  const { values } = parseArgs({
+    args: argv,
+    options: { paths: { type: "string", default: "." }, baseline: { type: "string", default: "dup-ratchet.json" }, top: { type: "string", default: "5" }, update: { type: "boolean", default: false } },
+  });
+  const paths = values.paths.split(/\s+/).filter(Boolean);
+  const baselineFile = join(cwd, values.baseline);
+  const top = Number(values.top);
   const config = new URL("./jscpd.config.json", import.meta.url).pathname;
   const out = mkdtempSync(join(tmpdir(), "jscpd-"));
   exec("npx", ["--yes", `jscpd@${JSCPD_VERSION}`, ...paths, "--config", config, "--output", out, "--silent"], { cwd, stdio: ["ignore", "ignore", "inherit"] });
@@ -56,7 +57,7 @@ export function run(argv = process.argv.slice(2), { cwd = process.cwd(), exec = 
   const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, "utf8")).duplicatedLines : null;
   log(`duplication: ${count} duplicated lines (${total.percentage.toFixed(2)} % of ${total.lines}), ${total.clones} clones; baseline ${baseline ?? "none"}`);
   for (const c of topClones(report, top)) log(`  ${String(c.lines).padStart(4)} lines  ${c.a}  <->  ${c.b}`);
-  if (argv.includes("--update")) {
+  if (values.update) {
     const next = nextBaseline(count, baseline);
     writeFileSync(baselineFile, `${JSON.stringify({ duplicatedLines: next, tool: `jscpd@${JSCPD_VERSION}` }, null, 2)}\n`);
     log(`dup-ratchet.json: ${next}`);
