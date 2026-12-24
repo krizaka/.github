@@ -231,6 +231,8 @@ jobs:
       - run: |
           fail=0
           expect() { if [ "$2" != "$3" ]; then echo "::error::$1: expected '$3', got '$2'"; fail=1; else echo "ok  $1 = $2"; fi; }
+          # The skip is only decided on a pull request or a branch push; a manual run executes everything.
+          if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then skipped=skipped; else skipped=success; fi
           expect "node-runs verify"       "$NODE_RUNS"       success
           expect "node-runs gate"         "$NODE_RUNS_GATE"  success
           expect "node-container"         "$CONTAINER"       success
@@ -238,13 +240,10 @@ jobs:
           expect "node-parallel gate"     "$PARALLEL_GATE"   success
           expect "node-parallel e2e"      "$PARALLEL_E2E"    success
           expect "node-e2e-skips gate"    "$E2E_SKIPS_GATE"  success
-          if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then e2eskipped=skipped; else e2eskipped=success; fi
-          expect "node-e2e-skips e2e"     "$E2E_SKIPS"       "$e2eskipped"
+          expect "node-e2e-skips e2e"     "$E2E_SKIPS"       "$skipped"
           expect "expo gate"              "$EXPO_GATE"       success
           expect "python gate"            "$PYTHON_GATE"     success
           expect "python-skips gate"      "$PYTHON_SKIPS_GATE" success
-          # The skip is only decided on a pull request or a branch push; a manual run executes everything.
-          if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then skipped=skipped; else skipped=success; fi
           expect "node-skips verify"      "$NODE_SKIPS"      "$skipped"
           expect "node-skips gate"        "$NODE_SKIPS_GATE" success
           # The build pack: stack/verify/gate.
