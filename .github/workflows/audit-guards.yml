@@ -11,6 +11,8 @@ on:
     paths:
       - scripts/audit-guards.mjs
       - tests/audit-guards.test.mjs
+      - scripts/products.mjs
+      - products.json
       - .github/workflows/audit-guards.yml
       - scripts/red-run-issue.mjs
       - tests/red-run-issue.test.mjs
