@@ -1,5 +1,5 @@
 // The build pack's stack detection (actions/detect/detect.mjs, krizaka/.github#113) against one fixture repository per stack
-// (tests/buildpack/<stack>/), and the guards of `.krizaka/ci.json` and of `tofu test`. Hermetic: the workspace manifest is a file.
+// (tests/buildpack/<stack>/), and the guards of `.krizaka/ci.json` and of `tofu test`.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,12 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { DEFAULT_IGNORE, detect, loadManifest, readConfig, resolvePnpmVersion, unsafeTofuTests } from "../actions/detect/detect.mjs";
+import { DEFAULT_IGNORE, detect, readConfig, resolvePnpmVersion, unsafeTofuTests } from "../actions/detect/detect.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = join(ROOT, "tests", "buildpack");
-const manifest = JSON.parse(readFileSync(join(FIXTURES, "workspace.manifest.json"), "utf8"));
-const fixture = (stack, repository = `krizaka/fixture-${stack}`) => detect({ root: join(FIXTURES, stack), repository, manifest });
+const fixture = (stack) => detect({ root: join(FIXTURES, stack) });
 
 /** A throw-away checkout with the given files. */
 function checkout(files) {
@@ -24,19 +23,6 @@ function checkout(files) {
   return dir;
 }
 
-test("workspace: a repository listed in sovkora.workspace.json is verified inside the workspace, whatever it holds", () => {
-  const plan = fixture("workspace", "krizaka/sovkora-edge-service");
-  assert.equal(plan.stack, "workspace");
-  assert.equal(plan.component, "sovkora-edge-service");
-  assert.equal(plan.rewrite, false, "component.yml: OpenRewrite is opt-in");
-  assert.equal(plan.container, false, "the workspace flow builds no image");
-  assert.equal(plan.timeout, 60);
-  assert.equal(plan.ignore, DEFAULT_IGNORE.workspace);
-  // A Node member is a workspace member too (component.yml verifies sovkora-ui-kit the same way).
-  assert.throws(() => fixture("node", "krizaka/sovkora-ui-kit"), /afterBuild" does not apply/, "the node fixture declares an afterBuild");
-  assert.equal(fixture("blog", "krizaka/sovkora-ui-kit").stack, "workspace");
-});
-
 test("maven: pom.xml, Java 21; Spotless and OpenRewrite only when the pom or its parent declares them", () => {
   const plan = fixture("maven");
   assert.equal(plan.stack, "maven");
@@ -44,14 +30,14 @@ test("maven: pom.xml, Java 21; Spotless and OpenRewrite only when the pom or its
   assert.equal(plan.spotless, false);
   assert.equal(plan.rewrite, false);
   assert.equal(plan.timeout, 45);
-  // The same component, outside the workspace: a plain Maven project whose parent (sovkora-build) carries the plugins.
-  const inherited = fixture("workspace", "krizaka/not-a-member");
+  // A Maven project whose parent (sovkora-build) carries the plugins.
+  const inherited = detect({ root: checkout({ "pom.xml": "<parent><artifactId>sovkora-build</artifactId></parent>" }) });
   assert.equal(inherited.stack, "maven");
   assert.equal(inherited.spotless, true);
   assert.equal(inherited.rewrite, true);
   const optedOut = checkout({ "pom.xml": "<artifactId>krizaka-parent</artifactId>", ".krizaka/ci.json": '{ "rewrite": false }' });
-  assert.equal(detect({ root: optedOut, manifest }).rewrite, false);
-  assert.equal(detect({ root: optedOut, manifest }).spotless, true);
+  assert.equal(detect({ root: optedOut }).rewrite, false);
+  assert.equal(detect({ root: optedOut }).spotless, true);
 });
 
 test("node: npm, the package.json scripts that exist, the quality scripts, .krizaka/ci.json values", () => {
@@ -71,16 +57,16 @@ test("node: npm, the package.json scripts that exist, the quality scripts, .kriz
 test("node: pnpm version from package metadata or lockfile; a Dockerfile builds an image", () => {
   for (const files of [{ "pnpm-lock.yaml": "" }, { "pnpm-workspace.yaml": "packages: []" }, {}]) {
     const pkg = Object.keys(files).length ? "{}" : '{ "packageManager": "pnpm@10.0.0" }';
-    const plan = detect({ root: checkout({ "package.json": pkg, ...files }), manifest });
+    const plan = detect({ root: checkout({ "package.json": pkg, ...files }) });
     assert.equal(plan.packageManager, "pnpm");
     assert.ok(plan.pnpmVersion);
   }
-  assert.equal(detect({ root: checkout({ "package.json": '{"packageManager":"pnpm@9.15.0"}', "pnpm-lock.yaml": "lockfileVersion: '9.0'" }), manifest }).pnpmVersion, "9.15.0");
-  assert.equal(detect({ root: checkout({ "package.json": '{"devEngines":{"packageManager":{"name":"pnpm","version":"8.15.0"}}}', "pnpm-lock.yaml": "lockfileVersion: '6.0'" }), manifest }).pnpmVersion, "8.15.0");
-  assert.equal(detect({ root: checkout({ "package.json": "{}", "pnpm-lock.yaml": "lockfileVersion: '6.0'" }), manifest }).pnpmVersion, "8");
-  assert.equal(detect({ root: checkout({ "package.json": "{}", "pnpm-lock.yaml": "lockfileVersion: '9.0'" }), manifest }).pnpmVersion, "9");
-  assert.equal(detect({ root: checkout({ "package.json": "{}", "pnpm-workspace.yaml": "packages: []" }), manifest }).pnpmVersion, "10");
-  const plan = detect({ root: checkout({ "package.json": "{}", Dockerfile: "FROM scratch", "dup-ratchet.json": "{}" }), manifest });
+  assert.equal(detect({ root: checkout({ "package.json": '{"packageManager":"pnpm@9.15.0"}', "pnpm-lock.yaml": "lockfileVersion: '9.0'" }) }).pnpmVersion, "9.15.0");
+  assert.equal(detect({ root: checkout({ "package.json": '{"devEngines":{"packageManager":{"name":"pnpm","version":"8.15.0"}}}', "pnpm-lock.yaml": "lockfileVersion: '6.0'" }) }).pnpmVersion, "8.15.0");
+  assert.equal(detect({ root: checkout({ "package.json": "{}", "pnpm-lock.yaml": "lockfileVersion: '6.0'" }) }).pnpmVersion, "8");
+  assert.equal(detect({ root: checkout({ "package.json": "{}", "pnpm-lock.yaml": "lockfileVersion: '9.0'" }) }).pnpmVersion, "9");
+  assert.equal(detect({ root: checkout({ "package.json": "{}", "pnpm-workspace.yaml": "packages: []" }) }).pnpmVersion, "10");
+  const plan = detect({ root: checkout({ "package.json": "{}", Dockerfile: "FROM scratch", "dup-ratchet.json": "{}" }) });
   assert.equal(plan.container, true);
   assert.equal(plan.containerDockerfile, "Dockerfile");
   assert.equal(plan.duplication, true);
@@ -103,18 +89,17 @@ test("python: pip, the requirements (repository-relative), ruff and pytest-xdist
   assert.equal(plan.pythonLint, "ruff check .");
   assert.equal(plan.pythonTest, "pytest -n auto");
   assert.equal(plan.pythonExtras, "pytest-xdist ruff");
-  const uv = detect({ root: checkout({ "pyproject.toml": "[project]\nname = 'x'\n", "uv.lock": "" }), manifest });
+  const uv = detect({ root: checkout({ "pyproject.toml": "[project]\nname = 'x'\n", "uv.lock": "" }) });
   assert.equal(uv.pythonManager, "uv");
   assert.equal(uv.pythonTest, "", "no test, no pytest");
-  const uvTests = detect({ root: checkout({ "pyproject.toml": "[project]\nname = 'x'\n", "uv.lock": "", "test_app.py": "" }), manifest });
+  const uvTests = detect({ root: checkout({ "pyproject.toml": "[project]\nname = 'x'\n", "uv.lock": "", "test_app.py": "" }) });
   assert.equal(uvTests.pythonTest, "pytest");
   const installableWithRequirements = detect({
     root: checkout({ "pyproject.toml": "[project]\nname = 'x'\n", "requirements.txt": "requests", "test_app.py": "" }),
-    manifest,
   });
   assert.match(installableWithRequirements.pythonExtras, /-e \./);
   assert.match(installableWithRequirements.pythonExtras, /pytest-xdist/);
-  const sub = detect({ root: FIXTURES, base: "python", manifest });
+  const sub = detect({ root: FIXTURES, base: "python" });
   assert.equal(sub.workingDirectory, "python");
   assert.equal(sub.requirements, "python/requirements.txt", "requirements are relative to the checkout (they key the cache)");
 });
@@ -124,7 +109,7 @@ test("iac: every OpenTofu module, never applied", () => {
   assert.equal(plan.stack, "iac");
   assert.equal(plan.tfDirs, ".");
   assert.equal(plan.timeout, 15);
-  const nested = detect({ root: checkout({ "stacks/dns/main.tf": "", "stacks/app/main.tf": "", "modules/x/main.tf": "" }), manifest });
+  const nested = detect({ root: checkout({ "stacks/dns/main.tf": "", "stacks/app/main.tf": "", "modules/x/main.tf": "" }) });
   assert.equal(nested.tfDirs, "modules/x\nstacks/app\nstacks/dns");
   const text = readFileSync(join(FIXTURES, "iac", "tests", "main.tftest.hcl"), "utf8");
   assert.deepEqual(unsafeTofuTests([{ path: "main.tftest.hcl", text }]), [], "the fixture's test only plans");
@@ -143,17 +128,16 @@ test("iac: only an active top-level `command = plan` makes a run block safe", ()
   ]) assert.deepEqual(unsafeTofuTests([{ path: "t.tftest.hcl", text }]), ['t.tftest.hcl: run "' + /run "([^"]+)/.exec(text)[1] + '"']);
 });
 
-test("the detection order: workspace before maven before node before python before iac", () => {
+test("the detection order: maven before node before python before iac", () => {
   const all = { "pom.xml": "<project/>", "package.json": "{}", "pyproject.toml": "", "main.tf": "" };
-  assert.equal(detect({ root: checkout(all), repository: "krizaka/sovkora-edge-service", manifest }).stack, "workspace");
-  assert.equal(detect({ root: checkout(all), manifest }).stack, "maven");
+  assert.equal(detect({ root: checkout(all) }).stack, "maven");
   const { "pom.xml": _p, ...noPom } = all;
-  assert.equal(detect({ root: checkout(noPom), manifest }).stack, "node");
+  assert.equal(detect({ root: checkout(noPom) }).stack, "node");
   const { "package.json": _n, ...noNode } = noPom;
-  assert.equal(detect({ root: checkout(noNode), manifest }).stack, "python");
-  assert.equal(detect({ root: checkout({ "main.tf": "" }), manifest }).stack, "iac");
-  assert.throws(() => detect({ root: checkout({ "README.md": "" }), manifest }), /no stack detected/);
-  assert.throws(() => detect({ root: checkout({ "content/a.mdx": "" }), manifest }), /no stack detected/, "MDX alone is not a blog");
+  assert.equal(detect({ root: checkout(noNode) }).stack, "python");
+  assert.equal(detect({ root: checkout({ "main.tf": "" }) }).stack, "iac");
+  assert.throws(() => detect({ root: checkout({ "README.md": "" }) }), /no stack detected/);
+  assert.throws(() => detect({ root: checkout({ "content/a.mdx": "" }) }), /no stack detected/, "MDX alone is not a blog");
 });
 
 test(".krizaka/ci.json holds values, never steps", () => {
@@ -170,18 +154,10 @@ test(".krizaka/ci.json holds values, never steps", () => {
   assert.throws(() => config("not json"), /not JSON/);
 });
 
-test("the workspace manifest: a file is read, a URL is retried, an unreadable one is an error (never guessed)", async () => {
-  assert.equal((await loadManifest(join(FIXTURES, "workspace.manifest.json"))).repositories.length, 3);
-  let calls = 0;
-  const flaky = async () => (++calls < 2 ? { ok: false, status: 503 } : { ok: true, json: async () => manifest });
-  assert.equal((await loadManifest("https://example.invalid/m.json", { fetchImpl: flaky, waitMs: 0 })).org, "krizaka");
-  await assert.rejects(loadManifest("https://example.invalid/m.json", { fetchImpl: async () => ({ ok: false, status: 404 }), waitMs: 0 }), /cannot read/);
-});
-
 test("the fixtures are plain checkouts: copied elsewhere, they detect the same", () => {
   const dir = mkdtempSync(join(tmpdir(), "buildpack-copy-"));
   cpSync(join(FIXTURES, "node"), dir, { recursive: true });
-  assert.equal(detect({ root: dir, manifest }).stack, "node");
+  assert.equal(detect({ root: dir }).stack, "node");
 });
 
 test("pnpm: a project detected from pnpm-lock.yaml alone (no package.json, no packageManager) gets a version from its lockfile", () => {

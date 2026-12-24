@@ -38,7 +38,7 @@ jobs:
 | Job | What it does |
 | :--- | :--- |
 | `changes` | The [`changes.yml`](../../.github/workflows/changes.yml) gate: a docs-only change skips the heavy jobs. In the merge queue, an entry whose tree is the very tree a green pull-request run of the same workflow tested (the pull request up to date with main, alone in its group) skips them too: the required checks still report, and main moved, several pull requests in the group, no green run or an API error run in full ([krizaka-internal#4840](https://github.com/krizaka/krizaka-internal/issues/4840); `reuse-pr-run: false` opts out; public repositories only, a private one cannot list runs with `contents: read`). Security scans are separate workflows and always run. A caller with SonarCloud must not let the light scan take such an entry (no coverage: the full queue gate fails); its Sonar job runs on the `proven-run` output with that run's coverage artifact (`actions/download-artifact` with `run-id`, `actions: read` on that job). **Fail-open**: the heavy jobs run unless the gate answered exactly `false`. |
-| `verify` | Checkout, install (npm / pnpm store cached), lint, typecheck, tests, build (`.next/cache` restored), optional PostgreSQL, optional Playwright (browsers cached), a repository script after the build. Java: JDK + `~/.m2` cache, `mvnw verify`, OpenRewrite dry run, or the Sovkora workspace flow. |
+| `verify` | Checkout, install (npm / pnpm store cached), lint, typecheck, tests, build (`.next/cache` restored), optional PostgreSQL, optional Playwright (browsers cached), a repository script after the build. Java: JDK + `~/.m2` cache, `mvnw verify`, OpenRewrite dry run. |
 | `container` | (node, optional) **After `verify`**: no image is built when lint or tests fail. `docker build` (loaded into the runner, never pushed), a Trivy scan that **fails on a fixable HIGH or CRITICAL finding** (accepted exceptions live in the repository's `.trivyignore.yaml`: id, statement, `expired_at`), a CycloneDX SBOM artifact, then a repository smoke script against the image. |
 | `sonar` | (optional, `sonar: true`) **After `verify`**: the SonarCloud **CI analysis**, with the coverage the test leg uploaded (lcov, JaCoCo, `coverage.xml`), and the quality gate awaited (`sonar.qualitygate.wait`). On a pull request only the Security rating blocks (`scripts/sonar-gate.mjs` reads the gate; reliability, maintainability, coverage and duplication warn, rules review of 2026-11-05); on main, in the merge queue and for the release the full gate fails: A/A/A stays the target before production. `SONAR_TOKEN` is the org secret, passed as `secrets: SONAR_TOKEN`, never printed. The project's automatic analysis is switched off only once this job is green, so a repository is never left unanalysed. With `sonar: true`, a missing coverage report fails the collect step (it names the expected paths); a repository with nothing to cover says so with `sonar-no-coverage-reason: "<why>"` (printed in the job summary), never by omission. |
 | `gate` | **Always reports.** Aggregates verify, duplication, e2e, container and sonar. Red on a failure, a cancellation, or a heavy job skipped without the gate's `false`; green otherwise. One required check, `ci / CI gate`, covers the pipeline. |
@@ -192,12 +192,11 @@ The first match wins, in the caller's checkout (`working-directory`):
 
 | # | Stack | When | Pipeline | Timeout |
 | --: | :--- | :--- | :--- | --: |
-| 1 | `workspace` | The repository's name is a member of krizaka/sovkora's `sovkora.workspace.json` (read from main; unreadable is an error, never a guess). | Today's `component.yml`: the workspace cloned beside the component, `node scripts/workspace.mjs ci <component>`, then the OpenRewrite dry run only if the pom has the plugin. Nothing is published, no image is built. | 60 |
-| 2 | `maven` | `pom.xml` | Java 21 (Temurin, `~/.m2` cached), Spotless check and OpenRewrite dry run (when the pom names them or inherits `krizaka-parent`/`sovkora-*`; `"rewrite": false` opts out), `mvnw`/`mvn verify`. | 45 |
-| 3 | `blog` | `package.json` **and** MDX under `content/` | The Node pipeline. | 25 |
-| 4 | `node` | `pnpm-workspace.yaml` or `package.json` | `node-ci.yml`'s: npm or pnpm (from the lockfile), lint, quality scripts that exist (depcruise, ast-grep, ratchets), typecheck, test, build, a container image when there is a `Dockerfile`, the after-build script; jscpd when `dup-ratchet.json` exists. | 25 |
-| 5 | `python` | `pyproject.toml` | Python (uv when `uv.lock` exists, else pip), ruff when configured, `pytest -n auto` when there are tests. | 20 |
-| 6 | `iac` | `*.tf` | OpenTofu `fmt -check`, `init -backend=false`, `validate`, `test`. **Never `apply`, never `plan` against real state, never a deploy**: a `run` block without `command = plan` makes `tofu test` refuse to start. | 15 |
+| 1 | `maven` | `pom.xml` | Java 21 (Temurin, `~/.m2` cached), Spotless check and OpenRewrite dry run (when the pom names them or inherits `krizaka-parent`/`sovkora-*`; `"rewrite": false` opts out), `mvnw`/`mvn verify`. | 45 |
+| 2 | `blog` | `package.json` **and** MDX under `content/` | The Node pipeline. | 25 |
+| 3 | `node` | `pnpm-workspace.yaml` or `package.json` | `node-ci.yml`'s: npm or pnpm (from the lockfile), lint, quality scripts that exist (depcruise, ast-grep, ratchets), typecheck, test, build, a container image when there is a `Dockerfile`, the after-build script; jscpd when `dup-ratchet.json` exists. | 25 |
+| 4 | `python` | `pyproject.toml` | Python (uv when `uv.lock` exists, else pip), ruff when configured, `pytest -n auto` when there are tests. | 20 |
+| 5 | `iac` | `*.tf` | OpenTofu `fmt -check`, `init -backend=false`, `validate`, `test`. **Never `apply`, never `plan` against real state, never a deploy**: a `run` block without `command = plan` makes `tofu test` refuse to start. | 15 |
 
 The blog is checked **before** plain Node, not last as listed in the epic: every Krizaka blog is a Next.js app, so an
 MDX `content/` folder only tells a blog apart from another Node repository; MDX alone is "no stack detected".
@@ -225,7 +224,7 @@ Optional, in the project folder. Unknown keys are an error ("it never lists step
 
 Keys: `workingDirectory`, `postgres`, `postgresName`, `env`, `ignore`, `relevant`, `afterBuild`, `playwright`, `rewrite`,
 `nodeVersion`, `javaVersion`, `pythonVersion`, `timeoutMinutes`. `ignore`/`relevant` replace the stack's defaults of the
-`changes` gate. A Sovkora component cannot declare `afterBuild` (component.yml has none).
+`changes` gate.
 
 ### Migrating a caller
 
