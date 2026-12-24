@@ -306,7 +306,8 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           projectBaseDir: .
-          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true -Dsonar.java.binaries=. ${{ inputs.sonar-args }}
+          # A merge-queue branch has no PR key: its new code is measured against main, as actions/sonar-scan does (krizaka-internal#7689).
+          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true -Dsonar.java.binaries=. ${{ inputs.sonar-args }} ${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}
       - name: Sonar on a pull request, the Security rating only
         if: ${{ github.event_name == 'pull_request' && steps.scan.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -365,7 +366,8 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           projectBaseDir: .
-          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }}
+          # A merge-queue branch has no PR key: its new code is measured against main, as actions/sonar-scan does (krizaka-internal#7689).
+          args: -Dsonar.projectVersion=ci-${{ github.run_number }} -Dsonar.qualitygate.wait=true ${{ inputs.sonar-args }} ${{ github.event_name == 'merge_group' && '-Dsonar.newCode.referenceBranch=main' || '' }}
       - name: Sonar on a pull request, the Security rating only
         if: ${{ github.event_name == 'pull_request' && steps.scan.outcome == 'failure' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
