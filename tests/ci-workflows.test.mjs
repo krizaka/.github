@@ -430,7 +430,7 @@ test("gates: docs-only with Sonar wanted needs the light scan to succeed; a fail
 });
 
 for (const name of ["node-ci", "maven"]) {
-  test(`${name}: sonar-light has no build or coverage step, uses the org secret and awaits the quality gate${name === "node-ci" ? "; guard reads the central config" : ""}`, () => {
+  test(`${name}: sonar-light has no build or coverage step, uses the org secret and awaits the quality gate; guard reads the central config`, () => {
     const src = read(name);
     const light = jobs(src).find((j) => j.id === "sonar-light");
     assert.ok(light, "a sonar-light job exists");
@@ -465,7 +465,7 @@ test("maven.yml: sonar, sonar-light and an always-reporting gate, the release jo
 
 // The reusable workflows all run the repo-layout action; that they run the SAME commit of it is tests/repo-layout-pin.test.mjs
 // (every workflow and action, a stale pin once refused `.claude/` in every consumer).
-test("every shared CI workflow runs the repo-layout action", () => {
+test("every reusable workflow pins actions/repo-layout to one and the same commit", () => {
   for (const name of [...WORKFLOWS.filter((w) => w !== "mobile-e2e"), "maven"]) assert.match(read(name), /actions\/repo-layout@[0-9a-f]{40} # main/, `${name} runs repo-layout`);
 });
 

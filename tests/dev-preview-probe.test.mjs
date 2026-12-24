@@ -34,7 +34,7 @@ test("every commercial app of the registry is probed with its repositories", () 
   }
 });
 
-test("every app is probed on the dev host of the org profile (dev.<product>.com): www is the coming-soon face (krizaka-internal#2659)", () => {
+test("every app is probed on dev.<product>.com: www is the coming-soon face (krizaka-internal#2659)", () => {
   for (const [id, p] of Object.entries(PRODUCTS)) {
     assert.equal(p.host, profile.products[id].dev.host);
     assert.equal(p.host, `dev.${id}.com`);
