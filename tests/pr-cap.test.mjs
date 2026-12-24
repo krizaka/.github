@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pageOf } from "../scripts/conformance-publish.mjs";
 import { exemptReason, laneOf, overCap, rulesFromPolicy, TRACKING_REPO, trackingBody, trackingWrite, verdict } from "../scripts/pr-cap.mjs";
@@ -123,4 +124,18 @@ test("footer_is_montreal_time_with_zone", () => {
 test("conformance_page_is_montreal_time", () => {
   const page = pageOf({ generatedAt: "2026-12-10T03:30:00.000Z", runUrl: null, matrix: "m" });
   assert.match(page, /Generated 2026-12-09 22:30 HNE by/);
+});
+
+// The flag reader was `argv[argv.indexOf(name) + 1]`: with the flag absent, indexOf is -1 and the value read was the first argument,
+// so the script asked GitHub for a repository named after it. The command line is parsed by node:util `parseArgs`, strict.
+test("a missing flag is never the first argument", () => {
+  // GitHub as a stub that refuses every call and names it: a request means a value was read from somewhere.
+  const stub = `data:text/javascript,${encodeURIComponent('globalThis.fetch = async (url) => { throw new Error("requested " + url); };')}`;
+  const run = (args) => spawnSync(process.execPath, ["--import", stub, new URL("../scripts/pr-cap.mjs", import.meta.url).pathname, ...args], { encoding: "utf8" });
+  const missing = run(["check", "--pr", "5"]);
+  assert.notEqual(missing.status, 0);
+  assert.doesNotMatch(missing.stderr, /requested /, "no request is made without the repository");
+  assert.match(missing.stderr, /--repo/, "the message names the missing flag");
+  assert.match(run(["check", "--repo", "krizaka/example", "--nope", "1"]).stderr, /Unknown option '--nope'/, "an unknown flag is refused");
+  assert.match(run(["check", "--repo"]).stderr, /'--repo <value>' argument missing/, "a flag with no value is refused");
 });
