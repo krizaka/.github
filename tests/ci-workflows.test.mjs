@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jobsWithoutTimeout } from "../scripts/check-timeouts.mjs";
@@ -504,6 +504,20 @@ test("org CI throughput: the shared visual regression is gated by changes.yml an
   // The trailers job is the one that runs in the queue on purpose: it checks the squash commit itself.
   for (const j of jobs(scan).filter((x) => x.id !== "trailers")) assert.match(j.text, /if: \$\{\{ github\.event_name != 'merge_group' \}\}/, `${j.id} skipped in the merge queue`);
   assert.match(jobs(scan).find((j) => j.id === "trailers").text, /github\.event_name == 'merge_group'/, "trailers also checked in the merge queue");
+});
+
+// The action's default is « latest », which resolved on the runner to a release whose spec parser refuses `schedule`
+// (krizaka-internal#3899): each workflow that installs doctl names the release the operators run, the same one.
+test("every workflow that installs doctl pins one version", () => {
+  const versions = [];
+  for (const file of readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => f.endsWith(".yml"))) {
+    for (const step of read(file.slice(0, -4)).split(/\n {6}- /).filter((s) => /uses: digitalocean\/action-doctl@/.test(s))) {
+      versions.push(`${file} ${/^ {10}version: "(\d+\.\d+\.\d+)"(?: #.*)?$/m.exec(step)?.[1] ?? "latest"}`);
+    }
+  }
+  assert.ok(versions.length >= 3, "the workflows that install doctl are read");
+  assert.deepEqual([...new Set(versions.map((v) => v.split(" ")[1]))].length, 1, `one doctl release, got: ${versions.join(", ")}`);
+  assert.ok(!versions.some((v) => v.endsWith(" latest")), `no workflow takes « latest »: ${versions.join(", ")}`);
 });
 
 test("visual regression warns on a pull request and blocks only the release to production (rules review 2026-11-05)", () => {
