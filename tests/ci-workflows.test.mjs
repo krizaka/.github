@@ -314,8 +314,10 @@ test("mobile-e2e: the required check is `gate`, a reusable workflow, and the hea
 test("mobile-e2e: Maestro is pinned by version and sha256, the emulator action by SHA, KVM is enabled", () => {
   const src = read("mobile-e2e");
   assert.match(src, /sha256sum -c/);
-  assert.match(src, /expected=[0-9a-f]{64}/);
-  assert.match(src, /maestro-version:\n\s+description:[^\n]*\n\s+type: string\n\s+default: "\d+\.\d+\.\d+"/);
+  // One version and one digest for both jobs, in the workflow's env; no input lets a caller ask for a version with no digest.
+  assert.match(src, /^env:\n(?: {2}.*\n)*? {2}MAESTRO_VERSION: "\d+\.\d+\.\d+"\n {2}MAESTRO_SHA256: [0-9a-f]{64}\n/m);
+  assert.equal(src.match(/"\$MAESTRO_SHA256 {2}\$RUNNER_TEMP\/maestro\.zip" \| (?:sha256sum|shasum -a 256) -c -/g).length, 2, "both jobs check the digest");
+  assert.doesNotMatch(src, /inputs\.maestro-version/);
   assert.match(src, /uses: reactivecircus\/android-emulator-runner@[0-9a-f]{40}/);
   assert.match(src, /99-kvm4all\.rules/);
 });

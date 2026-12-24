@@ -123,10 +123,6 @@ on:
         description: "changes.yml: JavaScript RegExp, a changed file matching it never needs the job."
         type: string
         default: '^\.changeset/|^(LICENSE|SECURITY|CODE_OF_CONDUCT|SUPPORT)(\.md)?$|^\.github/(ISSUE_TEMPLATE/|pull_request_template\.md$|FUNDING\.yml$|dependabot\.yml$)'
-      maestro-version:
-        description: "Maestro CLI version (its sha256 is pinned in this file; change both together)."
-        type: string
-        default: "2.11.0"
       flow-attempts:
         description: "How many times a flow that failed is run (1 = no retry). Only the failed flows are run again, each must pass: an emulator on a shared runner drops a flow now and then (a cold start, a dialog), a real regression fails every attempt."
         type: number
@@ -176,6 +172,10 @@ on:
         value: ${{ jobs.gate.outputs.result }}
 
 env:
+  # The Maestro CLI both jobs install, and the sha256 of its maestro.zip (GitHub release digest): change both together.
+  # 2.11.0 fits an Xcode 26 simulator; an Xcode 27 simulator needs 2.12.0 and its new sha256.
+  MAESTRO_VERSION: "2.11.0"
+  MAESTRO_SHA256: 5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
   # The capture check, shared by the Android and the iOS jobs: written to a file by each.
   CHECK_CAPTURES_PY: |
     """Every takeScreenshot of the selected flows (sub-flows included) must have its PNG.
@@ -399,14 +399,9 @@ jobs:
         run: bash -eo pipefail -c "$SETUP"
 
       - name: Maestro CLI (pinned, sha256-checked)
-        env:
-          MAESTRO_VERSION: ${{ inputs.maestro-version }}
         run: |
-          # sha256 of maestro.zip of cli-2.11.0 (GitHub release digest); bump the version and this line together.
-          expected=5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-          [ "$MAESTRO_VERSION" = "2.11.0" ] || { echo "::error::no sha256 pinned for Maestro $MAESTRO_VERSION"; exit 1; }
           curl --proto "=https" --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
-          echo "$expected  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
           echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
 
@@ -718,14 +713,9 @@ jobs:
         run: bash -eo pipefail -c "$SETUP"
 
       - name: Maestro CLI (pinned, sha256-checked)
-        env:
-          MAESTRO_VERSION: ${{ inputs.maestro-version }}
         run: |
-          # Same pin as the Android job (2.11.0 fits an Xcode 26 simulator); an Xcode 27 simulator needs 2.12.0 and its new sha256.
-          expected=5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-          [ "$MAESTRO_VERSION" = "2.11.0" ] || { echo "::error::no sha256 pinned for Maestro $MAESTRO_VERSION"; exit 1; }
           curl --proto "=https" --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
-          echo "$expected  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
           echo "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
 
