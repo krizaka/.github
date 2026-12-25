@@ -464,8 +464,8 @@ export async function familyVersions(snap, ecosystems = ["npm", "maven"]) {
   return { have: [...npm.map(named), ...java], late: [...late.map(named), ...javaLate], silent };
 }
 
-/** Per repository: what it uses, the oldest version of each, and what is overdue (the versions section of the matrix). */
-export async function versionsReport(snapshots) {
+/** Per repository: what it uses, the oldest version of each, what is overdue, and why that opens no ticket when the list excuses it (the versions section of the matrix). */
+export async function versionsReport(snapshots, excused = readOwnJson("orchestration/release-consumers.json").withoutTicket) {
   const out = {};
   for (const snap of snapshots) {
     if (!snap.versions) continue;
@@ -475,6 +475,7 @@ export async function versionsReport(snapshots) {
     const newestFirst = have.filter((p) => isPlainVersion(p.have)).sort((a, b) => compareVersions(b.have, a.have));
     const oldest = new Map(newestFirst.map((p) => [p.name, p.have]));
     out[snap.name] = { pins: [...oldest].map(([name, version]) => ({ name, have: version })).sort((a, b) => byCodePoint(a.name, b.name)), behind: late.filter((p) => p.overdue) };
+    if (excused[snap.name]) out[snap.name].excused = excused[snap.name];
   }
   return out;
 }

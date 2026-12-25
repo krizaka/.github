@@ -2,6 +2,7 @@
 // or hard-codes a bird. Pure parts, then the three check types through runCheck on a snapshot.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { renderVersions } from "../scripts/conformance-versions.mjs";
 import { birdLiteralHits, guardOf, minorsBehind, rawColourHits, runCheck, versionsReport } from "../scripts/conformance-checks.mjs";
 import { appliesTo, doorsOf, readJson, scopeOf, snapshotOf, validateRules, loadRules } from "../scripts/conformance-registry.mjs";
 import { evaluate } from "../scripts/conformance.mjs";
@@ -57,6 +58,9 @@ test("the versions section: the oldest version of each package, what is overdue,
   assert.deepEqual(Object.keys(report), ["a"]);
   assert.deepEqual(report.a.pins, [{ name: "@krizaka/fonts", have: "0.5.4" }, { name: "@krizaka/ui", have: "4.4.1" }]);
   assert.deepEqual(report.a.behind.map((p) => `${p.folder} ${p.name} ${p.have} ${p.latest}`), ["site @krizaka/ui 4.4.1 4.7.1"]);
+  const said = await versionsReport([snap(files, { npm, java: async () => null }, "a")], { a: "A person moves it." });
+  assert.equal(said.a.behind.length, 1, "excused from a ticket, not hidden");
+  assert.match(renderVersions(said), /@krizaka\/ui 4\.4\.1 → 4\.7\.1 \(no ticket: A person moves it\.\) \|$/);
 });
 
 test("raw colours: hex, rgb and hsl count; a var(--kz-…) fallback and anchors do not", () => {

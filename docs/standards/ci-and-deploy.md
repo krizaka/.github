@@ -406,7 +406,8 @@ names a `@krizaka/*` package and gives no dependency it can read is an error, ne
 **The list of consumers** (`orchestration/release-consumers.json`) is generated from the lockfiles of every repository of `repos.json`, the paused
 ones included (`scripts/gen-release-consumers.mjs`). `--check` runs every day and fails, naming each repository the list has wrong, with one issue
 while it is red; run the script and open a pull request. A repository on the list has the receiver of `workflow-templates/bump-krizaka.yml` (this one: `bump-own-krizaka.yml`),
-or its reason in `withoutReceiver`, the one part of the file written by hand: why no robot moves its packages, and who does. The generator keeps it.
+or its reason in `withoutReceiver`: why no robot moves its packages, and who does. `withoutTicket` holds the reason of a repository whose late packages open
+no ticket. These two maps are the part of the file written by hand; the generator keeps them.
 
 **An update nobody can land by itself gets one ticket** (`scripts/krizaka-late-issues.mjs`, daily) in krizaka-internal, in Next, under the product
 that owns the repository.
@@ -414,11 +415,14 @@ that owns the repository.
 - **It opens** when a late package waits for a person: it is overdue and has no pull request; its pull request has been open for three days (one that
   may break, or patches that never landed); or its pull request holds work and misses a newer version.
 - **It closes** when only moves that the robot lands by itself remain: patches and minors, in a repository that has the receiver, neither stuck nor held back.
-  When a person closes it while the repository still waits, the next pass opens one.
+  When it was closed while the repository still waits, the next pass opens the same ticket again, in Next, with its own text.
 - **One per repository**: the mark `<!-- krizaka-late:<repo> -->`, alone on its line anywhere in the body, makes a ticket the repository's. A second one is
-  closed as a duplicate of the oldest. The ticket of a repository that left the list is closed with a line that says why.
+  closed as a duplicate of the oldest. The ticket of a repository that left the list is closed with a line that says why. A mark inside a code block does not
+  count, and one whose name is not in `repos.json` is an error that closes nothing.
 - **A ticket written by a person is adopted**: put the two marks in it, the first and `<!-- /krizaka-late:<repo> -->`, each alone on its line, above the first heading. The robot
-  writes between them only; the rest, « Done when » included, stays as it is.
+  writes between them only, in the text read again just before the write; the rest, « Done when » included, stays as it is. A mark removed during the run: nothing is written.
+- **A repository can be excused** (`withoutTicket`): nothing opens, its ticket is closed with the reason, and it is still said to be late: in the run, in the
+  versions of the matrix with the reason, and red in `release-propagation`.
 - It goes back to Next from the Backlog only: a ticket somebody took stays where it is. A repository that was not read whole (an error, a truncated
   tree) has nothing opened nor closed that day.
 

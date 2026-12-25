@@ -82,11 +82,12 @@ export function versionsVerdict(late) {
 /** The versions section of the matrix: per repository, what it pins and what is behind. */
 export function renderVersions(byRepo) {
   const lines = ["| repo | family versions | behind |", "|---|---|---|"];
-  for (const [repo, { pins, behind: late }] of Object.entries(byRepo)) {
+  for (const [repo, { pins, behind: late, excused }] of Object.entries(byRepo)) {
     if (pins.length === 0) continue;
     const have = pins.map((p) => `${p.name} ${p.have}`).join(", ");
     const moves = new Set(late.map((p) => `${p.name} ${p.have} → ${p.latest}`)); // the same one in many folders is one line
-    const lateText = moves.size > 0 ? [...moves].join(", ") : "current";
+    const why = excused ? ` (no ticket: ${excused})` : "";
+    const lateText = moves.size > 0 ? `${[...moves].join(", ")}${why}` : "current";
     lines.push(`| ${repo} | ${have} | ${lateText} |`);
   }
   return lines.join("\n");

@@ -1,5 +1,5 @@
 // WHY   What the ticket of a late repository says, and when it opens and closes, is a decision, apart from GitHub (krizaka-internal#8172).
-// WHAT  `planTicket` decides: open, update, keep or close. The robot's own part of the text is between two marks (`markOf`, `endOf`): a ticket
+// WHAT  `planTicket` decides: open, update, keep, excuse or close. The robot's own part of the text is between two marks (`markOf`, `endOf`): a ticket
 //       written by a person that holds the first mark is adopted, and everything outside the marks stays as the person wrote it.
 // HOW   Imported by scripts/krizaka-late-issues.mjs. No network, no clock of its own. Tests: tests/krizaka-late-issues.test.mjs.
 // OWNER krizaka/.github (lane platform).
@@ -16,18 +16,26 @@ const titleOf = (repo) => `${repo} · fix(deps): every @krizaka package is at it
 
 const linesOf = (body) => body.replaceAll("\r\n", "\n").split("\n"); // GitHub's web editor writes \r\n
 
-/** The lines of a body, a code block's own left empty: a text that shows a mark there does not carry it. */
+/** The lines of a body, those of a code block (between fences, or indented) left empty: a text that shows a mark there does not carry it. */
 function spokenLines(body) {
-  let code = false;
+  let open = null;
   return linesOf(body).map((line) => {
-    const fence = line.trimStart().startsWith("```");
-    if (fence) code = !code;
-    return fence || code ? "" : line.trim();
+    const fence = /^(?:```|~~~)/.exec(line.trim())?.[0] ?? null;
+    const inCode = open !== null || fence !== null || /^(?: {4}|\t)/.test(line);
+    if (open === null) open = fence;
+    else if (fence === open) open = null;
+    return inCode ? "" : line.trim();
   });
 }
 
 /** The repository whose mark a body carries, alone on its line, wherever it is; null without one. */
 export const repoMarkedIn = (body) => spokenLines(body).map((line) => MARK.exec(line)?.[1]).find(Boolean) ?? null;
+
+/** How many of its two marks a body carries. */
+export function marksIn(body, repo) {
+  const lines = spokenLines(body);
+  return [markOf(repo), endOf(repo)].filter((mark) => lines.includes(mark)).length;
+}
 
 /** The body with the robot's part replaced. Without the end mark only the first one is replaced: a person's text is never cut. */
 export function withPart(body, repo, part) {
@@ -55,11 +63,19 @@ function pullLine({ url, scope, work }) {
   return `- ${url}: ${kind}${work ? "; it holds work, the robot does not touch it" : ""}`;
 }
 
-/** What brings the moves: the robot's pull requests, a run of its workflow, or a person when the repository has none (`reason`, from the list). */
+/** What a person does without a pull request of the robot, by the bump workflow the repository has: `none`, `outdated` (its pin is older than the catch-up) or `current`. */
+const WAYS = {
+  none: "The repository has no bump workflow, so no robot moves them.",
+  outdated:
+    "No pull request of the robot is open, and the bump workflow this repository pins catches nothing up: it moves only what a release names. Move its pin to the main of krizaka/.github first, then run it with `{}` as the packages and `dry-run` off; or move the versions by hand.",
+  current: "No pull request of the robot is open: run its bump workflow with `{}` as the packages and `dry-run` off, it catches up with npm; or move the versions by hand.",
+};
+const ADD_RECEIVER = "Add it from `workflow-templates/bump-krizaka.yml` of krizaka/.github, or move the versions by hand.";
+
+/** What brings the moves; `reason`, from the list, is why a repository has no bump workflow. */
 function wayOut({ pulls, receiver, reason }) {
   if (pulls.length > 0) return `The robot's pull requests:\n\n${pulls.map(pullLine).join("\n")}`;
-  if (receiver) return "The robot has no pull request open: run « Bump @krizaka packages » in the repository, or move the versions by hand.";
-  return `The repository has no bump workflow, so no robot moves them. ${reason ?? "Add it from `workflow-templates/bump-krizaka.yml` of krizaka/.github, or move the versions by hand."}`;
+  return receiver === "none" ? `${WAYS.none} ${reason ?? ADD_RECEIVER}` : WAYS[receiver];
 }
 
 /** The robot's part of the text. It holds no count of days: it changes only when a version or a pull request does. It starts with a heading, so it closes the section above it. */
@@ -128,16 +144,17 @@ export function labelsOf(repo, products) {
 }
 
 /**
- * What to do with the ticket of a repository, or null for nothing: `{ action: "open", title, body }`, `{ action: "update" | "keep", number, body }`
- * or `{ action: "close", number }`. `receiver`: the repository has the bump workflow, without it no move lands by itself.
+ * What to do with the ticket of a repository, or null for nothing: `{ action: "open", title, body, part }`, `{ action: "update" | "keep", number, part }`
+ * or `{ action: "close" | "excuse", number }`. `receiver` is one of `WAYS`: with `none` no move lands by itself. `excused`: why it has no ticket, from the list.
  */
-export function planTicket({ repo, existing, now, ...state }) {
+export function planTicket({ repo, existing, now, excused, ...state }) {
   const { late, unread, pulls, receiver } = state;
   const waits = (d) => needsHands(d, pulls, now);
-  const landsByItself = (d) => receiver && legOf(d) === "wave" && !waits(d);
+  const landsByItself = (d) => receiver !== "none" && legOf(d) === "wave" && !waits(d);
   if (late.every(landsByItself)) return existing && unread.length === 0 ? { action: "close", number: existing.number } : null;
-  if (!existing) return late.some(waits) ? { action: "open", title: titleOf(repo), body: bodyOf(repo, state) } : null;
-  const body = withPart(existing.body, repo, partOf(repo, state));
-  const same = body.trim() === linesOf(existing.body).join("\n").trim();
-  return { action: same ? "keep" : "update", number: existing.number, body };
+  if (excused) return existing ? { action: "excuse", number: existing.number } : null;
+  const part = partOf(repo, state);
+  if (!existing) return late.some(waits) ? { action: "open", title: titleOf(repo), body: bodyOf(repo, state), part } : null;
+  const same = withPart(existing.body, repo, part).trim() === linesOf(existing.body).join("\n").trim();
+  return { action: same ? "keep" : "update", number: existing.number, part };
 }

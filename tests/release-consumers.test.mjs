@@ -41,14 +41,15 @@ describe("the list of consumers", () => {
     t.mock.method(globalThis, "fetch", answers({ tree: [file], truncated: false }));
     assert.equal((await liveSnapshot({ name: "shop" })).error, undefined);
   });
-  it("keeps the reason of a repository without a receiver, a sentence, and drops it when the repository leaves the list", () => {
+  it("keeps the reason of a repository without a receiver or without a ticket, a sentence, and drops it when the repository leaves the list", () => {
     const committed = json("../orchestration/release-consumers.json");
-    for (const [repo, reason] of Object.entries(committed.withoutReceiver)) {
+    assert.deepEqual(Object.keys(committed.withoutTicket), ["krizaka-coming-soon", "krizaka-infra"]);
+    for (const [repo, reason] of [committed.withoutReceiver, committed.withoutTicket].flatMap(Object.entries)) {
       assert.ok(repo in committed.repos, `${repo} is not on the list`);
       assert.ok(reason.length >= MIN_REASON, `${repo}: a sentence a reviewer can judge`);
     }
-    const written = JSON.parse(listOf({ a: ["@krizaka/ui"] }, { a: "a person moves it with the migration", gone: "it was retired" }));
-    assert.deepEqual(written.withoutReceiver, { a: "a person moves it with the migration" });
+    const written = JSON.parse(listOf({ a: ["@krizaka/ui"] }, { withoutReceiver: { a: "a person moves it", gone: "retired" }, withoutTicket: { a: "with the migration", gone: "retired" } }));
+    assert.deepEqual([written.withoutReceiver, written.withoutTicket], [{ a: "a person moves it" }, { a: "with the migration" }]);
   });
   it("reads every repository of the organisation, the paused ones too, but not an archived one", () => {
     const repositories = [
@@ -61,8 +62,8 @@ describe("the list of consumers", () => {
   });
   it("is written in one shape, and the committed one is in it", () => {
     const committed = readFileSync(new URL("../orchestration/release-consumers.json", import.meta.url), "utf8");
-    const { repos, withoutReceiver } = JSON.parse(committed);
-    assert.equal(committed, listOf(repos, withoutReceiver));
+    const { repos, ...reasons } = JSON.parse(committed);
+    assert.equal(committed, listOf(repos, reasons));
     assert.doesNotMatch(committed, /paused/i);
   });
   it("has every site of the organisation", () => {

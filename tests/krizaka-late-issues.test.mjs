@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { snapshotOf } from "../scripts/conformance-registry.mjs";
 import { BOARD, tendTickets } from "../scripts/krizaka-late-issues.mjs";
-import { endOf, labelsOf, markOf, planTicket, repoMarkedIn, touchesOf } from "../scripts/krizaka-late-ticket.mjs";
+import { endOf, labelsOf, markOf, planTicket, repoMarkedIn, touchesOf, withPart } from "../scripts/krizaka-late-ticket.mjs";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-25T06:00:00Z");
@@ -17,7 +17,7 @@ const recent = (late) => ({ ...late, since: ago(1), days: 1, overdue: false });
 const breaking = (more = {}) => ({ number: 7, url: "https://github.com/krizaka/shop/pull/7", scope: "breaking", created: ago(4), work: false, moves: { "@krizaka/ui": "5.12.0" }, ...more });
 const wave = (more = {}) => ({ number: 8, url: "https://github.com/krizaka/shop/pull/8", scope: "wave", created: ago(1), work: false, moves: { "@krizaka/fonts": "0.5.4" }, ...more });
 const touches = ["apps/mobile/", "package.json", "pnpm-lock.yaml"];
-const plan = (more) => planTicket({ repo: "shop", late: [lateUi, lateFonts], unread: [], pulls: [], receiver: true, touches, existing: null, now: NOW, ...more });
+const plan = (more) => planTicket({ repo: "shop", late: [lateUi, lateFonts], unread: [], pulls: [], receiver: "current", touches, existing: null, now: NOW, ...more });
 
 describe("when an update gets its ticket", () => {
   it("opens it for an update that may break and is open for three days, not before", () => {
@@ -48,9 +48,10 @@ describe("when an update gets its ticket", () => {
     assert.match(body, /https:\/\/github\.com\/krizaka\/shop\/pull\/7/);
   });
   it("says what to do without a pull request: run the workflow, or why the repository has none", () => {
-    assert.match(plan({}).body, /run « Bump @krizaka packages »/);
-    assert.match(plan({ receiver: false }).body, /has no bump workflow.*workflow-templates\/bump-krizaka\.yml/);
-    assert.match(plan({ receiver: false, reason: "A person moves them with the migration." }).body, /has no bump workflow.*A person moves them with the migration\./);
+    assert.match(plan({}).body, /run its bump workflow with `\{\}`/);
+    assert.match(plan({ receiver: "outdated" }).body, /catches nothing up.*Move its pin/);
+    assert.match(plan({ receiver: "none" }).body, /has no bump workflow.*workflow-templates\/bump-krizaka\.yml/);
+    assert.match(plan({ receiver: "none", reason: "A person moves them with the migration." }).body, /has no bump workflow.*A person moves them with the migration\./);
   });
 });
 
@@ -81,8 +82,8 @@ describe("one ticket, and its end", () => {
     assert.equal(plan({ existing, pulls: [breaking()], now: NOW + DAY, late: [{ ...lateUi, days: 43 }, { ...lateFonts, days: 10 }] }).action, "keep");
     const update = plan({ existing, pulls: [breaking({ url: "https://github.com/krizaka/shop/pull/9", number: 9 })] });
     assert.deepEqual([update.action, update.number], ["update", 42]);
-    assert.match(update.body, /pull\/9/);
-    assert.doesNotMatch(update.body, /pull\/7/);
+    assert.match(update.part, /pull\/9/);
+    assert.doesNotMatch(update.part, /pull\/7/);
   });
   it("closes it once the repository is up to date, never on an answer npm did not give", () => {
     assert.deepEqual(plan({ existing, late: [] }), { action: "close", number: 42 });
@@ -99,7 +100,7 @@ describe("one ticket, and its end", () => {
     open({ late: [recent(lateUi)] });
     open({ late: [lateFonts], pulls: [wave({ created: ago(3) })] });
     open({ late: [lateFonts], pulls: [wave({ work: true, moves: {} })] });
-    open({ late: [recent(lateFonts)], receiver: false });
+    open({ late: [recent(lateFonts)], receiver: "none" });
   });
   it("is filed under the product that owns the repository", () => {
     const products = [{ id: "sovkora", kind: "app", repos: [{ name: "sovkora" }] }, { id: "ts", kind: "library", repos: [{ name: "krizaka-ts" }] }];
@@ -111,7 +112,10 @@ describe("one ticket, and its end", () => {
 
 describe("a ticket written by a person", () => {
   const text = ["## Problem", "", "Shop runs on old versions.", "", "## Done when", "", "- When X, then Y.", "", "## Touches", "", "- apps/", ""].join("\n");
-  const adopted = (body) => plan({ existing: { number: 5, node: "I_5", body } });
+  const adopted = (body) => {
+    const step = plan({ existing: { number: 5, node: "I_5", body } });
+    return { ...step, body: withPart(body, "shop", step.part) };
+  };
 
   it("is adopted by its mark: the robot writes between its two marks and leaves the rest as it is", () => {
     const first = adopted(`${markOf("shop")}\n${endOf("shop")}\n\n${text}`);
@@ -130,6 +134,9 @@ describe("a ticket written by a person", () => {
     assert.equal(repoMarkedIn(`a\n  ${markOf("shop")} \r\nb`), "shop");
     assert.equal(repoMarkedIn(`Put \`${markOf("shop")}\` in the body.`), null);
     assert.equal(repoMarkedIn(`\`\`\`html\n${markOf("shop")}\n\`\`\`\n`), null);
+    assert.equal(repoMarkedIn(`~~~\n${markOf("shop")}\n~~~`), null);
+    assert.equal(repoMarkedIn(`\`\`\`\n~~~\n${markOf("shop")}\n\`\`\``), null, "another fence inside does not close the block");
+    assert.equal(repoMarkedIn(`An example:\n\n    ${markOf("shop")}\n\n\t${markOf("shop")}`), null);
     assert.equal(repoMarkedIn(endOf("shop")), null);
   });
 });
@@ -180,7 +187,15 @@ function github({ pulls = [], commits = {} }) {
     if (args[1] === "-X") return JSON.stringify(write(args));
     if (path.includes("/pulls?")) return JSON.stringify(pulls);
     if (path.includes("/compare/")) return (commits[/\.\.\.(\w+)/.exec(path)[1]] ?? []).map((c) => JSON.stringify(c)).join("\n");
-    if (path.includes("krizaka-internal/issues?")) return state.issues.filter((i) => i.state === "open").map(({ number, node, title, body }) => JSON.stringify({ number, node, title, body })).join("\n");
+    const single = /krizaka-internal\/issues\/(\d+)$/.exec(path);
+    if (single) return JSON.stringify({ body: state.issues.find((i) => i.number === Number(single[1])).body });
+    if (path.includes("krizaka-internal/issues?")) {
+      const wanted = new URLSearchParams(path.split("?")[1]);
+      const inList = (i) => i.state === wanted.get("state") && (!wanted.has("labels") || i.labels?.includes(wanted.get("labels")));
+      const jq = args.at(-1);
+      const kept = state.issues.filter(inList).filter((i) => !jq.includes('.state_reason!="duplicate"') || i.state_reason !== "duplicate");
+      return kept.map(({ number, node, title, body }) => JSON.stringify({ number, node, title, body })).join("\n");
+    }
     throw new Error(`unexpected gh ${args.join(" ")}`);
   };
   return { state, run };
@@ -189,7 +204,7 @@ function github({ pulls = [], commits = {} }) {
 const lock = (version) => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { "@krizaka/ui": `^${version}` } }, "node_modules/@krizaka/ui": { version } } });
 const npm = { latest: async () => "5.12.0", dates: async () => ({ "4.3.0": ago(80), "5.12.0": ago(9) }) };
 const files = (version) => ({ "package-lock.json": lock(version), ".github/workflows/bump.yml": "    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@abc # main\n" });
-const snapshot = (version) => async (name) => snapshotOf(name, "site", Object.keys(files(version)), async (path) => files(version)[path]);
+const snapshot = (version) => async (name) => snapshotOf(name, "site", Object.keys(files(version)), async (path) => files(version)[path], { reusable: async () => "run: bump --with-latest" });
 const robotCommit = { parents: 1, message: "chore(deps): breaking @krizaka/ui 5.12.0", authored: "t", committed: "t", by: "krizaka-agents[bot]", verified: false };
 const stale = { number: 7, url: "https://github.com/krizaka/shop/pull/7", head: "deps/krizaka-breaking", sha: "abc", from: "krizaka/shop", title: "chore(deps): breaking @krizaka/ui 5.12.0", created: ago(5) };
 const quiet = () => {};
@@ -212,13 +227,85 @@ describe("the daily pass", () => {
     await pass("5.12.0");
     assert.deepEqual([state.issues[0].state, state.issues[0].state_reason], ["closed", "completed"]);
   });
-  it("opens a ticket again when a person closed it and the repository is still late", async () => {
+  it("opens the same ticket again each time a person closes it while the repository is late: five closings, one ticket", async () => {
     const { state, run } = github({ pulls: [stale], commits: { abc: [robotCommit] } });
-    const pass = () => tendTickets({ repositories: ["shop"], read: snapshot("4.3.0"), npm, run, now: NOW, apply: true, log: quiet });
+    const pass = (version = "4.3.0") => tendTickets({ repositories: ["shop"], read: snapshot(version), npm, run, now: NOW, apply: true, log: quiet });
+    const text = "## Done when\n\n- When a person wrote this, then it stays.";
+    state.issues.push({ number: 1, node: "I_1", state: "open", title: "by hand", labels: ["repo:shop"], body: `${markOf("shop")}\n${endOf("shop")}\n\n${text}` });
     await pass();
-    state.issues[0].state = "closed";
+    for (let closing = 1; closing <= 5; closing++) {
+      Object.assign(state.issues[0], { state: "closed", state_reason: closing % 2 ? "completed" : "not_planned" });
+      state.board.set("I_1", "Done");
+      await pass(closing === 5 ? "4.4.0" : "4.3.0");
+      assert.deepEqual(state.issues.map((i) => [i.number, i.state]), [[1, "open"]], `closing ${closing}`);
+      assert.equal(state.board.get("I_1"), "Next");
+    }
+    assert.ok(state.issues[0].body.endsWith(text));
+    assert.match(state.issues[0].body, /\| 4\.4\.0 \| 5\.12\.0 \|/);
+  });
+  it("opens again the newest closed ticket of that repository, never one closed as a duplicate", async () => {
+    const { state, run } = github({ pulls: [stale], commits: { abc: [robotCommit] } });
+    const ended = (number, reason, repo = "shop") => ({ number, node: `I_${number}`, state: "closed", state_reason: reason, title: "t", labels: ["repo:shop"], body: `${markOf(repo)}\n${endOf(repo)}` });
+    state.issues.push(ended(1, "completed"), ended(2, "completed"), ended(3, "duplicate"), ended(4, "completed", "other"));
+    await tendTickets({ repositories: ["shop"], read: snapshot("4.3.0"), npm, run, now: NOW, apply: true, log: quiet });
+    assert.deepEqual(state.issues.map((i) => i.state), ["closed", "open", "closed", "closed"]);
+  });
+  it("keeps what a person writes in the ticket during the run", async () => {
+    const { state, run } = github({ pulls: [stale], commits: { abc: [robotCommit] } });
+    state.issues.push({ number: 1, node: "I_1", state: "open", title: "t", body: `${markOf("shop")}\n${endOf("shop")}\n\nold` });
+    const read = (name) => {
+      state.issues[0].body = `A line added on top.\n${markOf("shop")}\n${endOf("shop")}\n\nnew`;
+      return snapshot("4.3.0")(name);
+    };
+    assert.equal(await tendTickets({ repositories: ["shop"], read, npm, run, now: NOW, apply: true, log: quiet }), 0);
+    assert.match(state.issues[0].body, /^A line added on top\.\n<!-- krizaka-late:shop -->\n## What is late today[\s\S]*\nnew$/);
+  });
+  it("writes nothing and says so when a mark is gone from the ticket at the time of the write", async () => {
+    for (const left of ["no mark any more", `${markOf("shop")}\nno end`]) {
+      const { state, run } = github({ pulls: [stale], commits: { abc: [robotCommit] } });
+      state.issues.push({ number: 1, node: "I_1", state: "open", title: "t", body: `${markOf("shop")}\n${endOf("shop")}` });
+      const read = (name) => {
+        state.issues[0].body = left;
+        return snapshot("4.3.0")(name);
+      };
+      const said = [];
+      assert.equal(await tendTickets({ repositories: ["shop"], read, npm, run, now: NOW, apply: true, log: (line) => said.push(line) }), 1);
+      assert.deepEqual(state.writes, []);
+      assert.match(said.join("\n"), /::error::shop: #1 .*mark/);
+    }
+  });
+  it("opens nothing for an excused repository, closes its ticket with the reason, and still says what is late", async () => {
+    const { state, run } = github({});
+    const excused = { shop: "Retired: nothing is built on it any more." };
+    const said = [];
+    const pass = () => tendTickets({ repositories: ["shop"], excused, read: snapshot("4.3.0"), npm, run, now: NOW, apply: true, log: (line) => said.push(line) });
+    assert.equal(await pass(), 0);
+    assert.deepEqual([state.issues, state.writes], [[], []]);
+    assert.deepEqual(said, ["shop: late, excused from a ticket: @krizaka/ui 4.3.0 → 5.12.0. Retired: nothing is built on it any more."]);
+    state.issues.push({ number: 1, node: "I_1", state: "open", title: "t", body: markOf("shop") });
     await pass();
-    assert.deepEqual(state.issues.map((i) => i.state), ["closed", "open"]);
+    assert.deepEqual([state.issues[0].state, state.issues[0].state_reason], ["closed", "not_planned"]);
+    assert.match(state.said.join(), /Retired: nothing is built on it any more\./);
+  });
+  it("closes nothing under a mark whose name is no repository: a typo is an error", async () => {
+    const { state, run } = github({});
+    state.issues.push({ number: 1, node: "I_1", state: "open", title: "t", body: markOf("shopp") }, { number: 2, node: "I_2", state: "open", title: "t", body: markOf("shopp") });
+    const said = [];
+    assert.equal(await tendTickets({ repositories: [], known: ["shop"], read: snapshot("4.3.0"), npm, run, now: NOW, apply: true, log: (line) => said.push(line) }), 1);
+    assert.deepEqual(state.writes, []);
+    assert.match(said.join(), /::error::shopp: #1, #2 .*repos\.json/);
+  });
+  it("says to move the pin first where the repository's bump workflow catches nothing up", async () => {
+    const texts = {};
+    for (const [pin, called] of [["old", "run: bump"], ["new", "run: bump --with-latest"]]) {
+      const { state, run } = github({});
+      const read = async (name) => ({ ...(await snapshot("4.3.0")(name)), reusable: async (repo, file, ref) => (repo === ".github" && file === "bump-krizaka.yml" && ref === "abc" ? called : null) });
+      await tendTickets({ repositories: ["shop"], read, npm, run, now: NOW, apply: true, log: quiet });
+      texts[pin] = state.issues[0].body;
+    }
+    assert.match(texts.old, /Move its pin to the main of krizaka\/\.github first, then run it/);
+    assert.doesNotMatch(texts.new, /pin/);
+    assert.match(texts.new, /run its bump workflow with `\{\}`/);
   });
   it("closes a second ticket of a repository as a duplicate of the oldest, wherever its mark is", async () => {
     const { state, run } = github({ pulls: [stale], commits: { abc: [robotCommit] } });
@@ -235,7 +322,7 @@ describe("the daily pass", () => {
     const { state, run } = github({});
     state.issues.push({ number: 1, node: "I_1", state: "open", title: "t", body: markOf("gone") });
     const read = async () => assert.fail("it is not read");
-    assert.equal(await tendTickets({ repositories: [], read, npm, run, now: NOW, apply: true, log: quiet }), 0);
+    assert.equal(await tendTickets({ repositories: [], known: ["gone"], read, npm, run, now: NOW, apply: true, log: quiet }), 0);
     assert.deepEqual([state.issues[0].state, state.issues[0].state_reason], ["closed", "not_planned"]);
     assert.match(state.said.join(), /`gone` left the list.*release-consumers\.json/);
   });
@@ -263,7 +350,7 @@ describe("the daily pass", () => {
   it("ignores a pull request of a fork and any other branch", async () => {
     const { state, run } = github({ pulls: [{ ...stale, from: "someone/shop" }, { ...stale, head: "feat/x" }], commits: { abc: [robotCommit] } });
     await tendTickets({ repositories: ["shop"], read: snapshot("4.3.0"), npm, run, now: NOW, apply: true, log: quiet });
-    assert.match(state.issues[0].body, /The robot has no pull request open/);
+    assert.match(state.issues[0].body, /No pull request of the robot is open/);
   });
 });
 
