@@ -30,7 +30,7 @@ matrix lists as out of scope. There are no exceptions.
   It opens or refreshes one issue per red repository and closes it when the repository is green (`scripts/conformance-issues.mjs`).
 - **The rules really reach the repositories** (krizaka-internal#879): `versions-current {ecosystems}` is red when a repository
   still has a family version (`@krizaka/*` on npm; `krizaka-parent` / `krizaka-bom` from the krizaka-java releases) older than one
-  out for three days. `release-propagation` asks for the receiver **and** the landed bump; `maven-family-current` does it for Java.
+  out for three days. `release-propagation` asks for the receiver (or its reason in `withoutReceiver` of `release-consumers.json`) **and** the landed bump, and names both when both fail; `maven-family-current` does it for Java.
   The npm half is the answer of [`krizaka-late.mjs`](ci-and-deploy.md#is-a-krizaka-package-late-krizaka-internal8172): every lockfile, root and
   nested, and the failure names the folder, the package and both versions. The delay is `GRACE_DAYS` (`scripts/conformance-versions.mjs`), the only
   one: a rule that brings its own is refused by `--validate`. What npm did not answer for is unknown, never green. A paused repository counts too.

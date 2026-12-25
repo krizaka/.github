@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { liveSnapshot } from "../scripts/conformance-live.mjs";
+import { MIN_REASON } from "../scripts/conformance-registry.mjs";
 import { consumersIn, driftOf, listOf, repositoriesToRead } from "../scripts/gen-release-consumers.mjs";
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -27,6 +29,27 @@ describe("the list of consumers", () => {
   it("fails on a repository it cannot read, never drops it", async () => {
     await assert.rejects(consumersIn([...org, { name: "shop", paths: [], read: async () => null, error: "could not read the repository: 502" }]), /shop: could not read the repository: 502/);
   });
+  it("counts a repository whose file tree is empty or truncated as unread", async (t) => {
+    const answers = (tree) => async (url) => new Response(JSON.stringify(String(url).includes("/git/trees/") ? tree : { sha: "a".repeat(40) }), { status: 200 });
+    const file = { type: "blob", path: "README.md" };
+    for (const [tree, why] of [[{ tree: [file], truncated: true }, /truncated/], [{ tree: [], truncated: false }, /empty/]]) {
+      t.mock.method(globalThis, "fetch", answers(tree));
+      const snap = await liveSnapshot({ name: "shop" });
+      assert.match(snap.error, why);
+      await assert.rejects(consumersIn([snap]), /shop: could not read the repository/);
+    }
+    t.mock.method(globalThis, "fetch", answers({ tree: [file], truncated: false }));
+    assert.equal((await liveSnapshot({ name: "shop" })).error, undefined);
+  });
+  it("keeps the reason of a repository without a receiver, a sentence, and drops it when the repository leaves the list", () => {
+    const committed = json("../orchestration/release-consumers.json");
+    for (const [repo, reason] of Object.entries(committed.withoutReceiver)) {
+      assert.ok(repo in committed.repos, `${repo} is not on the list`);
+      assert.ok(reason.length >= MIN_REASON, `${repo}: a sentence a reviewer can judge`);
+    }
+    const written = JSON.parse(listOf({ a: ["@krizaka/ui"] }, { a: "a person moves it with the migration", gone: "it was retired" }));
+    assert.deepEqual(written.withoutReceiver, { a: "a person moves it with the migration" });
+  });
   it("reads every repository of the organisation, the paused ones too, but not an archived one", () => {
     const repositories = [
       { name: "a", status: "Complies", archived: false },
@@ -38,7 +61,8 @@ describe("the list of consumers", () => {
   });
   it("is written in one shape, and the committed one is in it", () => {
     const committed = readFileSync(new URL("../orchestration/release-consumers.json", import.meta.url), "utf8");
-    assert.equal(committed, listOf(JSON.parse(committed).repos));
+    const { repos, withoutReceiver } = JSON.parse(committed);
+    assert.equal(committed, listOf(repos, withoutReceiver));
     assert.doesNotMatch(committed, /paused/i);
   });
   it("has every site of the organisation", () => {

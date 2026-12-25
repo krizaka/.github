@@ -68,6 +68,7 @@ function checkShape({ id, check = {} }) {
   const needs = {
     "workflow-calls": () => Boolean(check.workflows?.length || check.byKind),
     "path-matches": () => Boolean(check.pattern),
+    "stated-reason": () => Boolean(check.list && check.key),
     "path-forbids": () => Boolean(check.pattern),
     "lists-rule-ids": () => Boolean(check.path),
     manual: () => Boolean(check.note),

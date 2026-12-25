@@ -8,7 +8,8 @@
 // HOW   node scripts/krizaka-late.mjs [<checkout>]      one JSON on stdout, `late` empty when all is current:
 //         { "graceDays": 3, "late": [{ "folder", "package", "range", "have", "latest", "since", "days", "overdue" }], "unread": [], "skipped": [] }
 //       `overdue` is « out for the days of grace or more ». `unread` names what npm did not answer: neither late nor current. `skipped` holds
-//       the ranges nothing moves by itself (>=, a tag, a pre-release). Exit 0, 1 when something is overdue, 2 when the checkout is not readable.
+//       the ranges nothing moves by itself (>=, a tag, a pre-release). Exit 0; 10 when something is overdue; 2 with the reason and no JSON when
+//       the checkout or a lockfile is not readable. Any other code is a crash (node answers 1), never « overdue ».
 // OWNER krizaka/.github (lane platform). Tests: tests/krizaka-late.test.mjs.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -20,6 +21,7 @@ import { compareVersions, GRACE_DAYS, isPlainVersion, lateSince } from "./confor
 const SCOPE = "@krizaka/";
 /** What a repository installs for itself. A peer is its user's to install: it is never late here. */
 const INSTALLED_FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
+const PEERS = "peerDependencies";
 /** The ranges the robot moves (`^x.y.z`, `~x.y.z`, `x.y.z`): the only ones that count as late, or a rule would be red with nothing to fix it. */
 export const MOVABLE_RANGE = /^([\^~]?)(\d+)\.(\d+)\.(\d+)$/;
 
@@ -28,20 +30,23 @@ export const isLockfile = (path) => /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$
 
 const PNPM_LINE = /^( +)'?([^\s':]+)'?:(?: (.*))?$/;
 
-/** The direct @krizaka packages of the `importers` of a pnpm lockfile: `[{ folder, package, range, have }]`. */
-function pnpmPackages(text) {
-  const importers = text.split(/^importers:$/m)[1]?.split(/^(?=\S)/m)[0];
-  if (importers === undefined) throw new Error("no `importers`: this pnpm lockfile is not one it can read");
+/** The text of every `importers:` of a pnpm lockfile. pnpm 12 writes two YAML documents: the package manager's own dependencies, then the project's. */
+const importersOf = (text) => text.split(/^importers:$/m).slice(1).map((after) => after.split(/^(?=\S)/m)[0]);
+
+/** Every direct dependency of the `importers` of a pnpm lockfile: `[{ folder, package, range, have, counts }]`; one of the workspace does not count. */
+function pnpmDependencies(text) {
   const out = [];
-  const at = { folder: ".", package: "", range: "" };
-  for (const line of importers.split("\n")) {
-    const [, indent, key, value = ""] = PNPM_LINE.exec(line) ?? [];
-    if (indent?.length === 2) at.folder = key;
-    if (indent?.length === 6) at.package = key;
+  const at = { folder: ".", field: "", package: "", range: "" };
+  for (const line of importersOf(text).flatMap((importers) => importers.split("\n"))) {
+    const [, indent = "", key, value = ""] = PNPM_LINE.exec(line) ?? [];
+    if (indent.length === 2) at.folder = key;
+    if (indent.length === 4) at.field = key;
+    if (indent.length === 6) at.package = key;
+    if (indent.length !== 8 || !INSTALLED_FIELDS.includes(at.field)) continue;
     if (key === "specifier") at.range = value.replace(/^'(.*)'$/, "$1");
-    if (key === "version") out.push({ ...at, have: value.split("(")[0] });
+    if (key === "version") out.push({ folder: at.folder, package: at.package, range: at.range, have: value.split("(")[0], counts: !value.startsWith("link:") });
   }
-  return out.filter(({ have }) => !have.startsWith("link:"));
+  return out;
 }
 
 /** What `name` resolves to from a folder of a npm lockfile: the nearest `node_modules`, going up. */
@@ -54,36 +59,44 @@ function resolvedFrom(packages, folder, name) {
   return {};
 }
 
-/** The direct @krizaka packages of a npm lockfile, one per folder and field: `[{ folder, package, range, have }]`. */
-function npmPackages(text) {
-  const { packages } = JSON.parse(text);
-  if (!packages) throw new Error("no `packages`: this npm lockfile is older than version 2");
+/** Every direct dependency of a npm lockfile, one per folder and field: `[{ folder, package, range, have, counts }]`; one of the workspace, or a peer, does not count. */
+function npmDependencies(text) {
+  const { packages = {} } = JSON.parse(text);
   return Object.keys(packages)
     .filter((folder) => !folder.includes("node_modules"))
     .flatMap((folder) =>
-      INSTALLED_FIELDS.flatMap((field) => Object.entries(packages[folder][field] ?? {})).map(([name, range]) => ({ folder: folder || ".", package: name, range, ...resolvedFrom(packages, folder, name) })),
-    )
-    .filter(({ link }) => !link)
-    .map(({ folder, package: name, range, version = "" }) => ({ folder, package: name, range, have: version }));
+      [...INSTALLED_FIELDS, PEERS].flatMap((field) =>
+        Object.entries(packages[folder][field] ?? {}).map(([name, range]) => {
+          const { version = "", link = false } = resolvedFrom(packages, folder, name);
+          return { folder: folder || ".", package: name, range, have: version, counts: !link && field !== PEERS };
+        }),
+      ),
+    );
 }
 
-/** The @krizaka packages one lockfile locks for the folders it serves, without the workspace's own: `[{ folder, package, range, have }]`, `folder` from the repository's root. */
-export function lockedPackages(path, text) {
-  if (!text.includes(SCOPE)) return [];
-  const read = path.endsWith(".yaml") ? pnpmPackages : npmPackages;
+function dependenciesOf(path, text) {
   try {
-    return read(text)
-      .filter((d) => d.package.startsWith(SCOPE))
-      .map((d) => ({ ...d, folder: join(path, "..", d.folder) }));
+    return path.endsWith(".yaml") ? pnpmDependencies(text) : npmDependencies(text);
   } catch (error) {
     throw new Error(`${path}: ${error.message}`);
   }
 }
 
+/**
+ * The @krizaka packages one lockfile locks for the folders it serves, without the workspace's own: `[{ folder, package, range, have }]`, `folder`
+ * from the repository's root. A lockfile that names one and gives no dependency at all has a shape this module does not know: an error, never « up to date ».
+ */
+export function lockedPackages(path, text) {
+  if (!text.includes(SCOPE)) return [];
+  const all = dependenciesOf(path, text);
+  if (all.length === 0) throw new Error(`${path}: it names a ${SCOPE}* package and no dependency could be read in it: a shape of lockfile this script does not know`);
+  return all.filter((d) => d.package.startsWith(SCOPE) && d.counts).map(({ counts: _counts, ...d }) => ({ ...d, folder: join(path, "..", d.folder) }));
+}
+
 /** Is it only a peer in the manifest of its folder? pnpm locks a peer (`autoInstallPeers`) like any other dependency. */
 async function isPeerOnly({ folder, package: name }, read) {
   const manifest = JSON.parse((await read(join(folder, "package.json"))) ?? "{}");
-  return name in (manifest.peerDependencies ?? {}) && !INSTALLED_FIELDS.some((field) => name in (manifest[field] ?? {}));
+  return name in (manifest[PEERS] ?? {}) && !INSTALLED_FIELDS.some((field) => name in (manifest[field] ?? {}));
 }
 
 /**
@@ -179,8 +192,11 @@ export async function report(root, options) {
   return { graceDays: GRACE_DAYS, ...(await lateDependencies(await dependenciesIn(checkout(root)), options)) };
 }
 
-/** 1 when something is overdue: a check needs no JSON. What npm did not answer for never fails it. */
-export const exitCodeOf = ({ late }) => (late.some(({ overdue }) => overdue) ? 1 : 0);
+/** The exit code of « something is overdue »: not 1, which node gives for any crash. */
+export const OVERDUE = 10;
+
+/** `OVERDUE` when something is: a check needs no JSON. What npm did not answer for never fails it. */
+export const exitCodeOf = ({ late }) => (late.some(({ overdue }) => overdue) ? OVERDUE : 0);
 
 async function main([root = "."]) {
   try {

@@ -343,7 +343,8 @@ test("versions-current: the Java family of a root pom.xml, against the latest kr
 test("release-propagation proves the bump landed, not only that the receiver exists", () => {
   const rule = loadRules().find((r) => r.id === "release-propagation");
   assert.equal(rule.check.type, "all-of");
-  assert.deepEqual(rule.check.checks.map((c) => c.type).sort(), ["versions-current", "workflow-calls"]);
+  assert.deepEqual(rule.check.checks.map((c) => c.type).sort(), ["any-of", "versions-current"]);
+  assert.deepEqual(rule.check.checks.flatMap((c) => c.checks ?? []).map((c) => c.type), ["workflow-calls", "stated-reason"]);
   const java = loadRules().find((r) => r.id === "maven-family-current");
   assert.deepEqual(java.check, { type: "versions-current", ecosystems: ["maven"] });
 });

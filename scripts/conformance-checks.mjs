@@ -205,6 +205,8 @@ const CHECKS = {
     const calls = callsOf(await snap.workflows());
     return verdict(wanted.some((w) => calls.has(w)), `calls none of ${wanted.join(", ")}`);
   },
+  // A repository whose reason is written in a list of this repository (`list`, its map `key`): what it says there replaces the thing asked.
+  "stated-reason": async (check, snap) => verdict(Boolean(readOwnJson(check.list)[check.key]?.[snap.name]), `no reason in ${check.key} of ${check.list}`),
   // A caller job grants what the called jobs ask for (krizaka-internal#3342): the called file is read at the SHA the caller pins.
   // `reusable` is absent offline: nothing to prove.
   "caller-permissions": async (_check, snap) => {
@@ -269,13 +271,13 @@ const CHECKS = {
     }
     return { ok: true, why: "" };
   },
-  // Several checks, all of which must hold (a rule made of a config file, a script and a CI step): the first failure is the reason.
+  // Several checks, all of which must hold (a rule made of a config file, a script and a CI step): every one that fails is in the reason.
   "all-of": async (check, snap) => {
-    for (const sub of check.checks) {
-      const result = await runCheck(sub, snap);
-      if (!result.ok) return result;
-    }
-    return { ok: true, why: "" };
+    const results = [];
+    for (const sub of check.checks) results.push(await runCheck(sub, snap));
+    const kept = results.filter((r) => !r.ok); // every one is said: the first to fail never hides the next
+    if (kept.length === 0) return { ok: true, why: "" };
+    return { ok: kept.some((r) => r.ok === false) ? false : null, why: kept.map((r) => r.why).join("; ") };
   },
   // Several checks, one of which must hold (the same fact done in a workflow input or in a package script).
   "any-of": async (check, snap) => {

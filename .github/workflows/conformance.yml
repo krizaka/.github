@@ -162,6 +162,9 @@ jobs:
   late:
     name: Late @krizaka packages
     if: ${{ github.event_name != 'pull_request' }}
+    concurrency: # a run by hand beside the daily one would open a second ticket
+      group: krizaka-late-tickets
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

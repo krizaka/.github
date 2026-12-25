@@ -63,6 +63,21 @@ describe("what a lockfile holds", () => {
       { folder: "tools/apps/web", package: "@krizaka/ui", range: "^5.3.0", have: "5.12.0" },
     ]);
   });
+  it("reads both documents of a pnpm 12 lockfile: the package manager's own, then the project's", async () => {
+    const own = "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies:\n      '@krizaka/settings-only':\n        specifier: 1.0.0\n        version: 1.0.0\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.10.1\n        version: 12.10.1\n\npackages:\n\n  'pnpm@12.10.1':\n    engines: {node: '>=18'}\n\n---\n";
+    const text = own + pnpmLock({ ".": { "@krizaka/ui": ["^5.3.0", "5.3.0"], "@krizaka/intl": ["^0.3.0", "0.3.0"] } });
+    assert.deepEqual(lockedPackages("targets/mobile/pnpm-lock.yaml", text).map((d) => [d.folder, d.package, d.have]), [["targets/mobile", "@krizaka/ui", "5.3.0"], ["targets/mobile", "@krizaka/intl", "0.3.0"]]);
+  });
+  it("fails on a lockfile that names a @krizaka package and gives no dependency it can read, never « up to date »", () => {
+    const inside = "packages:\n\n  '@krizaka/ui@5.3.0':\n    resolution: {integrity: sha512-x}\n";
+    const unknown = [`importers:\n\n  .: {}\n\n${inside}`, `importers:\n    .:\n        dependencies:\n            '@krizaka/ui':\n                specifier: ^5.3.0\n                version: 5.3.0\n\n${inside}`, `---\nimporters:\n\n  .:\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.10.1\n        version: 12.10.1\n\n---\nprojects:\n\n  .:\n    dependencies:\n      '@krizaka/ui': 5.3.0\n`];
+    for (const text of unknown) assert.throws(() => lockedPackages("pnpm-lock.yaml", text), /^Error: pnpm-lock\.yaml: .*no dependency/);
+    assert.throws(() => lockedPackages("package-lock.json", '{"packages":{"node_modules/@krizaka/ui":{"version":"5.3.0"}}}'), /package-lock\.json: .*no dependency/);
+  });
+  it("finds nothing, without failing, where a @krizaka package comes only through another one", () => {
+    assert.deepEqual(lockedPackages("pnpm-lock.yaml", pnpmLock({ ".": { react: ["19.3.1", "19.3.1"] } })), []);
+    assert.deepEqual(lockedPackages("package-lock.json", npmLock({ left: ["1.0.0", "1.0.0"] }, { "node_modules/@krizaka/org": { version: "1.0.0" } })), []);
+  });
   it("reads every folder of a npm lockfile, each with the version it resolves", () => {
     const text = npmLock(
       { "@krizaka/ui": ["^5.0.0", "5.12.0"], left: ["1.0.0", "1.0.0"] },
@@ -198,6 +213,22 @@ describe("release-propagation", () => {
     assert.equal(red.ok, false);
     assert.match(red.why, /@krizaka\/ui 5\.3\.0 < 5\.12\.0 in apps\/desktop \(published 4 days ago\)/);
   });
+  it("names the late packages too where the workflow is missing, and says both", async () => {
+    const { ".github/workflows/bump-krizaka.yml": _receiver, ...without } = nested;
+    const { ok, why } = await runCheck(rule.check, snapshot(without, aged(4)));
+    assert.equal(ok, false);
+    assert.match(why, /calls none of bump-krizaka\.yml/);
+    assert.match(why, /@krizaka\/ui 5\.3\.0 < 5\.12\.0 in apps\/desktop/);
+  });
+  it("asks no workflow of a repository whose reason is in the list, and still judges its versions", async () => {
+    const { ".github/workflows/bump-krizaka.yml": _receiver, ...without } = nested;
+    const [stated] = Object.keys(JSON.parse(readFileSync(new URL("../orchestration/release-consumers.json", import.meta.url), "utf8")).withoutReceiver);
+    const named = (days) => ({ ...snapshot(without, aged(days)), name: stated });
+    assert.equal((await runCheck(rule.check, named(2))).ok, true);
+    const { ok, why } = await runCheck(rule.check, named(4));
+    assert.equal(ok, false);
+    assert.doesNotMatch(why, /calls none of/);
+  });
   it("is green during the grace, and unknown when npm does not answer", async () => {
     assert.equal((await runCheck(rule.check, snapshot(nested, aged(2)))).ok, true);
     const silent = await runCheck(rule.check, snapshot(nested, npmOf({})));
@@ -215,9 +246,17 @@ describe("the command another tool runs", () => {
     const out = execFileSync(process.execPath, [new URL("../scripts/krizaka-late.mjs", import.meta.url).pathname, root], { encoding: "utf8" });
     assert.deepEqual(JSON.parse(out), { graceDays: 3, late: [], unread: [], skipped: [] });
   });
-  it("exits 1 when something is overdue, not for what is in its grace nor for what npm did not answer", () => {
-    assert.equal(exitCodeOf({ late: [{ overdue: false }, { overdue: true }], unread: [] }), 1);
+  it("exits 10 when something is overdue, a code no crash gives, not for what is in its grace nor for what npm did not answer", () => {
+    assert.equal(exitCodeOf({ late: [{ overdue: false }, { overdue: true }], unread: [] }), 10);
     assert.equal(exitCodeOf({ late: [{ overdue: false }], unread: ["@krizaka/ui"] }), 0);
+  });
+  it("never answers 1, what node gives for a crash: a caller cannot take one for « overdue »", () => {
+    const copy = mkdtempSync(join(tmpdir(), "krizaka-alone-"));
+    writeFileSync(join(copy, "krizaka-late.mjs"), readFileSync(new URL("../scripts/krizaka-late.mjs", import.meta.url), "utf8"));
+    assert.throws(() => execFileSync(process.execPath, [join(copy, "krizaka-late.mjs"), copy], { stdio: "pipe" }), (error) => error.status === 1);
+    const lock = pnpmLock({ ".": { react: ["1.0.0", "1.0.0"] } }).replace("importers:", "projects:");
+    const broken = repositoryWith({ "pnpm-lock.yaml": lock });
+    assert.throws(() => execFileSync(process.execPath, [new URL("../scripts/krizaka-late.mjs", import.meta.url).pathname, broken], { stdio: "pipe" }), (error) => error.status === 2 && error.stdout.length === 0);
   });
   it("exits 2 with the reason when the folder is not a checkout", () => {
     const nowhere = mkdtempSync(join(tmpdir(), "krizaka-nowhere-"));
