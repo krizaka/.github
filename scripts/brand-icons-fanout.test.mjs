@@ -122,23 +122,6 @@ test("the reason of a failed sync script is its error line, not the line of its 
   assert.equal(reasonOf(new Error("plain")), "plain");
 });
 
-test("a drifted repository is pushed with the token through gh's credential helper (run 51739613948: could not read Username)", () => {
-  const work = mkdtempSync(join(tmpdir(), "brand-test-"));
-  const calls = [];
-  const run = (cmd, args) => {
-    calls.push([cmd, ...args].join(" "));
-    if (cmd === "gh" && args[0] === "repo") {
-      mkdirSync(join(args[3], "scripts"), { recursive: true });
-      writeFileSync(join(args[3], "scripts/sync-brand-icons.mjs"), "");
-    }
-    if (cmd === "node" && args.includes("-e")) return JSON.stringify({ brand: "krizaka", files: ["favicon.svg"] });
-    if (args.includes("status")) return " M public/favicon.svg";
-    return args[1] === "create" ? "https://github.com/krizaka/r/pull/1" : "";
-  };
-  assert.equal(syncOne("r", work, false, run), "r: https://github.com/krizaka/r/pull/1");
-  assert.ok(calls.some((c) => c.includes("credential.helper=!gh auth git-credential push -q -f origin chore/brand-icons-")), calls.join("\n"));
-});
-
 /** syncOne on a drifted repository; `open` is the address of the pull request already open on today's branch, if any. */
 function syncDrifted({ open = "", mergeRefused = false } = {}) {
   const work = mkdtempSync(join(tmpdir(), "brand-test-"));
@@ -161,6 +144,12 @@ function syncDrifted({ open = "", mergeRefused = false } = {}) {
   };
   return { said: syncOne("r", work, false, run), calls };
 }
+
+test("a drifted repository is pushed with the token through gh's credential helper (run 51739613948: could not read Username)", () => {
+  const { said, calls } = syncDrifted();
+  assert.equal(said, "r: https://github.com/krizaka/r/pull/1");
+  assert.ok(calls.some((c) => c.includes("credential.helper=!gh auth git-credential push -q -f origin chore/brand-icons-")), calls.join("\n"));
+});
 
 test("a second run of the day keeps the open sync pull request: pushed, not created again, its address printed", () => {
   const url = "https://github.com/krizaka/r/pull/7";
