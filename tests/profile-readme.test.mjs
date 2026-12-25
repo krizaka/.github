@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  END, badgeUrl, collectKrizakaDeps, declaredMarks, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
+  END, badgeUrl, collectKrizakaDeps, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
 } from "../scripts/profile-readme.mjs";
-import { statusLabel } from "../scripts/readme-variants.mjs";
+import { declaredMarks, statusLabel } from "../scripts/readme-variants.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
 const readme = readFileSync(new URL("../profile/README.md", import.meta.url), "utf8");
@@ -25,7 +25,7 @@ const FILES = {
   "apps/web/package.json": JSON.stringify({ name: "web", dependencies: { "@krizaka/ui": "^3.80.0", "@krizaka/own": "1.0.0" } }),
   "apps/desktop/src-tauri/Cargo.toml": CARGO, "svc/pom.xml": POM, "worker/requirements.txt": "krizaka-worker-kit==0.2.0\nnumpy==2.0.0\n",
 };
-const DECLARATION = JSON.stringify({ marks: { sovkora: { light: "1111111111", dark: "2222222222" }, verikora: { light: "3333333333", dark: "3333333333" }, folioviv: { light: "4444444444", dark: "4444444444" }, kridoc: { light: "aaaaaaaaaa", dark: "aaaaaaaaaa" } } });
+const DECLARATION = JSON.stringify({ marks: { krizaka: { light: "5555555555", dark: "6666666666" }, sovkora: { light: "1111111111", dark: "2222222222" }, verikora: { light: "3333333333", dark: "3333333333" }, folioviv: { light: "4444444444", dark: "4444444444" }, kridoc: { light: "aaaaaaaaaa", dark: "aaaaaaaaaa" } } });
 const reader = ({ health = {}, npm = {}, java = null } = {}) => ({
   repoTree: async () => TREE,
   repoLanguages: async () => ({ Java: 5000, CSS: 90000, Shell: 100 }),

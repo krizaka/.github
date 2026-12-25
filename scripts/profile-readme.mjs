@@ -20,10 +20,19 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareVersions } from "./conformance-versions.mjs";
-import { MARKS_CDN, statusLabel } from "./readme-variants.mjs";
+import { MARKS_DECLARATION, declaredMarks, markPicture, parseMarksDeclaration, statusLabel } from "./readme-variants.mjs";
 
 export const START = "<!-- generated:start — scripts/profile-readme.mjs reads this from the registries and the health checks; do not edit -->";
 export const END = "<!-- generated:end -->";
+const MARK_START = "<!-- mark:start — scripts/profile-readme.mjs writes the Krizaka mark here; do not edit -->";
+const MARK_END = "<!-- mark:end -->";
+const COMPANY = { id: "krizaka", name: "Krizaka" };
+
+/** The pages whose head shows the Krizaka mark, and its width there. */
+export const PROFILE_PAGES = Object.freeze([
+  { file: "profile/README.md", width: 112 },
+  { file: "profile/MEMBER_README.md", width: 96 },
+]);
 const BLUE = "3e76a8";
 
 // ---------------------------------------------------------------------------------------------------------------- versions
@@ -212,11 +221,6 @@ export function envBadge(kind, env) {
   return link(img(`${name}: up ${env.version}`, kind, label, "brightgreen"), `https://${env.host}`);
 }
 
-const markUrl = (id, theme, v) => {
-  const query = v ? `?v=${v}` : "";
-  return `${MARKS_CDN}/${id}/mark-${theme}.svg${query}`;
-};
-
 const ECOSYSTEMS = [
   { id: "npm", label: "npm", url: (org, m) => npmUrl(m.name), shown: (m) => m.name.replace("@krizaka/", "") },
   { id: "maven", label: "Maven", url: (org, m) => `https://github.com/orgs/${org}/packages/maven/package/com.krizaka.${m.name}`, shown: (m) => m.name },
@@ -257,7 +261,7 @@ export function renderComponents(data, components) {
 }
 
 export function renderProduct(data, p, { marks = {} } = {}) {
-  const mark = `<picture><source media="(prefers-color-scheme: dark)" srcset="${markUrl(p.id, "dark", marks.dark)}"><img src="${markUrl(p.id, "light", marks.light)}" alt="${p.name}" width="48"></picture>`;
+  const mark = markPicture(p.id, { alt: p.name, width: 48, marks }).replaceAll(/\n */g, "");
   const links = [`[Repository](https://github.com/${data.organization}/${p.repo})`, envBadge("dev", p.dev), envBadge("prod", p.prod)];
   const lines = [`**${p.name}** · ${p.knowhow} &nbsp;<sup>${statusLabel(data, p)}</sup> · <sup>sign-up closed</sup><br>${p.proof}<br>${links.join(" · ")}`];
   if (p.components?.length) lines.push(renderComponents(data, p.components));
@@ -292,11 +296,24 @@ export function renderBlock(data, model) {
   ].join("\n");
 }
 
-export function replaceBlock(readme, block) {
-  const a = readme.indexOf("<!-- generated:start");
-  const b = readme.indexOf(END);
-  if (a < 0 || b < 0 || b < a) throw new Error("profile/README.md has no generated:start / generated:end markers");
-  return readme.slice(0, a) + block + readme.slice(b + END.length);
+function replaceMarked(text, block, { name, file }) {
+  const end = `<!-- ${name}:end -->`;
+  const a = text.indexOf(`<!-- ${name}:start`);
+  const b = text.indexOf(end);
+  if (a < 0 || b < 0 || b < a) throw new Error(`${file} has no ${name}:start / ${name}:end markers`);
+  return text.slice(0, a) + block + text.slice(b + end.length);
+}
+
+export const replaceBlock = (readme, block) => replaceMarked(readme, block, { name: "generated", file: PROFILE_PAGES[0].file });
+
+/** The two profile pages as they are and as they should be: the head's mark on both, the generated block on the public one. */
+export function profilePages(data, model, readPage) {
+  return PROFILE_PAGES.map(({ file, width }, index) => {
+    const current = readPage(file);
+    const picture = markPicture(COMPANY.id, { alt: COMPANY.name, width, marks: model.marks[COMPANY.id] });
+    const marked = replaceMarked(current, `${MARK_START}\n\n${picture}\n\n${MARK_END}`, { name: "mark", file });
+    return { file, current, next: index === 0 ? replaceBlock(marked, renderBlock(data, model)) : marked };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------- reading
@@ -450,19 +467,8 @@ async function readStackRow(row, org, reader, latestOf) {
   return { ...row, packages };
 }
 
-/** The ?v= of a brand's two marks, from the declaration of krizaka-ui (tools/brand-marks.json), never from what a CDN edge answers
- *  (krizaka-internal#4592: an edge served another brand's file, and a failed fetch kept a stale hash). */
-export function declaredMarks(declaration, id) {
-  const mark = declaration?.marks?.[id];
-  if (!mark) throw new Error(`${id} has no declared marks in krizaka-ui tools/brand-marks.json`);
-  if (!mark.light || !mark.dark) throw new Error(`${id}: the declaration needs a light and dark hash`);
-  return { light: mark.light, dark: mark.dark };
-}
-
 async function readDeclaration(org, reader) {
-  const text = await reader.repoFile(org, "krizaka-ui", "tools/brand-marks.json");
-  if (!text) throw new Error("krizaka-ui tools/brand-marks.json cannot be read: the profile will not guess the marks' ?v=");
-  return JSON.parse(text);
+  return parseMarksDeclaration(await reader.repoFile(org, MARKS_DECLARATION.repo, MARKS_DECLARATION.path));
 }
 
 /** Reads everything the block shows. */
@@ -482,8 +488,8 @@ export async function readModel(data, reader) {
   const pypiLatestOf = cached((name) => reader.pypiLatest(name));
   const health = async (e) => ({ host: e.host, ...(await reader.health(e.host, data.healthPath)) });
   const products = [];
-  const marks = {};
   const declaration = await readDeclaration(org, reader);
+  const marks = { [COMPANY.id]: declaredMarks(declaration, COMPANY.id) };
   for (const id of data.order) {
     const def = data.products[id];
     const bom = await readBom(def, org, reader);
@@ -504,20 +510,15 @@ async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const data = JSON.parse(readFileSync(resolve(root, "profile/products.json"), "utf8"));
   const model = await readModel(data, makeReader(fetch, process.env.GH_TOKEN ?? ""));
-  const block = renderBlock(data, model);
-  if (process.argv.includes("--print")) return console.log(block);
-  const file = resolve(root, "profile/README.md");
-  const current = readFileSync(file, "utf8");
-  const next = replaceBlock(current, block);
+  if (process.argv.includes("--print")) return console.log(renderBlock(data, model));
+  const stale = profilePages(data, model, (file) => readFileSync(resolve(root, file), "utf8")).filter((page) => page.next !== page.current);
   if (process.argv.includes("--check")) {
-    if (next !== current) {
-      console.error("profile/README.md is out of date: run `node scripts/profile-readme.mjs`");
-      process.exit(1);
-    }
+    for (const { file } of stale) console.error(`${file} is out of date: run \`node scripts/profile-readme.mjs\``);
+    if (stale.length) process.exit(1);
     return;
   }
-  if (next !== current) writeFileSync(file, next);
-  console.log(next === current ? "profile/README.md already up to date" : `profile/README.md updated (${model.products.length} products)`);
+  for (const { file, next } of stale) writeFileSync(resolve(root, file), next);
+  console.log(stale.length ? `updated: ${stale.map((page) => page.file).join(", ")} (${model.products.length} products)` : "the profile pages are already up to date");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

@@ -1,9 +1,13 @@
 <div align="center">
 
+<!-- mark:start — scripts/profile-readme.mjs writes the Krizaka mark here; do not edit -->
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/krizaka-dark.svg">
-  <img src="assets/krizaka-light.svg" alt="Krizaka" width="112">
+  <source media="(prefers-color-scheme: dark)" srcset="https://krizaka-assets.b-cdn.net/brand/krizaka/mark-dark.svg?v=57c6a8272f">
+  <img src="https://krizaka-assets.b-cdn.net/brand/krizaka/mark-light.svg?v=c455b3769d" alt="Krizaka" width="112">
 </picture>
+
+<!-- mark:end -->
 
 # Krizaka
 

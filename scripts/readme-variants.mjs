@@ -11,7 +11,44 @@
 export const FSL_LINE = "FSL-1.1-ALv2: source-available, each release becomes Apache-2.0 two years later";
 
 /** Where the brand marks are served from. */
-export const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
+const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
+
+/** The file of krizaka-ui that declares the ?v= of each mark: read there, never from what a CDN edge answers
+ *  (krizaka-internal#4592: an edge served another brand's file, and a failed fetch kept a stale hash). */
+export const MARKS_DECLARATION = Object.freeze({ repo: "krizaka-ui", path: "tools/brand-marks.json" });
+
+/** The declaration as data; refuses an unread one, so that no address is written with a guessed version. */
+export function parseMarksDeclaration(text) {
+  if (!text) throw new Error(`${MARKS_DECLARATION.repo} ${MARKS_DECLARATION.path} cannot be read: the marks' ?v= is never guessed`);
+  return JSON.parse(text);
+}
+
+/** The ?v= of a brand's two marks. */
+export function declaredMarks(declaration, id) {
+  const mark = declaration?.marks?.[id];
+  if (!mark) throw new Error(`${id} has no declared marks in ${MARKS_DECLARATION.repo} ${MARKS_DECLARATION.path}`);
+  if (!mark.light || !mark.dark) throw new Error(`${id}: the declaration needs a light and dark hash`);
+  return { light: mark.light, dark: mark.dark };
+}
+
+function markUrl(id, theme, version) {
+  const query = version ? `?v=${version}` : "";
+  return `${MARKS_CDN}/${id}/mark-${theme}.svg${query}`;
+}
+
+/** The light and dark mark of a brand. The version is in the address, because GitHub's image proxy keeps its copy of an
+ *  address that does not change (krizaka-internal#8219). */
+export function markPicture(id, { alt, width, marks = {} }) {
+  return [
+    "<picture>",
+    `  <source media="(prefers-color-scheme: dark)" srcset="${markUrl(id, "dark", marks.dark)}">`,
+    `  <img src="${markUrl(id, "light", marks.light)}" alt="${alt}" width="${width}">`,
+    "</picture>",
+  ].join("\n");
+}
+
+/** The same text with the marks' versions left out: a new mark is not a drift of the README that shows it. */
+export const withoutMarkVersions = (text) => text.replaceAll(/(\/mark-(?:light|dark)\.svg)\?v=[0-9a-f]+/g, "$1");
 
 export const README_VARIANTS = Object.freeze({
   product: Object.freeze({
