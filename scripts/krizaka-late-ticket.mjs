@@ -78,9 +78,21 @@ function wayOut({ pulls, receiver, reason }) {
   return receiver === "none" ? `${WAYS.none} ${reason ?? ADD_RECEIVER}` : WAYS[receiver];
 }
 
+/** A move in the robot's table: the part of its row that `namesOneOf` looks for in a closed ticket. */
+const cellsOf = (late) => `| ${late.package} | ${late.have} |`;
+
+/** Does the robot's part of a body name one of these late packages, at the version still here? The folder and the version published do not count; without its two marks a body has no such part. */
+export function namesOneOf(body, repo, late) {
+  const lines = spokenLines(body);
+  const start = lines.indexOf(markOf(repo));
+  const end = lines.indexOf(endOf(repo), start);
+  const part = start < 0 || end < 0 ? [] : lines.slice(start, end);
+  return late.some((d) => part.some((line) => line.includes(cellsOf(d))));
+}
+
 /** The robot's part of the text. It holds no count of days: it changes only when a version or a pull request does. It starts with a heading, so it closes the section above it. */
 export function partOf(repo, state) {
-  const rows = state.late.map((d) => `| \`${d.folder}\` | ${d.package} | ${d.have} | ${d.latest} | ${d.since?.slice(0, 10) ?? "just out"} |`);
+  const rows = state.late.map((d) => `| \`${d.folder}\` ${cellsOf(d)} ${d.latest} | ${d.since?.slice(0, 10) ?? "just out"} |`);
   return [
     `${markOf(repo)}\n## What is late today`,
     ["| Folder | Package | Here | Published | Late since |", "|---|---|---|---|---|", ...rows].join("\n"),
@@ -144,7 +156,7 @@ export function labelsOf(repo, products) {
 }
 
 /**
- * What to do with the ticket of a repository, or null for nothing: `{ action: "open", title, body, part }`, `{ action: "update" | "keep", number, part }`
+ * What to do with the ticket of a repository, or null for nothing: `{ action: "open", title, body, part, waiting }` (the packages that wait for a person), `{ action: "update" | "keep", number, part }`
  * or `{ action: "close" | "excuse", number }`. `receiver` is one of `WAYS`: with `none` no move lands by itself. `excused`: why it has no ticket, from the list.
  */
 export function planTicket({ repo, existing, now, excused, ...state }) {
@@ -154,7 +166,8 @@ export function planTicket({ repo, existing, now, excused, ...state }) {
   if (late.every(landsByItself)) return existing && unread.length === 0 ? { action: "close", number: existing.number } : null;
   if (excused) return existing ? { action: "excuse", number: existing.number } : null;
   const part = partOf(repo, state);
-  if (!existing) return late.some(waits) ? { action: "open", title: titleOf(repo), body: bodyOf(repo, state), part } : null;
+  const waiting = late.filter(waits);
+  if (!existing) return waiting.length > 0 ? { action: "open", title: titleOf(repo), body: bodyOf(repo, state), part, waiting } : null;
   const same = withPart(existing.body, repo, part).trim() === linesOf(existing.body).join("\n").trim();
   return { action: same ? "keep" : "update", number: existing.number, part };
 }
