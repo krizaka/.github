@@ -90,22 +90,31 @@ async function stateOf(repo, { read, npm, run, now }) {
   };
 }
 
+/** A second ticket of the same repository is closed as a duplicate of the oldest. */
+const endDuplicate = (oldest, write) => ({ number, node }) => ({
+  says: `close #${number} as a duplicate of #${oldest.number}`,
+  does: () => ask(write, DUPLICATE, { issue: node, oldest: oldest.node }),
+});
+
+/** The end of the ticket of a repository that is not on the list any more. */
+function endOfUnlisted(repo, { number }, write) {
+  const why = `\`${repo}\` left the list of the repositories that depend on a @krizaka package (\`orchestration/release-consumers.json\` of krizaka/.github): it installs none any more, or it is archived.`;
+  const does = () => {
+    write("gh", ["api", "-X", "POST", `${TICKETS}/${number}/comments`, "-f", `body=${why}`]);
+    closed(write, number, "not_planned");
+  };
+  return { says: `close #${number}: the repository left the list`, does };
+}
+
 /** The steps of one repository, `[{ says, does }]`: its second tickets first, then its own. */
-async function stepsOf(repo, { tickets: [existing = null, ...extra], listed, reason, write, ...reading }) {
-  const steps = extra.map(({ number, node }) => ({
-    says: `close #${number} as a duplicate of #${existing.number}`,
-    does: () => ask(write, DUPLICATE, { issue: node, oldest: existing.node }),
-  }));
-  if (!listed) {
-    const why = `\`${repo}\` left the list of the repositories that depend on a @krizaka package (\`orchestration/release-consumers.json\` of krizaka/.github): it installs none any more, or it is archived.`;
-    const leave = () => {
-      write("gh", ["api", "-X", "POST", `${TICKETS}/${existing.number}/comments`, "-f", `body=${why}`]);
-      closed(write, existing.number, "not_planned");
-    };
-    return [...steps, { says: `close #${existing.number}: the repository left the list`, does: leave }];
-  }
+async function stepsOf(repo, { tickets, listed, reason, write, ...reading }) {
+  const [oldest, ...extra] = tickets;
+  const steps = extra.map(endDuplicate(oldest, write));
+  if (!listed) return [...steps, endOfUnlisted(repo, oldest, write)];
+  const existing = oldest ?? null;
   const step = planTicket({ repo, existing, now: reading.now, reason, ...(await stateOf(repo, reading)) });
-  if (step) steps.push({ says: `${step.action} ${step.number ? `#${step.number}` : "a ticket"}`, does: () => carryOut(step, { repo, existing, run: write }) });
+  const ticket = step?.number ? `#${step.number}` : "a ticket";
+  if (step) steps.push({ says: `${step.action} ${ticket}`, does: () => carryOut(step, { repo, existing, run: write }) });
   return steps;
 }
 

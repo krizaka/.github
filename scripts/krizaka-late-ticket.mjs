@@ -89,6 +89,7 @@ export function touchesOf(dependencies, paths) {
 
 /** The text of a new ticket: the robot's part, then the form a team is launched on (Goal, Done when, Touches with one bare path per line). */
 function bodyOf(repo, state) {
+  const touches = state.touches.map((path) => `- ${path}`).join("\n");
   const form = `## Problem
 
 \`${repo}\` runs on old versions of our own libraries, and no robot can finish the move by itself: a move may break and waits for a person, a pull request holds work or is stuck, or none was opened. The table above says which.
@@ -115,7 +116,7 @@ function bodyOf(repo, state) {
 
 ## Touches
 
-${state.touches.map((path) => `- ${path}`).join("\n")}`;
+${touches}`;
   return `${partOf(repo, state)}\n\n${form}`;
 }
 
