@@ -1,5 +1,6 @@
 # A @krizaka release reaches this repository in minutes (krizaka/.github#388): the publisher sends `krizaka-release`, the
-# shared workflow bumps the ranges and opens one auto-merged pull request. Run it by hand with « dry-run » to see the plan.
+# shared workflow moves every late @krizaka package and opens at most two pull requests: patches and minors auto-merged, what may break apart.
+# Run it by hand with « dry-run » to see the plan; `{}` as the packages catches up with npm.
 # The shared workflow bumps every package.json of the repository and regenerates every lockfile it changed (root and nested), each with its own manager: `pnpm-lock.yaml` runs pnpm, `package-lock.json` runs
 # `npm install --package-lock-only`, neither is an error. A repository whose package is in a sub-folder (krizaka-java: `site`) adds
 # `working-directory: <folder>` under `with:`.
@@ -25,7 +26,7 @@ jobs:
     # The called job reads the repository (contents: read); a caller job that grants less is a startup_failure with 0 jobs (krizaka-internal#3342).
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@a5c115f5a6a3760b537581a26850a02f52e0fa6b # main
+    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@90114977d4d011d34c9aa18d89194f15ad705f47 # main
     with:
       packages: ${{ github.event.client_payload.packages && toJSON(github.event.client_payload.packages) || inputs.packages }}
       dry-run: ${{ inputs.dry-run == true }}

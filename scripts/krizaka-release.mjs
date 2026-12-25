@@ -9,12 +9,12 @@
 //   node scripts/krizaka-release.mjs postbump                            run the repo's root `krizaka:postbump` script, when it has one (krizaka-internal#3721)
 //   node scripts/krizaka-release.mjs publish [--scope=wave|breaking]     push the leg's standing branch, open or update its one pull request, close the older ones
 //   node scripts/krizaka-release.mjs close [--scope=wave|breaking]       close the leg's pull requests: main already has every version
-//   node scripts/krizaka-release.mjs check <clones folder>               release-consumers.json against the real dependencies
 //
 // `<packages json>` is `{ "@krizaka/ui": "3.74.0" }` or the `publishedPackages` of changesets (`[{ name, version }]`).
 // `--scope=wave` moves patches and minors; `--scope=breaking` moves a major or a 0.x minor, for its own pull request (krizaka-internal#3396).
-// `--with-latest` also moves what the payload does not name: every @krizaka dependency goes to the highest of the payload and npm's
-// latest (krizaka-internal#7905); the output `complete` says whether every latest was read. Without it, only the payload moves.
+// `--with-latest` moves what is late, whatever the payload names (krizaka-internal#7905): what krizaka-late.mjs finds behind in the lockfiles
+// goes, in its folder, to the highest of the payload and npm's latest; the output `complete` says whether every latest was read. Without it,
+// only the payload moves.
 // `publish` and `close` read the workflow's environment: GITHUB_REPOSITORY, BASE, COMPLETE, and for `publish` TITLE and DETAILS.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,12 +23,10 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compareVersions } from "./conformance-versions.mjs";
 import { detectPackageManager } from "./detect-package-manager.mjs";
+import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, npmLatest } from "./krizaka-late.mjs";
 import { closePullRequest, openPullRequests, publishPinPr } from "./propagate-pins.mjs";
 
-export { compareVersions };
-
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-const SIMPLE_RANGE = /^([\^~]?)(\d+)\.(\d+)\.(\d+)$/;
 /** The manifests `bump` changed, handed to `lock` (the runner's temp folder, never the checkout). */
 const CHANGED_FILE = join(process.env.RUNNER_TEMP ?? tmpdir(), "krizaka-bump-changed.json");
 export const CONSUMERS_FILE = new URL("../orchestration/release-consumers.json", import.meta.url);
@@ -67,7 +65,7 @@ export function levelOf(from, to) {
 }
 
 /** Breaking: a new major, or a 0.x minor (semver's breaking digit below 1.0). It goes to its own pull request (krizaka-internal#3396). */
-function isBreaking(from, to) {
+export function isBreaking(from, to) {
   const [a, b] = [parts(from), parts(to)];
   return b[0] !== a[0] || (a[0] === 0 && b[1] !== a[1]);
 }
@@ -77,7 +75,7 @@ function isBreaking(from, to) {
  * @returns {{ range: string, level: string, breaking: boolean } | { skip: string }}
  */
 export function bumpRange(range, version) {
-  const match = SIMPLE_RANGE.exec(range);
+  const match = MOVABLE_RANGE.exec(range);
   if (!match) return { skip: `range ${range} is not plain` };
   const current = `${match[2]}.${match[3]}.${match[4]}`;
   if (compareVersions(version, current) <= 0) return { skip: "already at or above" };
@@ -192,76 +190,22 @@ async function npmServes(name, version) {
   return response.ok;
 }
 
-/** npm's `latest` of a package, or null when npm does not answer 200. This address is never cached, unlike the full document (5 minutes). */
-export async function npmLatest(name, get = fetch) {
-  const response = await get(`https://registry.npmjs.org/${name.replaceAll("/", "%2F")}/latest`, { signal: AbortSignal.timeout(30_000) });
-  return response.ok ? (await response.json()).version : null;
-}
-
-/**
- * Where each of `names` must go: the highest of the payload's version and npm's latest (krizaka-internal#7905).
- * `readLatest(name)` gives a plain version; anything else, a throw included, is « not read » and leaves the payload's version.
- * @returns {Promise<{ packages: Record<string, string>, unread: string[] }>}
- */
-export async function latestTargets(names, payload, readLatest = npmLatest) {
-  const read = async (name) => {
-    try {
-      return await readLatest(name);
-    } catch {
-      return null;
-    }
-  };
-  const versions = await Promise.all(names.map(read));
-  const packages = { ...payload };
-  const unread = [];
-  names.forEach((name, i) => {
-    if (!parts(versions[i])) unread.push(name);
-    else if (!(name in payload) || compareVersions(versions[i], payload[name]) > 0) packages[name] = versions[i];
-  });
-  return { packages, unread };
-}
-
 /** The package.json files of a checkout (git-tracked, not node_modules). */
 function manifestPaths(root) {
   const files = execFileSync(GIT, ["ls-files", "--", "package.json", "**/package.json"], { cwd: root, encoding: "utf8" });
   return files.split("\n").filter(Boolean);
 }
 
-/** The `@krizaka/*` names a checkout depends on (own workspace packages excluded). */
-export function readDependencies(root) {
-  const manifests = manifestPaths(root).map((p) => JSON.parse(readFileSync(join(root, p), "utf8")));
-  const own = workspaceNames(manifests);
-  const names = new Set();
-  for (const m of manifests) for (const f of DEP_FIELDS) for (const n of Object.keys(m[f] ?? {})) if (n.startsWith("@krizaka/") && !own.has(n)) names.add(n);
-  return [...names].sort(byName);
-}
-
-/** Drift between release-consumers.json and the clones of a folder: `[ "repo: +added -removed" ]`. */
-export function driftOf(consumers, clones) {
-  const drift = [];
-  for (const [repo, listed] of Object.entries(consumers)) {
-    const dir = join(clones, repo);
-    if (!existsSync(dir)) continue;
-    const real = readDependencies(dir);
-    const added = real.filter((n) => !listed.includes(n));
-    const removed = listed.filter((n) => !real.includes(n));
-    const changes = added.map((n) => "+" + n).concat(removed.map((n) => "-" + n));
-    if (changes.length > 0) drift.push(repo + ": " + changes.join(" "));
-  }
-  return drift;
-}
-
-/** The site repositories (orchestration/sites.json) that release-consumers.json does not list: no release would ever reach them. */
-export function missingSites(consumers, sites) {
-  return sites.filter((repo) => !(repo in consumers)).map((repo) => `${repo}: a site with no entry in release-consumers.json`);
-}
-
-/** Edits this checkout's manifests (`scope`: `wave`, `breaking` or `all`); returns the plans and the paths of the changed manifests. */
-export function bumpCheckout(root, packages, dryRun, scope = "all") {
+/**
+ * Edits this checkout's manifests (`scope`: `wave`, `breaking` or `all`); returns the plans and the paths of the changed manifests. `packages` goes
+ * to every manifest but the workspace's own names; with `late`, each manifest moves exactly what is late in its folder (krizaka-late.mjs).
+ */
+export function bumpCheckout(root, packages, dryRun, scope = "all", late = null) {
   const paths = manifestPaths(root);
   const texts = paths.map((p) => readFileSync(join(root, p), "utf8"));
-  const own = workspaceNames(texts.map((t) => JSON.parse(t)));
-  const plans = texts.map((t) => planManifest(JSON.parse(t), packages, own, scope));
+  const own = late ? new Set() : workspaceNames(texts.map((t) => JSON.parse(t)));
+  const movesOf = (path) => (late ? Object.fromEntries(late.filter((d) => d.folder === dirname(path)).map((d) => [d.package, d.latest])) : packages);
+  const plans = texts.map((t, i) => planManifest(JSON.parse(t), movesOf(paths[i]), own, scope));
   const changed = paths.filter((_, i) => plans[i].length > 0);
   if (!dryRun) {
     plans.forEach((plan, i) => {
@@ -291,15 +235,15 @@ export async function bumpCommand(packages, flags, { root = process.cwd(), outpu
   }
   const scope = scopeOf(flags);
   const withLatest = flags.includes("--with-latest");
-  const targets = withLatest ? await latestTargets(readDependencies(root), packages, readLatest) : { packages, unread: [] };
-  if (targets.unread.length > 0) console.error(`npm's latest was not read for ${targets.unread.join(", ")}`);
-  const { plans, paths } = bumpCheckout(root, targets.packages, dryRun, scope);
-  const summary = summarise(targets.packages, plans, scope);
+  const { behind, unread } = withLatest ? await behindLatest(await dependenciesIn(checkout(root)), packages, readLatest) : { behind: null, unread: [] };
+  if (unread.length > 0) console.error(`npm's latest was not read for ${unread.join(", ")}`);
+  const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, behind);
+  const summary = summarise(packages, plans, scope);
   console.log(JSON.stringify(summary));
   if (!dryRun) writeFileSync(changedFile, JSON.stringify(paths));
   if (output) {
     appendFileSync(output, `changed=${summary.changed}\nmajor=${summary.major}\ntitle=${summary.title}\ndetails=${summary.details}\n`);
-    if (withLatest) appendFileSync(output, `complete=${targets.unread.length === 0}\n`);
+    if (withLatest) appendFileSync(output, `complete=${unread.length === 0}\n`);
   }
   return 0;
 }
@@ -348,6 +292,16 @@ function contentOf({ repo, base, sha, run }) {
 /** The repository's own open pull requests: anyone can name a branch `deps/krizaka` in a fork. */
 function ownPullRequests({ repo, run }) {
   return openPullRequests({ repo, run }).filter((pr) => pr.from === `krizaka/${repo}`);
+}
+
+/** The open bump pull requests of a repository, of the standing branches and of the older ones: `[{ number, url, scope, created, work, moves }]`. */
+export function bumpPullRequests({ repo, base, run = runProgram }) {
+  return ownPullRequests({ repo, run }).flatMap(({ number, url, head, sha, created }) => {
+    const scope = Object.keys(LEGS).find((leg) => LEGS[leg].branch === head || LEGS[leg].hashed.test(head));
+    if (!scope) return [];
+    const { work, moves } = contentOf({ repo, base, sha, run });
+    return [{ number, url, scope, created, work, moves: Object.fromEntries(moves) }];
+  });
 }
 
 /** The bump branches of the remote: `{ branch: sha }`. */
@@ -477,12 +431,6 @@ async function main([command, ...rest]) {
   const [argument, ...flags] = rest;
   const consumers = JSON.parse(readFileSync(CONSUMERS_FILE, "utf8")).repos;
   const dryRun = flags.includes("--dry-run");
-  if (command === "check") {
-    const sites = JSON.parse(readFileSync(new URL("../orchestration/sites.json", import.meta.url), "utf8")).repos;
-    const drift = [...missingSites(consumers, sites), ...driftOf(consumers, argument)];
-    drift.forEach((line) => console.error(line));
-    return drift.length > 0 ? 1 : 0;
-  }
   // An empty argument is « nothing published » (the publisher passes PACKAGES="" then): nobody to tell, not an error.
   const packages = normalisePackages(JSON.parse(argument?.trim() || "{}"));
   if (command === "consumers") {
@@ -493,7 +441,7 @@ async function main([command, ...rest]) {
   if (command === "bump") return bumpCommand(packages, flags);
   if (command === "lock") return lockCommand();
   if (command === "postbump") return postbumpCommand();
-  console.error("Usage: krizaka-release.mjs <consumers|dispatch|bump|lock|postbump|publish|close|check> …");
+  console.error("Usage: krizaka-release.mjs <consumers|dispatch|bump|lock|postbump|publish|close> …");
   return 2;
 }
 

@@ -19,10 +19,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { compareVersions } from "./conformance-versions.mjs";
+import { MARKS_CDN, statusLabel } from "./readme-variants.mjs";
 
 export const START = "<!-- generated:start — scripts/profile-readme.mjs reads this from the registries and the health checks; do not edit -->";
 export const END = "<!-- generated:end -->";
-export const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
 const BLUE = "3e76a8";
 
 // ---------------------------------------------------------------------------------------------------------------- versions
@@ -33,21 +34,6 @@ const VERSION = /(\d{1,9})\.(\d{1,9})\.(\d{1,9})([\w.+-]*)/;
 export function versionOf(spec) {
   const m = /^[^\d]{0,4}(\d{1,9}\.\d{1,9}\.\d{1,9}[\w.+-]*)$/.exec(String(spec ?? "").split("||")[0].trim().split(/\s+/)[0] ?? "");
   return m ? m[1] : null;
-}
-
-export function compareVersions(a, b) {
-  const pa = VERSION.exec(a);
-  const pb = VERSION.exec(b);
-  for (let i = 1; i <= 3; i++) if (Number(pa[i]) !== Number(pb[i])) return Number(pa[i]) - Number(pb[i]);
-  return comparePreRelease(pa[4], pb[4]);
-}
-
-/** A release outranks any pre-release tag; two tags compare as text. */
-function comparePreRelease(a, b) {
-  if (a === b) return 0;
-  if (a === "") return 1;
-  if (b === "") return -1;
-  return a < b ? -1 : 1;
 }
 
 /** The highest stable version of a list (no `-SNAPSHOT`, no pre-release tag), or null. */
@@ -193,12 +179,6 @@ export function badgeUrl(label, message, color) {
 }
 const img = (alt, label, message, color) => `![${alt}](${badgeUrl(label, message, color)})`;
 const link = (inner, url) => (url ? `[${inner}](${url})` : inner);
-
-export function statusLabel(data, product) {
-  const label = data.statuses[product.status];
-  if (!label) throw new Error(`${product.name}: status « ${product.status} » is not in profile/products.json statuses (an opened product is a decision, not a default)`);
-  return label;
-}
 
 const npmUrl = (name) => `https://www.npmjs.com/package/${name}`;
 

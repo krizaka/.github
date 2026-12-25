@@ -85,11 +85,20 @@ jobs:
           node-version: 22
       - name: Detect pnpm lockfiles
         id: pm
+        # pnpm/action-setup reads the version in one manifest: the root's, else the first that names one (sovkora keeps one per app).
         run: |
-          if [ -n "$(git ls-files -- 'pnpm-lock.yaml' '**/pnpm-lock.yaml')" ]; then echo "pnpm=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$(git ls-files -- 'pnpm-lock.yaml' '**/pnpm-lock.yaml')" ]; then
+            cd "$GITHUB_WORKSPACE"
+            names=$(git grep -l '"packageManager": *"pnpm@' -- ':(glob)**/package.json' || true)
+            manifest=package.json
+            if ! grep -qx package.json <<< "$names"; then manifest=$(head -n 1 <<< "$names"); fi
+            { echo "pnpm=true"; echo "manifest=${manifest:-package.json}"; } >> "$GITHUB_OUTPUT"
+          fi
         working-directory: ${{ inputs.working-directory }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.pm.outputs.pnpm == 'true'
+        with:
+          package_json_file: ${{ steps.pm.outputs.manifest }}
 
       - name: Bump the ranges
         id: bump

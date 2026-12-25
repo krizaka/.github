@@ -270,8 +270,9 @@
     },
     {
       "id": "release-propagation",
-      "title": "A @krizaka release reaches the consumer: the bump workflow exists and the bump landed (no @krizaka/* pin behind a version out for 3 days)",
+      "title": "A @krizaka release reaches the consumer: the bump workflow exists, or the list says why not, and the bump landed (no @krizaka/* package of a lockfile, root or nested, behind a version out for 3 days)",
       "issue": "krizaka/.github#388",
+      "everyRepo": true,
       "applies": {
         "when": [
           {
@@ -283,17 +284,26 @@
         "type": "all-of",
         "checks": [
           {
-            "type": "workflow-calls",
-            "workflows": [
-              "bump-krizaka.yml"
+            "type": "any-of",
+            "checks": [
+              {
+                "type": "workflow-calls",
+                "workflows": [
+                  "bump-krizaka.yml"
+                ]
+              },
+              {
+                "type": "stated-reason",
+                "list": "orchestration/release-consumers.json",
+                "key": "withoutReceiver"
+              }
             ]
           },
           {
             "type": "versions-current",
             "ecosystems": [
               "npm"
-            ],
-            "graceDays": 3
+            ]
           }
         ]
       },
@@ -333,8 +343,7 @@
         "type": "versions-current",
         "ecosystems": [
           "maven"
-        ],
-        "graceDays": 3
+        ]
       },
       "fix": {
         "type": "manual",

@@ -278,7 +278,7 @@ export function pinBranch(label) {
 
 /** The open pull requests of a repository: `[{ number, url, head, sha, from, title }]`, `from` the repository of the head (a fork's name, or null). */
 export function openPullRequests({ repo, run = sh }) {
-  const jq = "[.[]|{number,url:.html_url,head:.head.ref,sha:.head.sha,from:.head.repo.full_name,title}]";
+  const jq = "[.[]|{number,url:.html_url,head:.head.ref,sha:.head.sha,from:.head.repo.full_name,title,created:.created_at}]";
   const pages = run("gh", ["api", `repos/krizaka/${repo}/pulls?state=open&per_page=100`, "--paginate", "--jq", jq]);
   return pages.split("\n").filter(Boolean).flatMap((page) => JSON.parse(page)); // one array per page, one line each
 }

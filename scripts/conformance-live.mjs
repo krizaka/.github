@@ -5,7 +5,8 @@
 
 import { gunzipSync } from "node:zlib";
 import { byCodePoint, isPackageManifest, sha256 } from "./conformance-basics.mjs";
-import { latestOf } from "./conformance-versions.mjs";
+import { latestJava } from "./conformance-versions.mjs";
+import { NPM, onceByName } from "./krizaka-late.mjs";
 import { snapshotOf } from "./conformance-registry.mjs";
 import { guardOf } from "./conformance-checks.mjs";
 import { seenBy } from "./org-secrets.mjs";
@@ -88,6 +89,9 @@ export function orgSecretsOf(org = "krizaka") {
   return orgSecretsRead.get(org);
 }
 
+/** npm, asked once per package for the whole run. */
+const npm = { latest: onceByName(NPM.latest), dates: onceByName(NPM.dates) };
+
 /** The live snapshot of one repository (default branch). */
 export async function liveSnapshot({ name, kind }, org = "krizaka") {
   let commit = null;
@@ -98,6 +102,7 @@ export async function liveSnapshot({ name, kind }, org = "krizaka") {
     if (!commit) throw new Error("no default branch commit");
     const tree = await api(`/repos/${org}/${name}/git/trees/${commit}?recursive=1`);
     paths = (tree?.tree ?? []).filter((e) => e.type === "blob").map((e) => e.path).sort(byCodePoint);
+    if (tree?.truncated || paths.length === 0) throw new Error(`its file tree is ${tree?.truncated ? "truncated" : "empty"}`); // half a repository is not read: a file that is missing here may exist
   } catch (error) {
     return { ...snapshotOf(name, kind, [], async () => null, { commit }), error: `could not read the repository: ${error.message}` };
   }
@@ -174,7 +179,7 @@ export async function liveSnapshot({ name, kind }, org = "krizaka") {
     }
     return names;
   };
-  snap = snapshotOf(name, kind, paths, raw, { commit, scan, published, requiredChecks, mergeGuard, reusable, orgSecrets, labels, latest: (pin) => latestOf(pin, api) });
+  snap = snapshotOf(name, kind, paths, raw, { commit, scan, published, requiredChecks, mergeGuard, reusable, orgSecrets, labels, versions: { npm, java: () => latestJava(api) } });
   return snap;
 }
 

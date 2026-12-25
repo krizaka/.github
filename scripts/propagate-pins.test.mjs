@@ -462,5 +462,5 @@ test("guard: every file an action runs from the pinned commit, and what that fil
     assert.ok(consumerRuns(path), `${path} is run from the pinned commit: add its folder to RUN_BY_CONSUMERS`);
     if (path.endsWith(".mjs")) queue.push(...readsOf(path));
   }
-  assert.ok(read.has("docs/standards/expo-sdk.json") && read.has("orchestration/sites.json"), "data files are followed");
+  assert.ok(read.has("docs/standards/expo-sdk.json") && read.has("orchestration/release-consumers.json"), "data files are followed");
 });

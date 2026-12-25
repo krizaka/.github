@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  END, badgeUrl, collectKrizakaDeps, compareVersions, declaredMarks, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, statusLabel, treeLanguageBytes, versionOf,
+  END, badgeUrl, collectKrizakaDeps, declaredMarks, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
 } from "../scripts/profile-readme.mjs";
+import { statusLabel } from "../scripts/readme-variants.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
 const readme = readFileSync(new URL("../profile/README.md", import.meta.url), "utf8");
@@ -53,9 +54,9 @@ test("versionOf reads the first version of a range and refuses non-semver specs"
   assert.equal(versionOf("catalog:"), null);
 });
 
-test("versions compare numerically; the latest stable skips SNAPSHOTs and tags", () => {
-  assert.ok(compareVersions("0.10.0", "0.9.9") > 0);
+test("the latest stable is the highest by number, without SNAPSHOTs and tags", () => {
   assert.equal(latestStable(["0.8.0", "0.8.1-SNAPSHOT", "0.7.1", "0.10.0-rc.1"]), "0.8.0");
+  assert.equal(latestStable(["0.9.9", "0.10.0"]), "0.10.0");
   assert.equal(latestStable([]), null);
 });
 

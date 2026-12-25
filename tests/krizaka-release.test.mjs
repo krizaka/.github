@@ -1,31 +1,28 @@
 // A @krizaka release reaches its consumers: who is told, what is bumped, how (krizaka/.github#388).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { npmLatest } from "../scripts/krizaka-late.mjs";
 import {
   applyPlan,
   bumpCheckout,
   bumpCommand,
   bumpRange,
   closeLeg,
-  compareVersions,
   consumersOf,
-  driftOf,
   levelOf,
   lockfileTargets,
   runPostbump,
   normalisePackages,
-  npmLatest,
   planManifest,
   publishLeg,
   regenerateLockfiles,
   summarise,
   waitForPublished,
 } from "../scripts/krizaka-release.mjs";
-import { compareVersions as ruleCompareVersions } from "../scripts/conformance-versions.mjs";
 
 const consumers = JSON.parse(readFileSync(new URL("../orchestration/release-consumers.json", import.meta.url), "utf8"));
 const registry = JSON.parse(readFileSync(new URL("../repos.json", import.meta.url), "utf8"));
@@ -79,10 +76,6 @@ describe("the version-range logic", () => {
     for (const range of ["workspace:^", "file:../x", ">=3.0.0", "^3 || ^4", "latest", "npm:@krizaka/ui@3.0.0", "^3.74.0", "^3.75.0"]) {
       assert.ok("skip" in bumpRange(range, "3.74.0"), range);
     }
-  });
-  it("compares numerically, not as text", () => {
-    assert.equal(compareVersions("3.9.0", "3.10.0"), -1);
-    assert.equal(compareVersions("3.10.0", "3.10.0"), 0);
   });
 });
 
@@ -138,19 +131,6 @@ describe("waiting for npm", () => {
   });
 });
 
-describe("the consumers list against the real dependencies", () => {
-  it("reports what a repository depends on that the list lacks, and the reverse", () => {
-    const root = mkdtempSync(join(tmpdir(), "release-"));
-    const repo = join(root, "app");
-    mkdirSync(repo);
-    execFileSync("git", ["init", "-q"], { cwd: repo });
-    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "app", dependencies: { "@krizaka/ui": "^3.0.0", "@krizaka/new": "^1.0.0" } }));
-    execFileSync("git", ["add", "."], { cwd: repo });
-    assert.deepEqual(driftOf({ app: ["@krizaka/gone", "@krizaka/ui"] }, root), ["app: +@krizaka/new -@krizaka/gone"]);
-    assert.deepEqual(driftOf({ app: ["@krizaka/new", "@krizaka/ui"] }, root), []);
-  });
-});
-
 // main went red on every non-release push of krizaka-ts (2026-11-12): the publisher passes PACKAGES="" when nothing was
 // published, and `JSON.parse("")` threw in `consumers`. Nothing published means nobody to tell, not a failure.
 describe("consumers with nothing published", () => {
@@ -176,6 +156,8 @@ const repoWith = (files) => {
   git(repo, "add", ".");
   return repo;
 };
+/** A npm lockfile where each `{ package: range }` is locked at the version of its range. */
+const lockOf = (dependencies) => ({ packages: { "": { dependencies }, ...Object.fromEntries(Object.entries(dependencies).map(([name, range]) => [`node_modules/${name}`, { version: range.replace("^", "") }])) } });
 const manifestOf = (repo, path) => JSON.parse(readFileSync(join(repo, path), "utf8"));
 
 describe("the title of the pull request (conventional commits)", () => {
@@ -295,7 +277,7 @@ describe("bump --with-latest", () => {
   };
   /** Runs the `bump` command on a checkout; returns its dependencies after it and what it wrote to GITHUB_OUTPUT. */
   const bump = async ({ dependencies, packages, flags, readLatest }) => {
-    const root = repoWith({ "package.json": { name: "app", dependencies } });
+    const root = repoWith({ "package.json": { name: "app", dependencies }, "package-lock.json": lockOf(dependencies) });
     const output = join(mkdtempSync(join(tmpdir(), "bump-")), "output");
     writeFileSync(output, "");
     const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readLatest });
@@ -362,10 +344,6 @@ describe("bump --with-latest", () => {
     assert.equal(await npmLatest("@krizaka/ui", answer(200)), "5.12.0");
     assert.equal(await npmLatest("@krizaka/ui", answer(503)), null);
     assert.equal(urls[0], "https://registry.npmjs.org/@krizaka%2Fui/latest");
-  });
-
-  it("judges « behind » with the comparison of the daily rule, not a second one", () => {
-    assert.equal(compareVersions, ruleCompareVersions);
   });
 });
 
@@ -692,6 +670,20 @@ describe("one standing pull request per leg", () => {
 describe("the workflow that calls the script", () => {
   const yml = readFileSync(new URL("../.github/workflows/bump-krizaka.yml", import.meta.url), "utf8");
   const code = yml.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
+  /** Runs the script of « Detect pnpm lockfiles » in a checkout with these files; returns its outputs. */
+  const detected = (files) => {
+    const root = repoWith(files);
+    const [, script] = /\n +run: \|\n([\s\S]*)\n +working-directory:/.exec(step("Detect pnpm lockfiles"));
+    execFileSync("bash", ["-e", "-c", script], { cwd: root, env: { ...process.env, GITHUB_WORKSPACE: root, GITHUB_OUTPUT: join(root, "outputs") } });
+    return existsSync(join(root, "outputs")) ? readFileSync(join(root, "outputs"), "utf8").trim().split("\n") : [];
+  };
+  it("installs the pnpm the repository names, in its root manifest or, without one there, in the first that does (sovkora)", () => {
+    const pnpm = { packageManager: "pnpm@12.10.1" };
+    assert.deepEqual(detected({ "package.json": pnpm, "apps/a/package.json": pnpm, "pnpm-lock.yaml": "" }), ["pnpm=true", "manifest=package.json"]);
+    assert.deepEqual(detected({ "package.json": {}, "apps/a/package.json": {}, "apps/b/package.json": pnpm, "apps/b/pnpm-lock.yaml": "" }), ["pnpm=true", "manifest=apps/b/package.json"]);
+    assert.deepEqual(detected({ "package.json": {}, "package-lock.json": "{}" }), []);
+    assert.ok(code.includes("package_json_file: ${{ steps.pm.outputs.manifest }}"));
+  });
   const step = (name) => code.split("\n      - ").find((text) => text.startsWith(`name: ${name}\n`)) ?? "";
   it("the workflow runs one bump per leg at a time, with every latest, on a branch that carries no hash", () => {
     assert.ok(step("Bump the ranges").includes('krizaka-release.mjs" bump "$PACKAGES" "--scope=$SCOPE" --with-latest'));

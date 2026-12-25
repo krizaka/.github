@@ -370,8 +370,8 @@ added to `SYNCED` in the script.
 The publishers (krizaka-ui, krizaka-ts) send `krizaka-release` to the repositories of `orchestration/release-consumers.json`; each
 runs [`bump-krizaka.yml`](../../.github/workflows/bump-krizaka.yml), whose logic is `scripts/krizaka-release.mjs`.
 
-- **One pass catches every late package** (`bump --with-latest`): each `@krizaka/*` dependency goes to the highest of the payload and
-  npm's `latest`, whoever published it.
+- **One pass catches every late package** (`bump --with-latest`): what the lockfiles hold behind the highest of the payload and npm's
+  `latest` moves, in its own folder, whoever published it.
 - **One standing pull request per leg**, rebuilt from the default branch at each release and updated in place: `deps/krizaka` (patches
   and minors, auto-merged on green) and `deps/krizaka-breaking` (a major or a 0.x minor, labelled `breaking`, waits for its
   migration). The older `deps/krizaka-<hash>` ones are closed as superseded.
@@ -384,6 +384,47 @@ runs [`bump-krizaka.yml`](../../.github/workflows/bump-krizaka.yml), whose logic
   rebuild. Solve it in a clone.
 - **npm unreachable closes nothing**: when one `latest` was not read (`complete=false`), no pull request is closed, and a standing one
   is not rebuilt without a move it already carries. A standing pull request is never rebuilt at a lower version than it carries.
+
+### Is a @krizaka package late? (krizaka-internal#8172)
+
+One function answers, `scripts/krizaka-late.mjs`; the robot, the daily rule `release-propagation`, the tickets below and any other tool read it.
+None has its own comparison, delay or list. Another repository or language runs the command and reads its JSON:
+
+```bash
+node scripts/krizaka-late.mjs <checkout>   # { "graceDays": 3, "late": [{ folder, package, range, have, latest, since, days, overdue }], "unread": [], "skipped": [] }
+```
+
+Exit 0; 10 when something is `overdue`; 2, with the reason and no JSON, when the checkout or a lockfile cannot be read. Any other code is a crash
+(node answers 1), never « overdue ». It reads the lockfiles git tracks (pnpm, npm), root and nested, both documents of a pnpm 12 lockfile included; one that
+names a `@krizaka/*` package and gives no dependency it can read is an error, never « up to date »:
+
+- **What counts**: a direct dependency from outside the workspace, with a range the robot moves (`^x.y.z`, `~x.y.z`, `x.y.z`). A peer does not
+  count (its user installs it). Another range (`>=`, a tag, a pre-release) is listed under `skipped`: a rule is never red on what nothing moves.
+- **Since when**: the first version published after the one in use. A 0.x minor and a major count like the rest. Three days of grace.
+- **npm does not answer**: the package is under `unread`, neither late nor current; the caller says so and blocks nothing.
+
+**The list of consumers** (`orchestration/release-consumers.json`) is generated from the lockfiles of every repository of `repos.json`, the paused
+ones included (`scripts/gen-release-consumers.mjs`). `--check` runs every day and fails, naming each repository the list has wrong, with one issue
+while it is red; run the script and open a pull request. A repository on the list has the receiver of `workflow-templates/bump-krizaka.yml` (this one: `bump-own-krizaka.yml`),
+or its reason in `withoutReceiver`: why no robot moves its packages, and who does. `withoutTicket` holds the reason of a repository whose late packages open
+no ticket. These two maps are the part of the file written by hand; the generator keeps them.
+
+**An update nobody can land by itself gets one ticket** (`scripts/krizaka-late-issues.mjs`, daily) in krizaka-internal, in Next, under the product
+that owns the repository.
+
+- **It opens** when a late package waits for a person: it is overdue and has no pull request; its pull request has been open for three days (one that
+  may break, or patches that never landed); or its pull request holds work and misses a newer version.
+- **It closes** when only moves that the robot lands by itself remain: patches and minors, in a repository that has the receiver, neither stuck nor held back.
+  When it was closed while the repository still waits, the next pass opens the same ticket again, in Next, with its own text.
+- **One per repository**: the mark `<!-- krizaka-late:<repo> -->`, alone on its line anywhere in the body, makes a ticket the repository's. A second one is
+  closed as a duplicate of the oldest. The ticket of a repository that left the list is closed with a line that says why. A mark inside a code block does not
+  count, and one whose name is not in `repos.json` is an error that closes nothing.
+- **A ticket written by a person is adopted**: put the two marks in it, the first and `<!-- /krizaka-late:<repo> -->`, each alone on its line, above the first heading. The robot
+  writes between them only, in the text read again just before the write; the rest, « Done when » included, stays as it is. A mark removed during the run: nothing is written.
+- **A repository can be excused** (`withoutTicket`): nothing opens, its ticket is closed with the reason, and it is still said to be late: in the run, in the
+  versions of the matrix with the reason, and red in `release-propagation`.
+- It goes back to Next from the Backlog only: a ticket somebody took stays where it is. A repository that was not read whole (an error, a truncated
+  tree) has nothing opened nor closed that day.
 
 ## Dispatch events have a sender and a listener
 

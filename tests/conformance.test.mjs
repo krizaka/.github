@@ -319,23 +319,34 @@ test("required-checks-profile: a private repository named in skipRepos owes no S
 
 test("versions-current: red when a family pin is older than a version out for longer than the grace", async () => {
   const now = Date.parse("2026-11-01T00:00:00Z");
-  const files = { "package.json": JSON.stringify({ devDependencies: { "@krizaka/config": "^0.19.0" } }) };
-  const latest = async () => ({ version: "0.20.0", publishedAt: "2026-10-20T00:00:00Z" });
-  const live = snapshotOf("a", "app", Object.keys(files), async (p) => files[p], { latest, now });
+  const files = { "package-lock.json": JSON.stringify({ packages: { "": { devDependencies: { "@krizaka/config": "^0.19.0" } }, "node_modules/@krizaka/config": { version: "0.19.0" } } }) };
+  const versions = (publishedAt) => ({ npm: { latest: async () => "0.20.0", dates: async () => ({ "0.20.0": publishedAt }) }, java: async () => null });
+  const live = snapshotOf("a", "app", Object.keys(files), async (p) => files[p], { versions: versions("2026-10-20T00:00:00Z"), now });
   const red = await runCheck({ type: "versions-current", ecosystems: ["npm"] }, live);
   assert.equal(red.ok, false);
   assert.match(red.why, /@krizaka\/config 0\.19\.0 < 0\.20\.0/);
-  const fresh = snapshotOf("a", "app", Object.keys(files), async (p) => files[p], { latest: async () => ({ version: "0.20.0", publishedAt: "2026-10-30T00:00:00Z" }), now });
+  const fresh = snapshotOf("a", "app", Object.keys(files), async (p) => files[p], { versions: versions("2026-10-30T00:00:00Z"), now });
   assert.equal((await runCheck({ type: "versions-current" }, fresh)).ok, true);
   assert.equal((await runCheck({ type: "versions-current" }, snap("a", "app", files))).ok, null); // offline: unknown
+});
+
+test("versions-current: the Java family of a root pom.xml, against the latest krizaka-java release", async () => {
+  const now = Date.parse("2026-11-10T00:00:00Z");
+  const files = { "pom.xml": "<parent><artifactId>krizaka-parent</artifactId><version>0.8.0</version></parent>" };
+  const judged = (release) => runCheck({ type: "versions-current", ecosystems: ["maven"] }, snapshotOf("a", "maven", Object.keys(files), async (p) => files[p], { versions: { npm: {}, java: async () => release }, now }));
+  const red = await judged({ version: "0.9.0", times: { "0.8.0": "2026-10-01T00:00:00Z", "0.9.0": "2026-11-07T00:00:00Z" } });
+  assert.deepEqual(red, { ok: false, why: "the bump never landed: krizaka-parent 0.8.0 < 0.9.0 (published 3 days ago)" });
+  assert.equal((await judged({ version: "0.9.0", times: { "0.9.0": "2026-11-07T00:00:01Z" } })).ok, true);
+  assert.equal((await judged({ version: "0.8.0", times: { "0.8.0": "2026-10-01T00:00:00Z" } })).ok, true);
 });
 
 test("release-propagation proves the bump landed, not only that the receiver exists", () => {
   const rule = loadRules().find((r) => r.id === "release-propagation");
   assert.equal(rule.check.type, "all-of");
-  assert.deepEqual(rule.check.checks.map((c) => c.type).sort(), ["versions-current", "workflow-calls"]);
+  assert.deepEqual(rule.check.checks.map((c) => c.type).sort(), ["any-of", "versions-current"]);
+  assert.deepEqual(rule.check.checks.flatMap((c) => c.checks ?? []).map((c) => c.type), ["workflow-calls", "stated-reason"]);
   const java = loadRules().find((r) => r.id === "maven-family-current");
-  assert.deepEqual(java.check, { type: "versions-current", ecosystems: ["maven"], graceDays: 3 });
+  assert.deepEqual(java.check, { type: "versions-current", ecosystems: ["maven"] });
 });
 
 test("required-checks-report-in-queue: a required check's workflow runs on merge_group, and an app check needs a CI scan", async () => {
