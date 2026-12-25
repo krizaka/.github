@@ -279,14 +279,26 @@ export function pinBranch(label) {
 /** The open pull requests of a repository: `[{ number, url, head, sha, from, title }]`, `from` the repository of the head (a fork's name, or null). */
 export function openPullRequests({ repo, run = sh }) {
   const jq = "[.[]|{number,url:.html_url,head:.head.ref,sha:.head.sha,from:.head.repo.full_name,title}]";
-  return JSON.parse(run("gh", ["api", `repos/krizaka/${repo}/pulls?state=open&per_page=100`, "--jq", jq]) || "[]");
+  const pages = run("gh", ["api", `repos/krizaka/${repo}/pulls?state=open&per_page=100`, "--paginate", "--jq", jq]);
+  return pages.split("\n").filter(Boolean).flatMap((page) => JSON.parse(page)); // one array per page, one line each
 }
 
-/** Closes a pull request with one line that says why; `deleteBranch` also deletes its head branch. */
-export function closePullRequest({ repo, pr, comment, deleteBranch = false, run = sh }) {
+/** Deletes a head branch only while it still is at `pr.sha`, the commit that was judged; a branch that moved is kept, with a notice. Runs in a clone of the repository. */
+function deleteJudgedBranch({ pr, run, log }) {
+  try {
+    run("git", ["push", `--force-with-lease=${pr.head}:${pr.sha}`, "origin", `:${pr.head}`]);
+  } catch (error) {
+    const [now] = run("git", ["ls-remote", "origin", `refs/heads/${pr.head}`]).split("\t");
+    if (now === pr.sha) throw error;
+    if (now) log(`::notice::${pr.head} is kept: a commit arrived after it was read, and #${pr.number} is now closed`);
+  }
+}
+
+/** Closes a pull request with one line that says why; `deleteBranch` also deletes its head branch (deleteJudgedBranch). */
+export function closePullRequest({ repo, pr, comment, deleteBranch = false, run = sh, log = console.log }) {
   run("gh", ["api", "-X", "POST", `repos/krizaka/${repo}/issues/${pr.number}/comments`, "-f", `body=${comment}`]);
   run("gh", ["api", "-X", "PATCH", `repos/krizaka/${repo}/pulls/${pr.number}`, "-f", "state=closed"]);
-  if (deleteBranch) run("gh", ["api", "-X", "DELETE", `repos/krizaka/${repo}/git/refs/heads/${pr.head}`]);
+  if (deleteBranch) deleteJudgedBranch({ pr, run, log });
 }
 
 /** Any other open pin PR is superseded: the sha-named branches of the old runs, and a pin PR (same title family) on any other head. */
@@ -301,7 +313,7 @@ function olderPinPr(branch, title) {
  * `deleteBranch(pr)` says so (by default never). `open` is the list it works on; `run(cmd, args)` runs a command (injected by
  * the tests). Returns the PR url.
  */
-export function publishPinPr({ repo, branch, title, body, run = sh, open = openPullRequests({ repo, run }), older = olderPinPr(branch, title), deleteBranch = () => false }) {
+export function publishPinPr({ repo, branch, title, body, run = sh, open = openPullRequests({ repo, run }), older = olderPinPr(branch, title), deleteBranch = () => false, log = console.log }) {
   const api = (...a) => run("gh", ["api", ...a]);
   const same = open.find((pr) => pr.head === branch);
   let url;
@@ -314,7 +326,7 @@ export function publishPinPr({ repo, branch, title, body, run = sh, open = openP
     number = Number(url.split("/").pop());
   }
   for (const pr of open.filter((other) => other.number !== number && older(other))) {
-    closePullRequest({ repo, pr, comment: `Superseded by #${number}`, deleteBranch: deleteBranch(pr), run });
+    closePullRequest({ repo, pr, comment: `Superseded by #${number}`, deleteBranch: deleteBranch(pr), run, log });
   }
   return url;
 }

@@ -325,19 +325,24 @@ function legOf(scope) {
 const BUMP_TITLE = /^chore\(deps\): (?:breaking )?(@krizaka\/.+)$/;
 const MOVE = /^@krizaka\/[a-z0-9-]+ \d+\.\d+\.\d+$/;
 
-/** The packages the whole message of a bump commit moves; none when it is not exactly what `summarise` writes. */
+/** What the whole message of a bump commit moves, `[[name, version]]`; nothing when it is not exactly what `summarise` writes. */
 function movedBy(message) {
   const moves = BUMP_TITLE.exec(message.trim())?.[1].split(", ") ?? [];
-  return moves.every((move) => MOVE.test(move)) ? moves.map((move) => move.split(" ")[0]) : [];
+  return moves.every((move) => MOVE.test(move)) ? moves.map((move) => move.split(" ")) : [];
 }
 
-/** What the branch at `sha` holds over the default branch: `work`, a commit neither a bump nor a merge (a rebuild would lose it), and the packages its bumps move. */
+/** Is the commit one a rebuild loses nothing of? A merge made by GitHub (« Update branch »), or a bump of the robot never amended since. When in doubt, no. */
+function isRebuilt({ parents, message, authored, committed, by, verified }) {
+  if (parents > 1) return by === "web-flow" && verified;
+  return authored === committed && movedBy(message).length > 0;
+}
+
+/** What the branch at `sha` holds over the default branch: `work`, a commit that a rebuild would lose (isRebuilt), and what its bumps move. */
 function contentOf({ repo, base, sha, run }) {
-  const jq = ".commits[]|{parents:(.parents|length),message:.commit.message}";
+  const jq = ".commits[]|{parents:(.parents|length),message:.commit.message,authored:.commit.author.date,committed:.commit.committer.date,by:.committer.login,verified:.commit.verification.verified}";
   const lines = run("gh", ["api", "--paginate", `repos/krizaka/${repo}/compare/${base}...${sha}?per_page=100`, "--jq", jq]);
   const commits = lines.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  const own = commits.filter(({ parents }) => parents < 2).map(({ message }) => movedBy(message));
-  return { work: own.some((names) => names.length === 0), moves: own.flat() };
+  return { work: !commits.every(isRebuilt), moves: commits.flatMap(({ message }) => movedBy(message)) };
 }
 
 /** The repository's own open pull requests: anyone can name a branch `deps/krizaka` in a fork. */
@@ -351,12 +356,16 @@ function remoteBranches(run) {
   return Object.fromEntries(lines.split("\n").filter(Boolean).map((line) => line.split("\t")).map(([sha, ref]) => [ref.replace("refs/heads/", ""), sha]));
 }
 
-/** Why the standing pull request must stay as it is, or null when a rebuild from the default branch loses nothing of it. */
+/**
+ * Why the standing pull request must stay as it is, or null when a rebuild from the default branch loses nothing of it: no work, no
+ * version lower than the one it carries, and no move missing unless npm was read whole (main then has it).
+ */
 function standingKept({ held, title, complete }) {
   if (held.work) return "it holds work that a rebuild would lose";
-  const moved = movedBy(title);
-  const lost = complete ? [] : held.moves.filter((name) => !moved.includes(name));
-  return lost.length > 0 ? `npm's latest was not read, a rebuild would drop ${lost.join(", ")}` : null;
+  const next = new Map(movedBy(title));
+  const loses = ([name, version]) => (next.has(name) ? compareVersions(next.get(name), version) < 0 : !complete);
+  const lost = held.moves.filter(loses).map((move) => move.join(" "));
+  return lost.length > 0 ? `a rebuild would lose ${lost.join(", ")}${complete ? "" : " (npm's latest was not read)"}` : null;
 }
 
 /** Keeps the work of a branch that no open pull request uses any more under a name of its own, so the branch can be used again. */
@@ -419,7 +428,7 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
   if (held.work) setWorkAside({ repo, branch, tip, remote, run, log });
   pushBranch({ branch, title, tip, run });
   const url = publishPinPr({
-    repo, branch, title: pullRequestTitle(title), body: BODY[scope](details), run, open,
+    repo, branch, title: pullRequestTitle(title), body: BODY[scope](details), run, open, log,
     older: (pr) => complete && hashed.test(pr.head),
     deleteBranch: (pr) => !contentOf({ repo, base, sha: pr.sha, run }).work,
   });
@@ -436,7 +445,7 @@ export function closeLeg({ repo, scope, base, complete, run = runProgram, log = 
   }
   const comment = "main already has these versions: nothing left to bump (krizaka-internal#3396).";
   for (const pr of ownPullRequests({ repo, run }).filter(({ head }) => head === branch || hashed.test(head))) {
-    closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run });
+    closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run, log });
     log(`${branch}: #${pr.number} is now closed`);
   }
 }

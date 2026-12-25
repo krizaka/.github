@@ -82,6 +82,7 @@ test("without an open PR one is created, and the older sha-named PRs are closed 
   assert.ok(calls.some((c) => c.includes("repos/krizaka/r/issues/2/comments") && c.includes("body=Superseded by #9")));
   assert.ok(calls.some((c) => c.includes("repos/krizaka/r/pulls/2") && c.includes("state=closed")));
   assert.ok(!calls.some((c) => c.some((x) => String(x).includes("/3"))), "unrelated PRs are left alone");
+  assert.ok(!calls.some((c) => c[0] === "git" || c.includes("DELETE")), "a superseded pin branch is not deleted unless the caller asks");
 });
 
 test("the org pins never wait for .github to be at 0 open pull requests (CTO rules review 2026-11-05)", () => {

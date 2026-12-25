@@ -373,9 +373,10 @@ describe("bump --with-latest", () => {
 const OWN = "krizaka/app";
 const WAVE_TITLE = "chore(deps): @krizaka/ui 5.12.0";
 const BREAKING_TITLE = "chore(deps): breaking @krizaka/icons 0.12.0";
-const bumpCommit = { parents: 1, message: "chore(deps): @krizaka/ui 5.11.0" };
-const mergeOfMain = { parents: 2, message: "Merge branch 'main' into deps/krizaka" };
-const teamCommit = { parents: 1, message: "chore(perf): footer of @krizaka/ui 5.1.0 +222 B recorded" };
+const written = { authored: "2026-12-25T10:00:00Z", committed: "2026-12-25T10:00:00Z", by: "krizaka-agents[bot]", verified: false };
+const bumpCommit = { ...written, parents: 1, message: "chore(deps): @krizaka/ui 5.11.0" };
+const mergeOfMain = { ...written, parents: 2, message: "Merge branch 'main' into deps/krizaka", by: "web-flow", verified: true };
+const teamCommit = { ...written, parents: 1, message: "chore(perf): footer of @krizaka/ui 5.1.0 +222 B recorded" };
 const openPr = (number, head, commits = [bumpCommit], more = {}) => ({ number, head, sha: `sha${number}`, url: `https://github.com/${OWN}/pull/${number}`, from: OWN, title: `chore(deps): @krizaka/ui 5.${number}.0`, commits, ...more });
 
 /** A repository on GitHub, faked: its open pull requests, and the branches (`orphans`) that no open pull request uses. */
@@ -387,10 +388,15 @@ function fakeRepository(open, orphans = {}) {
   const run = (command, args) => {
     const line = [command, ...args].join(" ");
     calls.push(line);
-    if (line.includes("/pulls?state=open")) return JSON.stringify(open.map(({ commits: _, ...pr }) => pr));
+    // GitHub answers 100 rows; the next pages come only with --paginate.
+    const pages = (rows) => (args.includes("--paginate") ? rows : rows.slice(0, 100));
+    if (line.includes("/pulls?state=open")) {
+      const rows = pages(open.map(({ commits: _, ...pr }) => pr));
+      return [rows.slice(0, 100), rows.slice(100)].filter((page, i) => i === 0 || page.length > 0).map((page) => JSON.stringify(page)).join("\n");
+    }
     if (line.startsWith("git ls-remote")) return tips.map(([sha, head]) => `${sha}\trefs/heads/${head}`).join("\n");
     const compared = line.split("/compare/main...")[1]?.split(/[? ]/)[0];
-    if (compared) return commits[compared].map((c) => JSON.stringify(c)).join("\n");
+    if (compared) return pages(commits[compared]).map((c) => JSON.stringify(c)).join("\n");
     return line.startsWith("gh pr create") ? `https://github.com/${OWN}/pull/99` : "";
   };
   const said = (text) => calls.filter((line) => line.includes(text));
@@ -398,9 +404,9 @@ function fakeRepository(open, orphans = {}) {
     run,
     calls,
     said,
-    pushed: () => said("git push"),
+    pushed: () => said("git push").filter((line) => !line.includes(" origin :")),
     closed: () => said("state=closed").map((line) => Number(/pulls\/(\d+)/.exec(line)[1])),
-    deleted: () => said("-X DELETE").map((line) => line.split("/heads/")[1]),
+    deleted: () => said(" origin :").map((line) => line.split(" origin :")[1]),
   };
 }
 const publish = (github, more = {}) => {
@@ -408,10 +414,51 @@ const publish = (github, more = {}) => {
   publishLeg({ repo: "app", scope: "wave", title: WAVE_TITLE, details: "@krizaka/ui ^5.11.0 -> 5.12.0", base: "main", complete: true, run: github.run, log: (line) => logs.push(line), ...more });
   return logs.join("\n");
 };
-const close = (github, more = {}) => closeLeg({ repo: "app", scope: "wave", base: "main", complete: true, run: github.run, log: () => {}, ...more });
+const close = (github, more = {}) => {
+  const logs = [];
+  closeLeg({ repo: "app", scope: "wave", base: "main", complete: true, run: github.run, log: (line) => logs.push(line), ...more });
+  return logs.join("\n");
+};
 
 /** The one push of a leg: it replaces the branch only while it still is at the commit that was read. */
 const leasedPush = (branch, expected) => `git push --force-with-lease=${branch}:${expected} origin ${branch}`;
+
+/**
+ * A real git remote with its main, a `team` clone that commits and the `job` clone of the workflow. `github({ prs, meanwhile })` fakes
+ * the API over it: `meanwhile` runs while the job reads the commits of a branch.
+ */
+function realRemote() {
+  const root = mkdtempSync(join(tmpdir(), "standing-"));
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const at = (dir, ...args) => execFileSync("git", ["-C", join(root, dir), ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
+  const edit = (dir, text) => writeFileSync(join(root, dir, "package.json"), text);
+  const teamCommits = (branch, message, from = "HEAD") => {
+    at("team", "fetch", "-q", "origin");
+    at("team", "switch", "-q", "-C", branch, from);
+    edit("team", message);
+    at("team", "add", "-A");
+    at("team", "commit", "-q", "-m", message);
+    at("team", "push", "-q", "origin", branch);
+    return at("team", "rev-parse", "HEAD");
+  };
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(root, "remote.git")], { env });
+  for (const dir of ["team", "job"]) execFileSync("git", ["clone", "-q", join(root, "remote.git"), join(root, dir)], { env, stdio: "pipe" });
+  at("team", "commit", "-q", "--allow-empty", "-m", "feat: start");
+  at("team", "push", "-q", "origin", "HEAD:main");
+  at("job", "fetch", "-q", "origin", "main");
+  const github = ({ prs, meanwhile = () => {} }) => {
+    at("job", "switch", "-q", "-C", "main", "origin/main");
+    edit("job", `bumped over ${prs.map((pr) => pr.sha).join(" ")}`);
+    const faked = fakeRepository(prs);
+    const run = (command, args) => {
+      if (args.join(" ").includes("/compare/")) meanwhile();
+      return command === "git" ? at("job", ...args) : faked.run(command, args);
+    };
+    return { run, closed: faked.closed };
+  };
+  const tipOf = (branch) => at("remote.git", "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`);
+  return { at, teamCommits, github, tipOf };
+}
 
 describe("one standing pull request per leg", () => {
   it("each leg has one standing branch, whatever the versions published", () => {
@@ -477,7 +524,15 @@ describe("one standing pull request per leg", () => {
   });
 
   it("work a team pushed on a bump branch is never force-pushed away nor deleted", () => {
-    const byHand = [teamCommit, { parents: 1, message: "chore(deps): regenerate the lockfile" }, { parents: 1, message: `${WAVE_TITLE}\n\nand the new prop of the header` }];
+    const byHand = [
+      teamCommit,
+      { ...bumpCommit, message: "chore(deps): regenerate the lockfile" },
+      { ...bumpCommit, message: `${WAVE_TITLE}\n\nand the new prop of the header` },
+      { ...bumpCommit, committed: "2026-12-25T11:00:00Z" },
+      { ...mergeOfMain, by: "krizaka-agents[bot]" },
+      { ...mergeOfMain, verified: false },
+      { ...mergeOfMain, by: null, verified: false },
+    ];
     for (const work of byHand) {
       const github = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit, work])]);
       const log = publish(github);
@@ -510,47 +565,72 @@ describe("one standing pull request per leg", () => {
   });
 
   it("on a real remote, the branch is replaced from main, and a commit that arrives after the read is refused, not overwritten", () => {
-    const root = mkdtempSync(join(tmpdir(), "standing-"));
-    const identity = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: "/dev/null" };
-    const env = { ...process.env, ...identity };
-    const at = (dir, ...args) => execFileSync("git", ["-C", join(root, dir), ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
-    const edit = (dir, text) => writeFileSync(join(root, dir, "package.json"), text);
-    const commit = (dir, branch, message) => {
-      at(dir, "switch", "-q", "-C", branch);
-      edit(dir, message);
-      at(dir, "add", "-A");
-      at(dir, "commit", "-q", "-m", message);
-      at(dir, "push", "-q", "origin", branch);
-      return at(dir, "rev-parse", "HEAD");
-    };
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(root, "remote.git")], { env });
-    for (const dir of ["team", "job"]) execFileSync("git", ["clone", "-q", join(root, "remote.git"), join(root, dir)], { env, stdio: "pipe" });
-    commit("team", "main", "feat: start");
-    const first = commit("team", "deps/krizaka", "chore(deps): @krizaka/ui 5.11.0");
-    at("job", "fetch", "-q", "origin", "main");
-    const tipOf = () => at("remote.git", "rev-parse", "deps/krizaka");
-    const publishOver = (sha, meanwhile = () => {}) => {
-      at("job", "switch", "-q", "-C", "main", "origin/main");
-      edit("job", `bumped over ${sha}`);
-      const github = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit], { sha })]);
-      const run = (command, args) => {
-        if (args.join(" ").includes("/compare/")) meanwhile();
-        return command === "git" ? at("job", ...args) : github.run(command, args);
-      };
-      publish({ run });
-    };
-    publishOver(first);
-    const rebuilt = tipOf();
+    const { at, teamCommits, github, tipOf } = realRemote();
+    const first = teamCommits("deps/krizaka", "chore(deps): @krizaka/ui 5.11.0");
+    const standing = (sha) => [openPr(4, "deps/krizaka", [bumpCommit], { sha })];
+    publish(github({ prs: standing(first) }));
+    const rebuilt = tipOf("deps/krizaka");
     assert.notEqual(rebuilt, first);
     assert.equal(at("remote.git", "log", "--format=%s", "main..deps/krizaka"), WAVE_TITLE, "one commit over main");
     let byTeam;
-    const teamCommits = () => {
-      at("team", "fetch", "-q", "origin");
-      at("team", "reset", "-q", "--hard", "origin/deps/krizaka");
-      byTeam = commit("team", "deps/krizaka", "fix: adapt the header");
+    const meanwhile = () => (byTeam = teamCommits("deps/krizaka", "fix: adapt the header", "origin/deps/krizaka"));
+    assert.throws(() => publish(github({ prs: standing(rebuilt), meanwhile })), /stale info/);
+    assert.equal(tipOf("deps/krizaka"), byTeam);
+  });
+
+  for (const [through, act] of [["publish", publish], ["close", close]]) {
+    it(`on a real remote, a closed branch is deleted by ${through}, but kept with a notice when a commit arrived after the read`, () => {
+      const { teamCommits, github, tipOf } = realRemote();
+      const branch = "deps/krizaka-dd9c4f61";
+      const older = () => [openPr(5, branch, [bumpCommit], { sha: teamCommits(branch, "chore(deps): @krizaka/ui 5.11.0", "origin/main") })];
+      let byTeam;
+      const meanwhile = () => (byTeam ??= teamCommits(branch, "fix: adapt the header", `origin/${branch}`));
+      const raced = github({ prs: older(), meanwhile });
+      assert.match(act(raced), /::notice::deps\/krizaka-dd9c4f61 is kept/);
+      assert.deepEqual(raced.closed(), [5]);
+      assert.equal(tipOf(branch), byTeam, "the team's commit is still there");
+      const { teamCommits: again, github: quiet, tipOf: tipThen } = realRemote();
+      const sha = again(branch, "chore(deps): @krizaka/ui 5.11.0", "origin/main");
+      assert.doesNotMatch(act(quiet({ prs: [openPr(5, branch, [bumpCommit], { sha })] })), /is kept/);
+      assert.equal(tipThen(branch), "", "nothing arrived: deleted");
+    });
+  }
+
+  it("a deletion that fails for another reason fails the job, a branch already gone does not", () => {
+    const refusing = (open) => {
+      const github = fakeRepository(open);
+      const run = (command, args) => {
+        if (args.at(-1).startsWith(":deps/")) throw new Error("remote unreachable");
+        return github.run(command, args);
+      };
+      return { ...github, run };
     };
-    assert.throws(() => publishOver(rebuilt, teamCommits), /stale info/);
-    assert.equal(tipOf(), byTeam);
+    assert.throws(() => close(refusing([openPr(5, "deps/krizaka-dd9c4f61")])), /remote unreachable/);
+    const gone = refusing([openPr(5, "deps/krizaka-dd9c4f61")]);
+    const run = (command, args) => (args[0] === "ls-remote" ? "" : gone.run(command, args));
+    assert.doesNotMatch(close({ ...gone, run }), /is kept/);
+  });
+
+  it("every page is read: a standing pull request after the first 100, and a commit made by hand after the first 100", () => {
+    const others = Array.from({ length: 100 }, (_, i) => openPr(100 + i, `feat/${i}`));
+    const far = fakeRepository([...others, openPr(4, "deps/krizaka", [bumpCommit, teamCommit])]);
+    assert.match(publish(far), /::notice::#4 /);
+    assert.deepEqual(far.pushed(), []);
+    const long = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit, ...Array(100).fill(mergeOfMain), teamCommit])]);
+    assert.match(publish(long), /::notice::#4 /);
+    assert.deepEqual(long.pushed(), []);
+  });
+
+  it("the standing pull request is never rebuilt lower than the versions it carries", () => {
+    const standing = openPr(4, "deps/krizaka", [{ ...bumpCommit, message: "chore(deps): @krizaka/ui 5.11.1" }]);
+    for (const complete of [false, true]) {
+      const github = fakeRepository([standing]);
+      assert.match(publish(github, { complete, title: "chore(deps): @krizaka/ui 5.11.0" }), /::notice::#4 .*@krizaka\/ui 5\.11\.1/);
+      assert.deepEqual(github.pushed(), []);
+      const same = fakeRepository([standing]);
+      publish(same, { complete, title: "chore(deps): @krizaka/ui 5.11.1" });
+      assert.equal(same.pushed().length, 1);
+    }
   });
 
   it("a branch left by a closed bump that holds no work is used again", () => {
@@ -570,7 +650,7 @@ describe("one standing pull request per leg", () => {
   });
 
   it("an incomplete read never rebuilds the standing pull request without a move it already carries", () => {
-    const standing = openPr(4, "deps/krizaka", [{ parents: 1, message: "chore(deps): @krizaka/query 1.2.0, @krizaka/ui 5.11.0" }, mergeOfMain]);
+    const standing = openPr(4, "deps/krizaka", [{ ...bumpCommit, message: "chore(deps): @krizaka/query 1.2.0, @krizaka/ui 5.11.0" }, mergeOfMain]);
     const github = fakeRepository([standing]);
     assert.match(publish(github, { complete: false }), /::notice::.*#4.*@krizaka\/query/);
     assert.deepEqual(github.pushed(), []);
@@ -621,7 +701,10 @@ describe("the workflow that calls the script", () => {
     const opening = step("Open or update the standing pull request");
     assert.ok(opening.includes("if: steps.bump.outputs.changed == 'true' && !inputs.dry-run\n"));
     assert.ok(opening.includes('krizaka-release.mjs" publish "--scope=$SCOPE"'));
-    for (const text of [opening, closing]) assert.ok(text.includes("COMPLETE: ${{ steps.bump.outputs.complete }}"));
+    for (const text of [opening, closing]) {
+      assert.ok(text.includes("COMPLETE: ${{ steps.bump.outputs.complete }}"));
+      assert.ok(text.includes("BASE: ${{ github.event.repository.default_branch }}"), "the commits of a branch are read over the default branch");
+    }
     const job = code.slice(code.indexOf("\njobs:"), code.indexOf("\n    steps:"));
     assert.match(job, /\n {4}concurrency:\n {6}group: bump-krizaka-\$\{\{ matrix\.scope \}\}.*\n {6}cancel-in-progress: false/);
     assert.ok(job.includes("inputs.dry-run && '-dry-run'"), "a dry run never takes the place of a real run that waits");

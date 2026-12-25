@@ -375,11 +375,15 @@ runs [`bump-krizaka.yml`](../../.github/workflows/bump-krizaka.yml), whose logic
 - **One standing pull request per leg**, rebuilt from the default branch at each release and updated in place: `deps/krizaka` (patches
   and minors, auto-merged on green) and `deps/krizaka-breaking` (a major or a 0.x minor, labelled `breaking`, waits for its
   migration). The older `deps/krizaka-<hash>` ones are closed as superseded.
-- **Work on a bump branch is never lost**: a commit that is neither the robot's own nor a merge stops the rebuild, and a notice of the
-  run names the moves held back; the push also refuses a commit that arrived in between. A closed pull request keeps its branch
-  when it holds work; if the robot needs that name again, the work moves to `<branch>-kept-<sha8>` first.
+- **Work on a bump branch is kept, when in doubt too**. Only two kinds of commit are replaced: the robot's own (exactly its message, never
+  amended: author and committer dates equal) and a merge made and signed by GitHub (« Update branch »). Anything else, a merge made on a
+  machine included, stops the rebuild, and a notice of the run names the moves held back. The push and the deletion of a closed
+  branch both carry the commit that was read: a commit that arrived in between stays, and the run says so. A closed pull request
+  keeps its branch when it holds work; if the robot needs that name again, the work moves to `<branch>-kept-<sha8>` first.
+  One limit: a conflict solved in GitHub's own web editor looks like « Update branch », so what is typed there is lost at the next
+  rebuild. Solve it in a clone.
 - **npm unreachable closes nothing**: when one `latest` was not read (`complete=false`), no pull request is closed, and a standing one
-  is not rebuilt without a move it already carries.
+  is not rebuilt without a move it already carries. A standing pull request is never rebuilt at a lower version than it carries.
 
 ## Dispatch events have a sender and a listener
 
