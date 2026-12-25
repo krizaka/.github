@@ -17,7 +17,7 @@
 // only the payload moves.
 // `publish` and `close` read the workflow's environment: GITHUB_REPOSITORY, BASE, COMPLETE, and for `publish` TITLE and DETAILS.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -144,12 +144,24 @@ const LOCK_COMMANDS = {
   npm: ["npm", ["install", "--package-lock-only", "--ignore-scripts"]],
 };
 
-/** Regenerates each lockfile with its own folder's manager; `run(command, args, cwd)` is injected. */
+/**
+ * Removes the lockfiles git does not know: the robot moves those a repository has, it never adds one. In a workspace with one lockfile per app
+ * (`sharedWorkspaceLockfile: false`) pnpm also writes an empty one at the root. Its `recursive-install=false` is no way out: a shared lockfile
+ * then misses the change of a package below it (krizaka-internal#8197).
+ */
+function removeNewLockfiles(root) {
+  const lockfiles = [":(top,glob)**/pnpm-lock.yaml", ":(top,glob)**/package-lock.json"];
+  const found = execFileSync(GIT, ["ls-files", "--others", "--exclude-standard", "--", ...lockfiles], { cwd: root, encoding: "utf8" });
+  for (const path of found.split("\n").filter(Boolean)) rmSync(join(root, path));
+}
+
+/** Regenerates each lockfile with its own folder's manager, and adds none; `run(command, args, cwd)` is injected. */
 export function regenerateLockfiles(root, targets, run = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: "inherit" })) {
   for (const { dir, manager } of targets) {
     const [command, args] = LOCK_COMMANDS[manager];
     run(command, args, join(root, dir));
   }
+  if (targets.length > 0) removeNewLockfiles(root);
 }
 
 const POSTBUMP_SCRIPT = "krizaka:postbump";

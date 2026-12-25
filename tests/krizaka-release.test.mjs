@@ -237,6 +237,31 @@ describe("every lockfile whose manifest the wave changes is regenerated", () => 
       ["npm", "install", "--package-lock-only", "--ignore-scripts", join(root, "site")],
     ]);
   });
+  it("adds no lockfile the repository does not have: pnpm writes an empty one at the root of a workspace with one lockfile per app (sovkora#914)", () => {
+    const root = repoWith({
+      "package.json": { name: "workspace" },
+      "pnpm-workspace.yaml": "packages:\n  - apps/web\nsharedWorkspaceLockfile: false\n",
+      "apps/web/package.json": { name: "web", ...dep },
+      "apps/web/pnpm-lock.yaml": "old\n",
+      ".gitignore": "node_modules/\n",
+      "site/package.json": { name: "site", ...dep },
+      "site/package-lock.json": "{}\n",
+    });
+    const pnpm = (command, _args, cwd) => {
+      if (command !== "pnpm") return;
+      writeFileSync(join(cwd, "pnpm-lock.yaml"), "new\n");
+      for (const stray of ["pnpm-lock.yaml", "apps/web/package-lock.json", "notes.txt"]) writeFileSync(join(root, stray), "importers:\n\n  .: {}\n");
+    };
+    regenerateLockfiles(root, lockfileTargets(root, ["apps/web/package.json", "site/package.json"]), pnpm);
+    assert.deepEqual(["pnpm-lock.yaml", "apps/web/package-lock.json", "notes.txt", "site/package-lock.json"].map((path) => existsSync(join(root, path))), [false, false, true, true]);
+    assert.equal(readFileSync(join(root, "apps/web/pnpm-lock.yaml"), "utf8"), "new\n");
+  });
+  it("removes a stray lockfile above the folder it works in, never one in it", () => {
+    const root = repoWith({ "site/package.json": { name: "site", ...dep }, "site/pnpm-lock.yaml": "old\n" });
+    const site = join(root, "site");
+    regenerateLockfiles(site, lockfileTargets(site, ["package.json"]), () => writeFileSync(join(root, "pnpm-lock.yaml"), "stray\n"));
+    assert.deepEqual([existsSync(join(root, "pnpm-lock.yaml")), existsSync(join(site, "pnpm-lock.yaml"))], [false, true]);
+  });
   it("regenerates nothing when no manifest changed", () => {
     assert.deepEqual(lockfileTargets(repo(), []), []);
   });

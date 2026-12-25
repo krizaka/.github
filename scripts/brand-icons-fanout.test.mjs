@@ -2,18 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { branchFor, fanout, pullRequestOf, purgeUrls, readManifests, reasonOf, staleness, syncOne, syncScriptOf, SYNC_SCRIPTS, unpurged } from "./brand-icons-fanout.mjs";
+import { branchFor, fanout, pullRequestOf, purgeUrls, readManifests, reasonOf, staleness, syncOne, syncScriptOf, unpurged } from "./brand-icons-fanout.mjs";
 
-test("each repository's own sync script is found, the first that exists", () => {
-  assert.equal(syncScriptOf((p) => p === "scripts/sync-brand-icons.mjs"), "scripts/sync-brand-icons.mjs");
-  assert.equal(syncScriptOf((p) => p === "site/scripts/sync-brand-icons.mjs"), "site/scripts/sync-brand-icons.mjs");
-  assert.equal(syncScriptOf((p) => p === "apps/site/scripts/sync-brand-icons.mjs"), "apps/site/scripts/sync-brand-icons.mjs");
-  assert.equal(syncScriptOf(() => false), null, "a repository without a brand-icons guard is skipped, not an error");
-  assert.ok(SYNC_SCRIPTS.length >= 4);
+test("each repository's own sync script is found by its name, in whatever folder its app is (krizaka-internal#8197: sovkora moved it)", () => {
+  for (const folder of ["", "site/", "apps/site/", "apps/web/"]) {
+    const path = `${folder}scripts/sync-brand-icons.mjs`;
+    assert.equal(syncScriptOf(["README.md", path, "scripts/zz.mjs"]), path);
+  }
+  assert.equal(syncScriptOf(["scripts/sync-brand-icons.test.mjs"]), null, "a repository without a brand-icons guard is skipped, not an error");
 });
 
 test("one branch per day, so a second dispatch updates the same pull request", () => {
@@ -43,16 +43,18 @@ const CDN = "https://krizaka-assets.b-cdn.net";
 test("the purge list: the manifest, and the icons the consumers' sync scripts fetch at stable addresses, nothing else", () => {
   const urls = purgeUrls();
   assert.ok(urls.includes(`${CDN}/brand/manifest.json`));
-  for (const brand of ["krizaka", "folioviv", "verikora"]) assert.ok(urls.includes(`${CDN}/brand/${brand}/icon-512.png`), brand);
+  for (const brand of ["krizaka", "folioviv", "sovkora", "verikora"]) assert.ok(urls.includes(`${CDN}/brand/${brand}/icon-512.png`), brand);
   assert.ok(urls.includes(`${CDN}/brand/verikora/logo-dark.svg`));
   assert.ok(!urls.includes(`${CDN}/brand/krizaka/logo-dark.svg`), "only verikora reads a logo");
   assert.ok(urls.includes(`${CDN}/brand/folioviv/mark-dark.svg`), "folioviv's mark (krizaka-internal#8076)");
-  assert.equal(urls.length, 18);
+  assert.equal(urls.length, 23);
 });
 
 test("a consumer that fetches a file outside the purge list is named", () => {
   assert.deepEqual(unpurged({ brand: "verikora", files: ["favicon.svg", "logo-dark.svg"] }), []);
   assert.deepEqual(unpurged({ brand: "kridoc", files: ["favicon.svg"] }), [`${CDN}/brand/kridoc/favicon.svg`]);
+  const sovkora = ["favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"]; // apps/web/scripts/sync-brand-icons.mjs of sovkora
+  assert.deepEqual(unpurged({ brand: "sovkora", files: sovkora }), []);
 });
 
 const workflow = () => readFileSync(new URL("../.github/workflows/brand-icons-sync.yml", import.meta.url), "utf8");
@@ -123,15 +125,12 @@ test("the reason of a failed sync script is its error line, not the line of its 
 });
 
 /** syncOne on a drifted repository; `open` is the address of the pull request already open on today's branch, if any. */
-function syncDrifted({ open = "", mergeRefused = false } = {}) {
+function syncDrifted({ open = "", mergeRefused = false, script = "scripts/sync-brand-icons.mjs" } = {}) {
   const work = mkdtempSync(join(tmpdir(), "brand-test-"));
   const calls = [];
   const run = (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
-    if (cmd === "gh" && args[0] === "repo") {
-      mkdirSync(join(args[3], "scripts"), { recursive: true });
-      writeFileSync(join(args[3], "scripts/sync-brand-icons.mjs"), "");
-    }
+    if (args.includes("ls-files")) return `README.md\n${script}`;
     if (args.includes("-e")) return JSON.stringify({ brand: "krizaka", files: [] });
     if (args.includes("status")) return " M public/favicon.svg";
     if (args[1] === "list") return open;
@@ -149,6 +148,11 @@ test("a drifted repository is pushed with the token through gh's credential help
   const { said, calls } = syncDrifted();
   assert.equal(said, "r: https://github.com/krizaka/r/pull/1");
   assert.ok(calls.some((c) => c.includes("credential.helper=!gh auth git-credential push -q -f origin chore/brand-icons-")), calls.join("\n"));
+});
+
+test("the sync script of an app in a workspace runs from the root of the repository", () => {
+  const { calls } = syncDrifted({ script: "apps/web/scripts/sync-brand-icons.mjs" });
+  assert.ok(calls.includes("node apps/web/scripts/sync-brand-icons.mjs"), calls.join("\n"));
 });
 
 test("a second run of the day keeps the open sync pull request: pushed, not created again, its address printed", () => {

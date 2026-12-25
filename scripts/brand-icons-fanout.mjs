@@ -14,9 +14,9 @@
 // by hand. Reads and writes GitHub with GH_TOKEN (the app token: the pull requests are the agents'). Run by
 // .github/workflows/brand-icons-sync.yml. The sync scripts only download public CDN files: the CDN key never reaches them.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { pushArgs } from "./propagate-pins.mjs";
@@ -26,7 +26,7 @@ const MANIFEST = `${CDN}/brand/manifest.json`;
 const ENCODINGS = ["br", "gzip", "identity"];
 const TAB_ICONS = ["favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 /** What each brand's consumers download at a stable address; syncOne refuses a consumer that fetches something else. */
-const SYNCED = { krizaka: TAB_ICONS, folioviv: [...TAB_ICONS, "mark-dark.svg"], verikora: [...TAB_ICONS, "logo-dark.svg"] };
+const SYNCED = { krizaka: TAB_ICONS, folioviv: [...TAB_ICONS, "mark-dark.svg"], sovkora: TAB_ICONS, verikora: [...TAB_ICONS, "logo-dark.svg"] };
 
 /** The URLs that change in place and that a consumer's sync reads. */
 export function purgeUrls() {
@@ -64,18 +64,8 @@ export function reasonOf(error) {
   return lines.find((line) => /^(\w*Error|fatal|error):/.test(line)) ?? lines[0];
 }
 
-/** Where a repository keeps its sync script (the first that exists wins). */
-export const SYNC_SCRIPTS = [
-  "scripts/sync-brand-icons.mjs",
-  "site/scripts/sync-brand-icons.mjs",
-  "apps/site/scripts/sync-brand-icons.mjs",
-  "scripts/gen-favicon.mjs",
-];
-
-/** The script to run in a checkout, given the files it has; null when it has none. */
-export function syncScriptOf(has) {
-  return SYNC_SCRIPTS.find((p) => has(p)) ?? null;
-}
+/** The sync script among the files of a repository, wherever its app is; null when it has none. */
+export const syncScriptOf = (files) => files.find((path) => basename(path) === "sync-brand-icons.mjs") ?? null;
 
 /** One branch per day, so a second dispatch updates the same pull request. */
 export const branchFor = (date) => `chore/brand-icons-${date.toISOString().slice(0, 10)}`;
@@ -104,7 +94,7 @@ function refuseUnpurged(path, run) {
 export function syncOne(repo, work, dry, run = sh) {
   const dir = join(work, repo);
   run("gh", ["repo", "clone", `krizaka/${repo}`, dir, "--", "--depth=1", "--quiet"]);
-  const script = syncScriptOf((p) => existsSync(join(dir, p)));
+  const script = syncScriptOf(run("git", ["ls-files"], dir).split("\n"));
   if (!script) return `${repo}: no brand-icons guard`;
   refuseUnpurged(join(dir, script), run);
   run("node", [script], dir);
