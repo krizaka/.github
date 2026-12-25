@@ -2,14 +2,18 @@
 # workflow on `repository_dispatch: krizaka-release` (workflow-templates/bump-krizaka.yml). The publisher (krizaka-ts,
 # krizaka-ui) sends the event after `changeset publish`, with the packages and versions in the payload.
 #
-# It waits until npm serves the versions, bumps the plain ranges of the `@krizaka/*` packages that repository depends on
-# (scripts/krizaka-release.mjs: the style of the range is kept, workspace packages are never touched), then regenerates EVERY
+# It waits until npm serves the versions, then moves every `@krizaka/*` package the repository depends on, named by the payload or
+# not, to the highest of the payload and npm's latest (krizaka-internal#7905): one pass catches all that is late. Only plain ranges
+# move (scripts/krizaka-release.mjs: the style of the range is kept, workspace packages are never touched). It regenerates EVERY
 # lockfile whose manifest changed, root and nested (`site/`, `apps/*`, `tools/*`), each with its own folder's manager (pnpm or npm),
 # so the pull request passes `npm ci` / `pnpm install --frozen-lockfile` (krizaka-internal#3396).
 # Two legs, one pull request each: the `wave` (patches and minors) is titled « chore(deps): @krizaka/ui 3.74.0, … » and arms
 # auto-merge: CI decides; the `breaking` leg (a major, or a 0.x minor) opens its own pull request « chore(deps): breaking … »,
-# labelled `breaking`, never auto-merged, never mixed with the wave. Both start from the current default branch. A leg that finds
-# main already at the target versions opens nothing and closes its stale pull request. Dependabot stays as the monthly safety net.
+# labelled `breaking`, never auto-merged, never mixed with the wave. Each leg has one standing branch, `deps/krizaka` and
+# `deps/krizaka-breaking` (krizaka-internal#5050): every release rebuilds it from the default branch, updates its open pull request in
+# place and closes the older `deps/krizaka-<hash>` ones as superseded. A branch that holds a commit made by hand is never replaced nor
+# deleted: a notice names the moves held back. A leg that finds main already at every version closes its pull requests, unless npm's
+# latest could not be read for one package. Dependabot stays as the monthly safety net.
 # Then, when the repository's root package.json has a `krizaka:postbump` script, it installs the bumped lockfile and runs it, so what the
 # repository derives from the installed packages (gen:ui-names, gen:package-exports) is committed in the same pull request; a failing
 # script fails the job, never a red pull request (krizaka-internal#3721). Budgets are never re-recorded: a human decides.
@@ -48,6 +52,10 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    # One run per leg at a time: an older run never replaces a newer one's branch. A dry run has its own group, or it would cancel a real run that waits.
+    concurrency:
+      group: bump-krizaka-${{ matrix.scope }}${{ inputs.dry-run && '-dry-run' || '' }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -85,7 +93,7 @@ jobs:
 
       - name: Bump the ranges
         id: bump
-        run: node "$GITHUB_WORKSPACE/.krizaka-org/scripts/krizaka-release.mjs" bump "$PACKAGES" "--scope=$SCOPE" ${DRY_RUN:+--dry-run}
+        run: node "$GITHUB_WORKSPACE/.krizaka-org/scripts/krizaka-release.mjs" bump "$PACKAGES" "--scope=$SCOPE" --with-latest ${DRY_RUN:+--dry-run}
         working-directory: ${{ inputs.working-directory }}
         env:
           PACKAGES: ${{ inputs.packages }}
@@ -102,54 +110,26 @@ jobs:
         run: node "$GITHUB_WORKSPACE/.krizaka-org/scripts/krizaka-release.mjs" postbump
         working-directory: ${{ inputs.working-directory }}
 
-      - name: Open the pull request
+      - name: Open or update the standing pull request
         if: steps.bump.outputs.changed == 'true' && !inputs.dry-run
-        run: |
-          hash="$(printf '%s' "$PACKAGES" | sha256sum | cut -c1-8)"
-          branch="deps/krizaka-$hash"
-          if [ "$SCOPE" = "breaking" ]; then branch="deps/krizaka-breaking-$hash"; fi
-          git switch -C "$branch"
-          git add -A -- ':!.krizaka-org'
-          git commit -m "$TITLE"
-          git push --force origin "$branch"
-          if [ "$SCOPE" = "breaking" ]; then
-            gh label create breaking --description "A major or a 0.x release: migrate before merging" --color B60205 2>/dev/null || true
-            body="A breaking @krizaka release (a major, or a 0.x minor), sent by its publisher (krizaka/.github#388). It moves: $DETAILS. Not auto-merged: migrate what breaks, then merge."
-          else
-            body="A @krizaka release (patches and minors), sent by its publisher (krizaka/.github#388). CI decides; majors and 0.x minors come in their own pull request."
-          fi
-          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')" ]; then
-            gh pr create --base "$BASE" --head "$branch" --title "$TITLE" --body "$body"
-          else
-            gh pr edit "$branch" --title "$TITLE" --body "$body"
-          fi
-          if [ "$SCOPE" = "breaking" ]; then
-            gh pr edit "$branch" --add-label breaking
-          else
-            gh pr merge "$branch" --auto --squash
-          fi
+        run: node "$GITHUB_WORKSPACE/.krizaka-org/scripts/krizaka-release.mjs" publish "--scope=$SCOPE"
         env:
           GIT_AUTHOR_NAME: krizaka-agents[bot]
           GIT_AUTHOR_EMAIL: 345578919+krizaka-agents[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: krizaka-agents[bot]
           GIT_COMMITTER_EMAIL: 345578919+krizaka-agents[bot]@users.noreply.github.com
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          PACKAGES: ${{ inputs.packages }}
           SCOPE: ${{ matrix.scope }}
           TITLE: ${{ steps.bump.outputs.title }}
           DETAILS: ${{ steps.bump.outputs.details }}
+          COMPLETE: ${{ steps.bump.outputs.complete }}
           BASE: ${{ github.event.repository.default_branch }}
 
-      - name: Close a pull request main has already caught up with
-        if: steps.bump.outputs.changed != 'true' && !inputs.dry-run
-        run: |
-          hash="$(printf '%s' "$PACKAGES" | sha256sum | cut -c1-8)"
-          branch="deps/krizaka-$hash"
-          if [ "$SCOPE" = "breaking" ]; then branch="deps/krizaka-breaking-$hash"; fi
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')" ]; then
-            gh pr close "$branch" --delete-branch --comment "main already has these versions: nothing left to bump (krizaka-internal#3396)."
-          fi
+      - name: Close the pull requests main has already caught up with
+        if: steps.bump.outputs.changed != 'true' && steps.bump.outputs.complete == 'true' && !inputs.dry-run
+        run: node "$GITHUB_WORKSPACE/.krizaka-org/scripts/krizaka-release.mjs" close "--scope=$SCOPE"
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          PACKAGES: ${{ inputs.packages }}
           SCOPE: ${{ matrix.scope }}
+          COMPLETE: ${{ steps.bump.outputs.complete }}
+          BASE: ${{ github.event.repository.default_branch }}
