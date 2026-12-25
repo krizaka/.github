@@ -108,7 +108,7 @@
       ],
       "archived": false,
       "visibility": "private",
-      "status": "Archive (retired, krizaka-internal#7954: out of the matrix)"
+      "status": "Paused (retired, to be archived, krizaka-internal#7954: out of the matrix)"
     },
     {
       "name": "krizaka-infra",
