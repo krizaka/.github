@@ -365,7 +365,9 @@ function standingKept({ held, title, complete }) {
   const next = new Map(movedBy(title));
   const loses = ([name, version]) => (next.has(name) ? compareVersions(next.get(name), version) < 0 : !complete);
   const lost = held.moves.filter(loses).map((move) => move.join(" "));
-  return lost.length > 0 ? `a rebuild would lose ${lost.join(", ")}${complete ? "" : " (npm's latest was not read)"}` : null;
+  if (lost.length === 0) return null;
+  const why = complete ? "" : " (npm's latest was not read)";
+  return `a rebuild would lose ${lost.join(", ")}${why}`;
 }
 
 /** Keeps the work of a branch that no open pull request uses any more under a name of its own, so the branch can be used again. */
