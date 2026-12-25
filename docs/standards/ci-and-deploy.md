@@ -358,6 +358,13 @@ nothing; one without a sync script has no guard and is skipped. A daily run is t
 `gh workflow run brand-icons-sync.yml -R krizaka/.github` (`-f dry-run=true` only reports). Tested by
 `scripts/brand-icons-fanout.test.mjs`.
 
+The marks change in place and the CDN keeps one copy per encoding for 30 days, so the workflow purges them before it compares
+(`--purge-list` then [`actions/cdn-purge`](../../actions/cdn-purge/action.yml), secret `MEDIA_ACCOUNT_API_KEY`; nothing is
+purged with `dry-run`): `brand/manifest.json` and the icons the consumers fetch. A failed purge ends the run before the
+comparison. The script then reads the manifest with `br`, `gzip` and no encoding: while they differ, a real run compares
+nothing and ends red (`dry-run` still reports). A consumer that starts to fetch another file or brand is refused until it is
+added to `SYNCED` in the script.
+
 ## Dispatch events have a sender and a listener
 
 Every `repository_dispatch` event an org workflow sends (`event_type`) has a workflow that listens to it (`types:`), and every

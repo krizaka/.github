@@ -2,7 +2,8 @@
 # `brand-changed` after `export-brand --upload`; this workflow then opens ONE pull request per active repository of the
 # conformance registry whose committed icons drifted (scripts/brand-icons-fanout.mjs: each repository's own
 # sync-brand-icons.mjs, auto-merge on). Idempotent: a repository in sync gets nothing. The daily run is the safety net for a
-# lost event. By hand: `gh workflow run brand-icons-sync.yml -R krizaka/.github` (input `dry-run` only reports).
+# lost event. The marks change in place on the media CDN: they are purged first (not with `dry-run`), and a failed purge ends
+# the run before anything is compared (krizaka-internal#8160). By hand: `gh workflow run brand-icons-sync.yml -R krizaka/.github` (input `dry-run` only reports).
 name: Sync brand icons
 
 on:
@@ -44,6 +45,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      - id: marks
+        name: List the marks that change in place
+        run: |
+          {
+            echo "urls<<MARKS"
+            node scripts/brand-icons-fanout.mjs --purge-list
+            echo MARKS
+          } >> "$GITHUB_OUTPUT"
+      - name: Purge the marks from the CDN
+        uses: ./actions/cdn-purge
+        with:
+          urls: ${{ steps.marks.outputs.urls }}
+          account-key: ${{ secrets.MEDIA_ACCOUNT_API_KEY }}
+          dry-run: ${{ inputs.dry-run && 'true' || 'false' }}
       - name: Open one pull request per drifted repository
         run: node scripts/brand-icons-fanout.mjs ${DRY_RUN:+--dry-run}
         env:
