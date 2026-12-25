@@ -10,7 +10,8 @@ import { detectRepoInfo, findRepository, resolveVariant } from "./readme-variant
 import { formatVerdict } from "./format-declared.mjs";
 import { jobsWithoutTimeout, configWithoutTestTimeout, nodeTestWithoutTimeout } from "./check-timeouts.mjs";
 import { commitsWithoutIdentity } from "./commit-identity-env.mjs";
-import { behind, compareVersions, pinsOf, versionsVerdict } from "./conformance-versions.mjs";
+import { compareVersions, isPlainVersion, lateJava, mavenPins, versionsVerdict } from "./conformance-versions.mjs";
+import { dependenciesIn, isLockfile, lateDependencies } from "./krizaka-late.mjs";
 import { candidateOf, isPublicSource, publicEmailHits } from "./public-email.mjs";
 import { probeOnlyJobs } from "./scheduled-probe.mjs";
 import { tokenPermissionProblems } from "./token-permissions.mjs";
@@ -22,7 +23,6 @@ import { dependabotLabelProblems, labelsFor, missingLabels, ownCatalogue } from 
 
 /** A workflow step that installs Playwright's browsers. */
 const PLAYWRIGHT_INSTALL = /playwright(?:@[\w.^~-]+)?\s+install\b/;
-const isLockfile = (path) => /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/.test(path) && !path.includes("node_modules");
 const PNPM_PLAYWRIGHT = /^ {2}'?(playwright|playwright-core|@playwright\/test)@(\d+\.\d+\.\d+)'?:/gm;
 const NPM_PLAYWRIGHT = /"node_modules\/(?:[^"]*\/)?(playwright|playwright-core|@playwright\/test)":\s*\{\s*"version":\s*"(\d+\.\d+\.\d+)"/g;
 /** The Playwright versions one lockfile locks. */
@@ -394,16 +394,18 @@ const CHECKS = {
     return verdict(hits.length === 0, `${hits.length} Krizaka address(es) on a public page, e.g. ${hits.slice(0, 3).join(", ")}`);
   },
   // A site stays on the kit (krizaka-internal#3783): no pin of the kit packages more than `maxMinors` minors behind the latest. Minors, not days:
-  // in 0.x one minor is the breaking line, so the same count. It reuses `lateOf` (no grace: every pin behind), then measures the distance.
+  // in 0.x one minor is the breaking line, so the same count. It reuses `familyVersions` (no grace: every package behind), then measures the distance.
   "kit-lag": async (check, snap) => {
-    if (!snap.latest) return unread("the published versions");
+    if (!snap.versions) return unread("the published versions");
     const kit = new Set(check.packages);
     const max = check.maxMinors ?? 1;
-    const late = (await lateOf(snap, { ecosystems: ["npm"], graceDays: 0 }))
+    const { late: behind, silent } = await familyVersions(snap, ["npm"]);
+    const late = behind
       .filter((p) => kit.has(p.name))
       .map((p) => ({ ...p, minors: minorsBehind(p.have, p.latest) }))
       .filter((p) => p.minors > max);
     const named = late.map((p) => `${p.name} ${p.have} → ${p.latest}`).join(", ");
+    if (late.length === 0 && silent.some((name) => kit.has(name))) return unread(npmSilence(silent));
     return verdict(late.length === 0, `more than ${max} minor(s) behind the kit: ${named}`);
   },
   // A repository that installs Playwright in a workflow locks it at `minimum` or later (krizaka-internal#4129): older Playwright cannot
@@ -427,11 +429,13 @@ const CHECKS = {
     return verdict(hits.length === 0, `${hits.length} hard-coded bird(s), e.g. ${hits.slice(0, 3).join(", ")}`);
   },
   // What the repository PUBLISHES: the latest npm tarball of each of its public packages (built CSS/JS included), not its sources.
-  // A rule change reached the repository (krizaka-internal#879): no family pin older than a version out for `graceDays`.
-  // `latest` is absent offline: nothing to prove.
+  // A rule change reached the repository (krizaka-internal#879): no family version older than one out for GRACE_DAYS.
+  // `versions` is absent offline: nothing to prove. What npm did not answer for is unknown, never current.
   "versions-current": async (check, snap) => {
-    if (!snap.latest) return unread("the published versions");
-    return versionsVerdict(await lateOf(snap, check));
+    if (!snap.versions) return unread("the published versions");
+    const { late, silent } = await familyVersions(snap, check.ecosystems);
+    const overdue = late.filter((p) => p.overdue);
+    return overdue.length === 0 && silent.length > 0 ? unread(npmSilence(silent)) : versionsVerdict(overdue);
   },
   // `published` is absent offline: nothing to prove. `allow`: files that are history inside a package (its CHANGELOG).
   "published-no-mention": async (check, snap) => {
@@ -443,20 +447,32 @@ const CHECKS = {
 };
 export const CHECK_TYPES = Object.keys(CHECKS);
 
-/** The family pins of a snapshot that are behind what is published. */
-export async function lateOf(snap, { ecosystems, graceDays = 7 } = {}) {
-  const pins = await pinsOf(snap, ecosystems);
-  const latest = {};
-  for (const pin of pins) latest[`${pin.ecosystem}:${pin.name}`] = await snap.latest(pin);
-  return behind(pins, latest, { now: snap.now, graceDays });
+const npmSilence = (names) => `npm's answer for ${names.join(", ")}`;
+
+/**
+ * The family versions of a snapshot: `have`, the @krizaka packages its lockfiles hold (krizaka-late.mjs) and the Java family of its root pom.xml;
+ * `late`, those behind what is published; `silent`, the packages npm did not answer for.
+ */
+export async function familyVersions(snap, ecosystems = ["npm", "maven"]) {
+  const npm = ecosystems.includes("npm") ? await dependenciesIn(snap) : [];
+  const java = ecosystems.includes("maven") ? mavenPins((await snap.read("pom.xml")) ?? "") : [];
+  const { late, unread: silent } = await lateDependencies(npm, { npm: snap.versions.npm, now: snap.now });
+  const named = ({ package: name, ...rest }) => ({ name, ...rest });
+  const javaLate = java.length > 0 ? lateJava(java, await snap.versions.java(), snap.now) : [];
+  return { have: [...npm.map(named), ...java], late: [...late.map(named), ...javaLate], silent };
 }
 
-/** Per repository: what it pins and what is behind (the versions section of the matrix). */
+/** Per repository: what it uses, the oldest version of each, and what is overdue (the versions section of the matrix). */
 export async function versionsReport(snapshots) {
   const out = {};
   for (const snap of snapshots) {
-    if (!snap.latest) continue;
-    out[snap.name] = { pins: await pinsOf(snap), behind: await lateOf(snap) };
+    if (!snap.versions) continue;
+    const read = await familyVersions(snap).catch(() => null); // a lockfile it cannot read: the cells say so
+    if (!read) continue;
+    const { have, late } = read;
+    const newestFirst = have.filter((p) => isPlainVersion(p.have)).sort((a, b) => compareVersions(b.have, a.have));
+    const oldest = new Map(newestFirst.map((p) => [p.name, p.have]));
+    out[snap.name] = { pins: [...oldest].map(([name, version]) => ({ name, have: version })).sort((a, b) => byCodePoint(a.name, b.name)), behind: late.filter((p) => p.overdue) };
   }
   return out;
 }

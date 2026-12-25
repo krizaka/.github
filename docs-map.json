@@ -96,7 +96,7 @@
       "id": "release-process",
       "title": "The release process: release-please, release workflows, version bumps",
       "when": [
-        { "repo": ".github", "globs": ["release-repos.json", ".github/workflows/bump-krizaka.yml", "scripts/krizaka-release.mjs", "scripts/gen-release-consumers.mjs"] }
+        { "repo": ".github", "globs": ["release-repos.json", ".github/workflows/bump-krizaka.yml", "scripts/krizaka-release.mjs", "scripts/krizaka-late.mjs", "scripts/krizaka-late-issues.mjs", "scripts/gen-release-consumers.mjs"] }
       ],
       "docs": [
         { "repo": ".github", "path": "docs/standards/ci-and-deploy.md" },

@@ -19,6 +19,11 @@ on:
       - repos.json
       - docs/architecture/**
       - tools/architecture/**
+      - scripts/krizaka-late*.mjs
+      - scripts/gen-release-consumers.mjs
+      - tests/krizaka-late*.test.mjs
+      - tests/release-consumers.test.mjs
+      - orchestration/release-consumers.json
       - .github/workflows/conformance.yml
   workflow_dispatch:
 
@@ -40,7 +45,7 @@ jobs:
       - name: The registry is valid and its tests pass
         run: |
           node scripts/conformance.mjs --validate
-          node --test tests/conformance.test.mjs tests/format-declared.test.mjs tests/conformance-versions.test.mjs tests/conformance-fanout.test.mjs tests/conformance-issues.test.mjs tests/red-run-issue.test.mjs
+          node --test tests/conformance.test.mjs tests/format-declared.test.mjs tests/conformance-versions.test.mjs tests/conformance-fanout.test.mjs tests/conformance-issues.test.mjs tests/red-run-issue.test.mjs tests/krizaka-late.test.mjs tests/krizaka-late-issues.test.mjs tests/release-consumers.test.mjs
       - id: repos
         run: echo "list=$(node scripts/conformance.mjs --repo-list)" >> "$GITHUB_OUTPUT"
       - id: probe
@@ -150,6 +155,64 @@ jobs:
           name: conformance-matrix
           path: matrix.json
           retention-days: 14
+
+  # Daily (and by hand), beside the matrix (krizaka-internal#8172): the list of who depends on which @krizaka package is still what the
+  # lockfiles of the repositories hold, and an update that no robot will land has its one ticket in krizaka-internal, in Next. Two tokens:
+  # one reads the repositories, the other writes tickets and nothing else. Never on a pull request.
+  late:
+    name: Late @krizaka packages
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - id: repos
+        run: echo "list=$(node scripts/conformance.mjs --repo-list)" >> "$GITHUB_OUTPUT"
+      - id: read
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: krizaka
+          repositories: ${{ steps.repos.outputs.list }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-metadata: read
+      - name: The list of consumers is what the lockfiles hold
+        id: list
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.read.outputs.token }}
+        run: node scripts/gen-release-consumers.mjs --check 2>&1 | tee list.log; exit "${PIPESTATUS[0]}"
+      - id: write
+        if: ${{ always() && steps.read.outputs.token != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: krizaka
+          repositories: krizaka-internal
+          permission-issues: write
+          permission-organization-projects: write # the ticket goes to the column Next of the organisation's board
+      - name: One ticket per repository whose update waits for a person
+        if: ${{ always() && steps.write.outputs.token != '' }}
+        env:
+          GH_TOKEN: ${{ steps.read.outputs.token }}
+          TICKETS_TOKEN: ${{ steps.write.outputs.token }}
+        run: node scripts/krizaka-late-issues.mjs --apply
+      # A stale list is told once: a red scheduled run opens (or comments) one issue, green closes it (krizaka-internal#883).
+      - name: The list's issue
+        if: ${{ always() && github.event_name == 'schedule' && steps.write.outputs.token != '' }}
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+          STATE: ${{ steps.list.outcome == 'success' && 'green' || 'red' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/red-run-issue.mjs --guard release-consumers --state "$STATE" --run-url "$RUN_URL" --log list.log
 
   # Daily (and by hand), beside the matrix and independent of it (a red security cell never stops the catalogue): the automation
   # catalogue of ADR-026 (krizaka-internal#2755), generated from the files of every active repository at its default branch. Two

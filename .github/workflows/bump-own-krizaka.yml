@@ -1,0 +1,30 @@
+# This repository depends on @krizaka packages too (tools/architecture, scripts/family-drift-org): it takes its releases like every other
+# consumer (krizaka-internal#8172), by the same shared workflow, bump-krizaka.yml. The file of workflow-templates/, under a name of its own.
+name: Bump own @krizaka packages
+
+on:
+  repository_dispatch:
+    types: [krizaka-release]
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: 'The packages, {"@krizaka/ui":"3.74.0"}'
+        required: true
+      dry-run:
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  bump:
+    # The called job reads the repository (contents: read); a caller job that grants less is a startup_failure with 0 jobs (krizaka-internal#3342).
+    permissions:
+      contents: read
+    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@90114977d4d011d34c9aa18d89194f15ad705f47 # main
+    with:
+      packages: ${{ github.event.client_payload.packages && toJSON(github.event.client_payload.packages) || inputs.packages }}
+      dry-run: ${{ inputs.dry-run == true }}
+      app-id: ${{ vars.RELEASE_APP_ID }}
+    secrets:
+      app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

@@ -82,7 +82,7 @@ function checkShape({ id, check = {} }) {
     "all-of": () => composite(check),
     "any-of": () => composite(check),
     "required-check": () => Boolean(check.context),
-    "versions-current": () => !check.ecosystems || check.ecosystems.every((e) => ["npm", "maven"].includes(e)),
+    "versions-current": () => check.graceDays === undefined && (check.ecosystems ?? []).every((e) => ["npm", "maven"].includes(e)), // the delay is GRACE_DAYS, never a rule's own
     "kit-lag": () => Array.isArray(check.packages) && check.packages.length > 0,
     "playwright-locked": () => /^\d+\.\d+$/.test(check.minimum ?? ""),
     "required-profile": () => Boolean(check.byKind && Object.values(check.byKind).every((gs) => Array.isArray(gs) && gs.every((g) => g.name && g.pattern))),
@@ -121,7 +121,7 @@ export function missingMessage(missing) {
 }
 
 /** A repository as the checks see it: its tracked paths and a reader of one file (null when absent). */
-export function snapshotOf(name, kind, paths, readFile, { commit = null, scan = null, published = null, requiredChecks = null, mergeGuard = null, latest = null, reusable = null, orgSecrets = null, labels = null, lane = null, now = Date.now() } = {}) {
+export function snapshotOf(name, kind, paths, readFile, { commit = null, scan = null, published = null, requiredChecks = null, mergeGuard = null, versions = null, reusable = null, orgSecrets = null, labels = null, lane = null, now = Date.now() } = {}) {
   const cache = new Map();
   const evidence = [];
   const read = async (path) => {
@@ -135,7 +135,7 @@ export function snapshotOf(name, kind, paths, readFile, { commit = null, scan = 
     const texts = await Promise.all(paths.filter((p) => WORKFLOW_PATH.test(p)).map(read));
     return texts.filter(Boolean).join("\n");
   };
-  return { name, kind, commit, paths, read, workflows, scan, published, requiredChecks, mergeGuard, latest, reusable, orgSecrets, labels, lane, now, evidence };
+  return { name, kind, commit, paths, read, workflows, scan, published, requiredChecks, mergeGuard, versions, reusable, orgSecrets, labels, lane, now, evidence };
 }
 
 /** Does the rule concern this repository? */

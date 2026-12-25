@@ -5,7 +5,8 @@
 
 import { gunzipSync } from "node:zlib";
 import { byCodePoint, isPackageManifest, sha256 } from "./conformance-basics.mjs";
-import { latestOf } from "./conformance-versions.mjs";
+import { latestJava } from "./conformance-versions.mjs";
+import { NPM, onceByName } from "./krizaka-late.mjs";
 import { snapshotOf } from "./conformance-registry.mjs";
 import { guardOf } from "./conformance-checks.mjs";
 import { seenBy } from "./org-secrets.mjs";
@@ -87,6 +88,9 @@ export function orgSecretsOf(org = "krizaka") {
   }
   return orgSecretsRead.get(org);
 }
+
+/** npm, asked once per package for the whole run. */
+const npm = { latest: onceByName(NPM.latest), dates: onceByName(NPM.dates) };
 
 /** The live snapshot of one repository (default branch). */
 export async function liveSnapshot({ name, kind }, org = "krizaka") {
@@ -174,7 +178,7 @@ export async function liveSnapshot({ name, kind }, org = "krizaka") {
     }
     return names;
   };
-  snap = snapshotOf(name, kind, paths, raw, { commit, scan, published, requiredChecks, mergeGuard, reusable, orgSecrets, labels, latest: (pin) => latestOf(pin, api) });
+  snap = snapshotOf(name, kind, paths, raw, { commit, scan, published, requiredChecks, mergeGuard, reusable, orgSecrets, labels, versions: { npm, java: () => latestJava(api) } });
   return snap;
 }
 

@@ -2,17 +2,17 @@
 // or hard-codes a bird. Pure parts, then the three check types through runCheck on a snapshot.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { birdLiteralHits, guardOf, minorsBehind, rawColourHits, runCheck } from "../scripts/conformance-checks.mjs";
+import { birdLiteralHits, guardOf, minorsBehind, rawColourHits, runCheck, versionsReport } from "../scripts/conformance-checks.mjs";
 import { appliesTo, doorsOf, readJson, scopeOf, snapshotOf, validateRules, loadRules } from "../scripts/conformance-registry.mjs";
 import { evaluate } from "../scripts/conformance.mjs";
-import { missingSites } from "../scripts/krizaka-release.mjs";
 import { sitesOf } from "../scripts/gen-sites.mjs";
 
 const NOW = Date.parse("2026-11-15T00:00:00Z");
 const snap = (files, latest, name = "krizaka-x") =>
-  snapshotOf(name, "node", Object.keys(files).sort(), async (p) => files[p] ?? null, { latest, now: NOW });
-const pkg = (deps) => JSON.stringify({ dependencies: deps });
-const published = (versions) => async ({ name }) => ({ version: versions[name], publishedAt: "2026-11-01T00:00:00Z", times: {} });
+  snapshotOf(name, "node", Object.keys(files).sort(), async (p) => files[p] ?? null, { versions: latest, now: NOW });
+/** A npm lockfile where each `{ package: range }` is locked at the version of its range. */
+const lock = (deps) => JSON.stringify({ packages: { "": { dependencies: deps }, ...Object.fromEntries(Object.entries(deps).map(([name, range]) => [`node_modules/${name}`, { version: range.replace("^", "") }])) } });
+const published = (versions) => ({ npm: { latest: async (name) => versions[name], dates: async () => ({}) }, java: async () => null });
 
 test("minors behind: 0.x and 1.x count the same, a major is always more than one", () => {
   assert.equal(minorsBehind("4.4.1", "4.7.1"), 3);
@@ -26,22 +26,37 @@ const KIT = { type: "kit-lag", packages: ["@krizaka/ui", "@krizaka/org"], maxMin
 
 test("kit-lag: one minor behind is fine, two is red and names the package", async () => {
   const latest = published({ "@krizaka/ui": "4.7.1", "@krizaka/org": "1.7.1" });
-  const ok = await runCheck(KIT, snap({ "package.json": pkg({ "@krizaka/ui": "^4.6.0", "@krizaka/org": "^1.7.0" }) }, latest));
+  const ok = await runCheck(KIT, snap({ "package-lock.json": lock({ "@krizaka/ui": "^4.6.0", "@krizaka/org": "^1.7.0" }) }, latest));
   assert.equal(ok.ok, true);
-  const red = await runCheck(KIT, snap({ "site/package.json": pkg({ "@krizaka/ui": "^4.4.1", "@krizaka/org": "^1.7.0" }) }, latest));
+  const red = await runCheck(KIT, snap({ "site/package-lock.json": lock({ "@krizaka/ui": "^4.4.1", "@krizaka/org": "^1.7.0" }) }, latest));
   assert.equal(red.ok, false);
   assert.match(red.why, /@krizaka\/ui 4\.4\.1 → 4\.7\.1/);
 });
 
 test("kit-lag ignores a day count (a pin published yesterday still counts) and packages outside the kit", async () => {
   const latest = published({ "@krizaka/ui": "4.7.1", "@krizaka/query": "9.0.0" });
-  const r = await runCheck(KIT, snap({ "package.json": pkg({ "@krizaka/ui": "4.7.1", "@krizaka/query": "1.0.0" }) }, latest));
+  const r = await runCheck(KIT, snap({ "package-lock.json": lock({ "@krizaka/ui": "4.7.1", "@krizaka/query": "1.0.0" }) }, latest));
   assert.equal(r.ok, true);
 });
 
 test("kit-lag is not read offline", async () => {
-  const r = await runCheck(KIT, snap({ "package.json": pkg({ "@krizaka/ui": "4.0.0" }) }, null));
+  const r = await runCheck(KIT, snap({ "package-lock.json": lock({ "@krizaka/ui": "4.0.0" }) }, null));
   assert.equal(r.ok, null);
+});
+
+test("kit-lag: what npm did not answer for is unknown, a package outside the kit does not matter", async () => {
+  const files = { "package-lock.json": lock({ "@krizaka/ui": "4.7.1", "@krizaka/query": "1.0.0" }) };
+  assert.equal((await runCheck(KIT, snap(files, published({ "@krizaka/query": "1.0.0" })))).ok, null);
+  assert.equal((await runCheck(KIT, snap(files, published({ "@krizaka/ui": "4.7.1" })))).ok, true);
+});
+
+test("the versions section: the oldest version of each package, what is overdue, and nothing for a repository it cannot read", async () => {
+  const files = { "package-lock.json": lock({ "@krizaka/ui": "4.7.1", "@krizaka/fonts": "0.5.4" }), "site/package-lock.json": lock({ "@krizaka/ui": "4.4.1" }) };
+  const npm = { latest: async (name) => ({ "@krizaka/ui": "4.7.1", "@krizaka/fonts": "0.5.5" })[name], dates: async () => ({ "4.7.1": "2026-11-01T00:00:00Z", "0.5.5": "2026-11-14T00:00:00Z" }) };
+  const report = await versionsReport([snap(files, { npm, java: async () => null }, "a"), snap({ "pnpm-lock.yaml": "'@krizaka/ui': 1.0.0" }, { npm }, "b"), snap(files, null, "c")]);
+  assert.deepEqual(Object.keys(report), ["a"]);
+  assert.deepEqual(report.a.pins, [{ name: "@krizaka/fonts", have: "0.5.4" }, { name: "@krizaka/ui", have: "4.4.1" }]);
+  assert.deepEqual(report.a.behind.map((p) => `${p.folder} ${p.name} ${p.have} ${p.latest}`), ["site @krizaka/ui 4.4.1 4.7.1"]);
 });
 
 test("raw colours: hex, rgb and hsl count; a var(--kz-…) fallback and anchors do not", () => {
@@ -122,11 +137,6 @@ test("the three site rules are in the registry and valid", () => {
     assert.ok(rule, id);
     assert.deepEqual(rule.applies.when, [{ inList: "orchestration/sites.json" }]);
   }
-});
-
-test("release-consumers: a site with no entry is reported, the listed ones are not", () => {
-  assert.deepEqual(missingSites({ "krizaka-com": [] }, ["krizaka-com", "krizaka-coming-soon"]), ["krizaka-coming-soon: a site with no entry in release-consumers.json"]);
-  assert.deepEqual(missingSites({ a: [] }, ["a"]), []);
 });
 
 const PW = { type: "playwright-locked", minimum: "1.61" };

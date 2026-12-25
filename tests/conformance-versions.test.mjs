@@ -2,18 +2,14 @@
 // receiver exists. A repository is red when it still pins a family version older than one published more than the grace ago.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { baseVersion, compareVersions, npmPins, mavenPins, behind, versionsVerdict, renderVersions } from "../scripts/conformance-versions.mjs";
+import { compareVersions, GRACE_DAYS, isPlainVersion, lateJava, lateSince, mavenPins, renderVersions, versionsVerdict } from "../scripts/conformance-versions.mjs";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-11-01T00:00:00Z");
 
-test("the base version of a range, null when it is not a plain one", () => {
-  assert.equal(baseVersion("^0.19.0"), "0.19.0");
-  assert.equal(baseVersion("~1.2.3"), "1.2.3");
-  assert.equal(baseVersion("1.2.3"), "1.2.3");
-  assert.equal(baseVersion(">=2.0.1"), "2.0.1");
-  assert.equal(baseVersion("workspace:*"), null);
-  assert.equal(baseVersion("latest"), null);
+test("a plain version is x.y.z and nothing else", () => {
+  assert.equal(isPlainVersion("1.2.3"), true);
+  for (const other of ["^1.2.3", "1.2.3-beta.1", "workspace:*", "latest", "", undefined, null]) assert.equal(isPlainVersion(other), false, String(other));
 });
 
 test("versions compare by number, not by text", () => {
@@ -22,13 +18,10 @@ test("versions compare by number, not by text", () => {
   assert.equal(compareVersions("0.6.0", "0.6.0"), 0);
 });
 
-test("npm pins: the @krizaka/* ranges of every dependency field, never a workspace one", () => {
-  const pkg = JSON.stringify({ dependencies: { "@krizaka/ui": "^3.74.0", react: "19.0.0" }, devDependencies: { "@krizaka/config": "^0.19.0", "@krizaka/db": "workspace:*" } });
-  assert.deepEqual(npmPins(pkg), [
-    { ecosystem: "npm", name: "@krizaka/config", have: "0.19.0" },
-    { ecosystem: "npm", name: "@krizaka/ui", have: "3.74.0" },
-  ]);
-  assert.deepEqual(npmPins("not json"), []);
+test("a release outranks its pre-releases", () => {
+  assert.ok(compareVersions("1.0.0", "1.0.0-SNAPSHOT") > 0);
+  assert.ok(compareVersions("1.0.0-alpha", "1.0.0-beta") < 0);
+  assert.ok(compareVersions("1.0.1-alpha", "1.0.0") > 0);
 });
 
 test("maven pins: krizaka-parent, the BOM through its property, and the family property", () => {
@@ -36,32 +29,27 @@ test("maven pins: krizaka-parent, the BOM through its property, and the family p
     <properties><krizaka-build.version>0.3.3</krizaka-build.version></properties>
     <dependencyManagement><dependencies><dependency><groupId>com.krizaka</groupId><artifactId>krizaka-bom</artifactId><version>\${krizaka-build.version}</version></dependency></dependencies></dependencyManagement></project>`;
   assert.deepEqual(mavenPins(pom), [
-    { ecosystem: "maven", name: "krizaka-bom", have: "0.3.3" },
-    { ecosystem: "maven", name: "krizaka-parent", have: "0.3.3" },
+    { name: "krizaka-bom", have: "0.3.3" },
+    { name: "krizaka-parent", have: "0.3.3" },
   ]);
-  assert.deepEqual(mavenPins("<project><properties><krizaka.version>0.5.0</krizaka.version></properties></project>"), [{ ecosystem: "maven", name: "krizaka-bom", have: "0.5.0" }]);
+  assert.deepEqual(mavenPins("<project><properties><krizaka.version>0.5.0</krizaka.version></properties></project>"), [{ name: "krizaka-bom", have: "0.5.0" }]);
   assert.deepEqual(mavenPins("<project><parent><artifactId>krizaka-parent</artifactId><version>${project.version}</version></parent></project>"), []);
 });
 
-test("behind: only a newer version published longer ago than the grace counts", () => {
-  const pins = [
-    { ecosystem: "npm", name: "@krizaka/config", have: "0.19.0" },
-    { ecosystem: "npm", name: "@krizaka/ui", have: "3.74.0" },
-    { ecosystem: "npm", name: "@krizaka/icons", have: "1.0.0" },
-  ];
-  const latest = {
-    "npm:@krizaka/config": { version: "0.20.0", publishedAt: new Date(NOW - 10 * DAY).toISOString() },
-    "npm:@krizaka/ui": { version: "3.75.0", publishedAt: new Date(NOW - 1 * DAY).toISOString() },
-    "npm:@krizaka/icons": { version: "1.0.0", publishedAt: new Date(NOW - 30 * DAY).toISOString() },
-  };
-  assert.deepEqual(behind(pins, latest, { now: NOW, graceDays: 7 }), [{ ecosystem: "npm", name: "@krizaka/config", have: "0.19.0", latest: "0.20.0", days: 10 }]);
+test("late since the first version after the one in use, overdue once the days of grace have passed", () => {
+  const at = (d) => new Date(NOW - d * DAY).toISOString();
+  const times = { "0.17.0": at(9), "0.18.0": at(8), "0.19.0": at(4), "0.20.0": at(1), "0.21.0-beta.1": at(9), "0.22.0": at(9), created: at(99) };
+  assert.deepEqual(lateSince("0.17.0", { version: "0.20.0", times }, NOW), { since: at(8), days: 8, overdue: true });
+  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times }, NOW), { since: at(1), days: 1, overdue: false });
+  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times: { "0.20.0": at(GRACE_DAYS) } }, NOW).overdue, true);
+  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times: {} }, NOW), { since: null, days: 0, overdue: false });
 });
 
-test("behind counts from the first version after the pin, not from the latest", () => {
-  const pins = [{ ecosystem: "npm", name: "@krizaka/config", have: "0.17.0" }];
-  const at = (d) => new Date(NOW - d * DAY).toISOString();
-  const latest = { "npm:@krizaka/config": { version: "0.20.0", publishedAt: at(1), times: { "0.17.0": at(9), "0.18.0": at(8), "0.19.0": at(4), "0.20.0": at(1), created: at(99) } } };
-  assert.deepEqual(behind(pins, latest, { now: NOW, graceDays: 3 }), [{ ecosystem: "npm", name: "@krizaka/config", have: "0.17.0", latest: "0.20.0", days: 8 }]);
+test("the Java pins behind the latest release; none when it was not read", () => {
+  const pins = [{ name: "krizaka-bom", have: "0.9.0" }, { name: "krizaka-parent", have: "0.8.0" }];
+  const release = { version: "0.9.0", times: { "0.9.0": new Date(NOW - 5 * DAY).toISOString() } };
+  assert.deepEqual(lateJava(pins, release, NOW).map((p) => [p.name, p.have, p.latest, p.days, p.overdue]), [["krizaka-parent", "0.8.0", "0.9.0", 5, true]]);
+  assert.deepEqual(lateJava(pins, null, NOW), []);
 });
 
 test("the verdict names what is behind; nothing pinned is green", () => {
@@ -69,6 +57,14 @@ test("the verdict names what is behind; nothing pinned is green", () => {
   const v = versionsVerdict([{ name: "@krizaka/config", have: "0.19.0", latest: "0.20.0", days: 10 }]);
   assert.equal(v.ok, false);
   assert.match(v.why, /@krizaka\/config 0\.19\.0 < 0\.20\.0 \(published 10 days ago\)/);
+  const placed = (folder) => versionsVerdict([{ name: "@krizaka/ui", have: "5.3.0", latest: "5.12.0", days: 4, folder }]).why;
+  assert.equal(placed("apps/web"), "the bump never landed: @krizaka/ui 5.3.0 < 5.12.0 in apps/web (published 4 days ago)");
+  assert.equal(placed("."), "the bump never landed: @krizaka/ui 5.3.0 < 5.12.0 (published 4 days ago)");
+});
+
+test("the versions table says once what many folders share", () => {
+  const late = { name: "@krizaka/ui", have: "5.3.0", latest: "5.12.0" };
+  assert.match(renderVersions({ a: { pins: [late], behind: [{ ...late, folder: "a" }, { ...late, folder: "b" }] } }), /\| @krizaka\/ui 5\.3\.0 → 5\.12\.0 \|$/);
 });
 
 test("the versions table: one row per repository, current or behind", () => {
