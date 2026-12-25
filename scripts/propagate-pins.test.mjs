@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { failure, fetchPinState, grantAskedScopes, movePins, pinBranch, pinFiles, pinPattern, pinPrDecision, publishPinPr, pushArgs } from "./propagate-pins.mjs";
+import { closedNote, closeUselessPinPrs, consumerRuns, failure, fetchPinState, grantAskedScopes, movePins, pinBranch, pinFiles, pinPattern, pinMoveDecision, pinPrDecision, presentPins, propagateRepo, publishPinPr, pushArgs, readComparison } from "./propagate-pins.mjs";
 
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
@@ -181,12 +181,13 @@ test("listPinPrs keeps only the pin family and reads the head date of the open o
     calls.push([cmd, ...args]);
     if (String(args[1]).startsWith("repos/krizaka/r/pulls?state=all&per_page=30")) return JSON.stringify(rows);
     if (args[1] === "repos/krizaka/r/commits/s4") return "2026-11-04T10:17:00Z\n";
+    if (String(args[1]).startsWith("repos/krizaka/r/pulls?state=open&per_page=100")) return JSON.stringify(rows.filter((r) => r.state === "open"));
     throw new Error(`unexpected ${args.join(" ")}`);
   };
   const { prs, headDates } = fetchPinState({ repo: "r", branch: ORG.branch, run });
   assert.deepEqual(prs.map((p) => [p.number, p.state]), [[4, "open"], [6, "merged"]]);
   assert.deepEqual(headDates, { 4: "2026-11-04T10:17:00Z" });
-  assert.equal(calls.length, 2, "one list, one head commit");
+  assert.equal(calls.length, 3, "the recent ones, the open ones, one head commit");
 });
 
 test("guard: the pins move once a day, never hourly", () => {
@@ -259,4 +260,206 @@ test("movePins also moves the ref of a checkout of krizaka/.github, and leaves t
   assert.equal(after.split(`ref: ${OLD} # main`).length - 1, 1, "the checkout of another repository keeps its ref");
   assert.match(after, new RegExp(`krizaka/other\\n\\s+ref: ${OLD}`));
   assert.equal(movePins(root, NEW).length, 0, "idempotent");
+});
+
+// No pin pull request when nothing a consumer runs has changed (krizaka-internal#8158: seven pull requests for one profile/README.md).
+const seen = (...files) => ({ files });
+const move = (comparisons, checkedOut = []) => pinMoveDecision({ comparisons, checkedOut });
+
+test("only files a consumer does not run changed: the repository is left alone, with the reason", () => {
+  const d = move([{ pin: OLD, ...seen("profile/README.md", "docs/standards/guards.md", "README.md", "repos.json") }]);
+  assert.equal(d.open, false);
+  assert.match(d.reason, /nothing a consumer runs changed since aaaaaaaa/);
+});
+
+test("a workflow, an action, or a file they read from the pinned commit changed: the pull request is opened as today", () => {
+  for (const file of [".github/workflows/node-ci.yml", "actions/test/action.yml", "scripts/check-expo-sdk.mjs", "docs/standards/expo-sdk.json", "docs/standards/lang/ruff.toml", "orchestration/sites.json"]) {
+    const d = move([{ pin: OLD, ...seen("profile/README.md", file) }]);
+    assert.equal(d.open, true, file);
+    assert.ok(d.reason.includes(file), file);
+  }
+});
+
+test("pins on several commits: the change since the oldest one counts", () => {
+  const d = move([{ pin: NEW, ...seen("profile/README.md") }, { pin: OLD, ...seen("actions/setup/action.yml") }]);
+  assert.equal(d.open, true);
+});
+
+test("a comparison that cannot be read, or no pin found: the pull request is opened as today", () => {
+  assert.equal(move([{ pin: OLD, ...seen("profile/README.md") }, { pin: NEW, error: "HTTP 404" }]).open, true);
+  assert.equal(move([]).open, true);
+});
+
+test("readComparison: the files of an ahead comparison (renames included); an error, a diverged pin or a cut list is unreadable", () => {
+  const answer = (out) => () => JSON.stringify(out);
+  const read = (run) => readComparison({ pin: OLD, sha: NEW, run });
+  assert.deepEqual(read(answer({ status: "ahead", count: 1, files: ["a", "old/a"] })), { files: ["a", "old/a"] });
+  assert.ok(read(() => { throw new Error("HTTP 404"); }).error.includes("404"));
+  assert.ok(read(answer({ status: "diverged", count: 0, files: [] })).error);
+  assert.ok(read(answer({ status: "ahead", count: 300, files: [] })).error);
+});
+
+function consumer(ci) {
+  const root = mkdtempSync(join(tmpdir(), "pins-consumer-"));
+  mkdirSync(join(root, ".github/workflows"), { recursive: true });
+  writeFileSync(join(root, ".github/workflows/ci.yml"), ci);
+  return root;
+}
+const checkout = (withLines) => `    steps:\n      - uses: actions/checkout@${NEW} # v7\n        with:\n          repository: krizaka/.github\n          ref: ${OLD} # main\n${withLines}      - run: true\n`;
+
+test("presentPins: every pinned commit, and the files a repository checks out at a pin count for it", () => {
+  const root = consumer(`uses: krizaka/.github/.github/workflows/node-ci.yml@${NEW} # main\n${checkout("          sparse-checkout: |\n            repos.json\n            scripts/sonar-gate.mjs\n          sparse-checkout-cone-mode: false\n")}`);
+  const { pins, checkedOut } = presentPins(root);
+  assert.deepEqual(pins.sort(), [OLD, NEW]);
+  assert.deepEqual(checkedOut, ["repos.json", "scripts/sonar-gate.mjs"]);
+  assert.ok(consumerRuns("repos.json", checkedOut));
+  assert.ok(!consumerRuns("repos.json"));
+});
+
+test("an open pin pull request older than the 30 most recent is still found", () => {
+  const old = { number: 2, head: ORG.branch, sha: "s2", state: "open", merged: false, title: "ci(deps): the org workflow pins move to krizaka/.github@aaaaaaaa", createdAt: "2026-09-01T10:00:00Z" };
+  const run = (cmd, args) => {
+    const url = String(args[1]);
+    if (url.includes("state=all")) return "[]";
+    if (url.includes("state=open&per_page=100")) return JSON.stringify([old]);
+    return "2026-09-01T10:00:00Z";
+  };
+  assert.deepEqual(fetchPinState({ repo: "r", branch: ORG.branch, run }).prs.map((p) => p.number), [2]);
+});
+
+test("presentPins: a sparse-checkout that is not a plain list counts every file, a blank line inside the list loses nothing", () => {
+  const checkedOut = (lines) => presentPins(consumer(checkout(lines))).checkedOut;
+  const cone = "          sparse-checkout-cone-mode: false\n";
+  for (const form of ["|-\n            repos.json\n", ">-\n            repos.json\n", '|\n            "policy.json"\n', '"policy.json"\n', "/\n", "|\n            /\n", "\n            repos.json\n", "repos.json\n            policy.json\n", "|\n", "./repos.json\n"]) {
+    assert.deepEqual(checkedOut(`          sparse-checkout: ${form}${cone}`), ["**"], JSON.stringify(form));
+  }
+  assert.deepEqual(checkedOut(`${cone}          sparse-checkout: |\n            repos.json\n\n            policy.json\n`), ["repos.json", "policy.json"]);
+  assert.deepEqual(checkedOut(`          sparse-checkout: /scripts/\n${cone}`), ["scripts"]);
+});
+
+test("presentPins: a whole or cone-mode checkout at a pin reads any file", () => {
+  for (const lines of ["", "          sparse-checkout: deploy\n"]) {
+    assert.ok(consumerRuns("profile/README.md", presentPins(consumer(checkout(lines))).checkedOut), lines);
+  }
+});
+
+test("an open pin pull request that became useless is closed with one line that says why; --dry-run closes nothing", () => {
+  const prs = [pr(5, ORG.branch, "open", TODAY), pr(6, "feat/x", "open", TODAY, "feat: x"), pr(4, ORG.branch, "merged", TODAY)];
+  const calls = [];
+  const run = (cmd, args) => (calls.push([cmd, ...args]), "");
+  const input = { repo: "r", prs, ...ORG, sha: NEW, reason: "nothing changed", run };
+  assert.deepEqual(closeUselessPinPrs({ ...input, dry: true }), [5]);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(closeUselessPinPrs(input), [5]);
+  const comment = calls.find((c) => c.includes("repos/krizaka/r/issues/5/comments")).at(-1);
+  assert.equal(comment, "body=Closed by propagate-pins: nothing changed.");
+  assert.ok(calls.some((c) => c.includes("repos/krizaka/r/pulls/5") && c.includes("state=closed")));
+  assert.equal(calls.length, 2);
+});
+
+test("the log names a closed pin pull request without a closing keyword before its number (it is pasted in pull requests)", () => {
+  for (const dry of [true, false]) {
+    assert.ok(closedNote([923], dry).includes("#923"));
+    assert.doesNotMatch(closedNote([923], dry), /\b(close[sd]?|fix(es|ed)?|resolve[sd]?):?\s+#/i);
+  }
+  assert.equal(closedNote([], true), "");
+});
+
+// What the script does with its decision, on a fake gh and git: the clone writes the repository's pins.
+const MID = "c".repeat(40);
+const titled = (number, pinned) => ({ number, head: ORG.branch, sha: `s${number}`, state: "open", merged: false, title: `ci(deps): the org workflow pins move to krizaka/.github@${pinned.slice(0, 8)}`, createdAt: "2026-11-03T10:17:00Z" });
+
+/** Runs propagateRepo on a repository pinned on `pins`; `changed` gives the files between a pin (8 hex) and the new commit. */
+function propagate({ pins = [OLD], changed, prs = [], dry = false }) {
+  const calls = [];
+  const logs = [];
+  const run = (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    const url = String(args[1]);
+    if (cmd === "gh" && args[0] === "repo") {
+      mkdirSync(join(args[3], ".github/workflows"), { recursive: true });
+      writeFileSync(join(args[3], ".github/workflows/ci.yml"), pins.map((pin) => `uses: krizaka/.github/actions/test@${pin} # main\n`).join(""));
+    }
+    if (url.includes("/compare/")) {
+      const files = changed[url.split("/compare/")[1].slice(0, 8)];
+      return JSON.stringify({ status: "ahead", count: files.length, files });
+    }
+    if (url.includes("/pulls?state=")) return JSON.stringify(prs);
+    if (url.includes("/commits/")) return "2026-11-04T10:17:00Z";
+    return args[0] === "pr" ? "https://github.com/krizaka/r/pull/9" : "";
+  };
+  const dir = mkdtempSync(join(tmpdir(), "pins-run-"));
+  propagateRepo({ repo: "r", dir, sha: NEW, source: ".github", ...ORG, today: TODAY, dry, run, log: (line) => logs.push(line) });
+  return { calls, log: logs.join("\n"), pushed: calls.some((c) => c.includes(" push ")) };
+}
+const IDLE = ["profile/README.md"];
+const USEFUL = ["actions/test/action.yml"];
+
+test("propagateRepo: nothing a consumer runs changed: no push, no pull request, the reason is printed", () => {
+  const { calls, log, pushed } = propagate({ changed: { aaaaaaaa: IDLE } });
+  assert.equal(pushed, false);
+  assert.ok(!calls.some((c) => c.startsWith("gh pr create")));
+  assert.match(log, /r: left alone — nothing a consumer runs changed/);
+});
+
+test("propagateRepo: a useful change is pushed and its pull request opened", () => {
+  const { calls, log, pushed } = propagate({ changed: { aaaaaaaa: USEFUL } });
+  assert.equal(pushed, true);
+  assert.ok(calls.some((c) => c.startsWith("gh pr create")));
+  assert.match(log, /pull\/9/);
+});
+
+test("propagateRepo: two pins, the older one listed second, still move", () => {
+  assert.equal(propagate({ pins: [MID, OLD], changed: { cccccccc: IDLE, aaaaaaaa: USEFUL } }).pushed, true);
+});
+
+test("propagateRepo: a useless standing pull request is closed, and left open by --dry-run", () => {
+  const input = { changed: { aaaaaaaa: IDLE }, prs: [titled(5, MID)] };
+  const real = propagate(input);
+  assert.ok(real.calls.some((c) => c.includes("repos/krizaka/r/pulls/5 -f state=closed")));
+  assert.equal(real.pushed, false);
+  const dry = propagate({ ...input, dry: true });
+  assert.ok(!dry.calls.some((c) => c.includes("state=closed")));
+  assert.match(dry.log, /pin PR #5 would be closed/);
+});
+
+test("propagateRepo: a standing pull request that already carries what a consumer runs is not pushed again", () => {
+  const { log, pushed, calls } = propagate({ changed: { aaaaaaaa: USEFUL, cccccccc: IDLE }, prs: [titled(5, MID)] });
+  assert.equal(pushed, false);
+  assert.ok(!calls.some((c) => c.includes("state=closed")));
+  assert.match(log, /r: skip — #5 already carries what a consumer runs/);
+});
+
+test("propagateRepo: a standing pull request behind a useful change is updated", () => {
+  const { calls, pushed } = propagate({ changed: { aaaaaaaa: USEFUL, cccccccc: USEFUL }, prs: [titled(5, MID)] });
+  assert.equal(pushed, true);
+  assert.ok(calls.some((c) => c.includes("PATCH repos/krizaka/r/pulls/5")));
+});
+
+// Guard: the folders consumerRuns counts are held against what the actions really read from their own commit.
+const repoFile = (path) => new URL(`../${path}`, import.meta.url);
+const under = (path) => path.replace(/^\.\.\//, "");
+
+function readsOf(script) {
+  const text = readFileSync(repoFile(script), "utf8");
+  const dir = script.slice(0, script.lastIndexOf("/"));
+  const imports = [...text.matchAll(/(?:from|new URL\()\s*"(\.\.?\/[^"]+)"/g)].map((m) => new URL(m[1], `file:///${dir}/`).pathname.slice(1));
+  const joins = [...text.matchAll(/join\(here, "\.\.", ((?:"[^"]+",?\s*)+)\)/g)].map((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((s) => s[1]).join("/"));
+  return [...imports, ...joins];
+}
+
+test("guard: every file an action runs from the pinned commit, and what that file reads, counts as run by a consumer", () => {
+  const queue = readdirSync(repoFile("actions")).flatMap((name) => {
+    const yml = repoFile(`actions/${name}/action.yml`);
+    return existsSync(yml) ? [...readFileSync(yml, "utf8").matchAll(/(?:action_path \}\}|ACTION_PATH\}?)\/\.\.\/(\.\.\/[\w./-]+)/g)].map((m) => under(m[1])) : [];
+  });
+  assert.ok(queue.includes("scripts/krizaka-release.mjs"), "the guard reads the actions");
+  const read = new Set();
+  for (const path of queue) {
+    if (read.has(path)) continue;
+    read.add(path);
+    assert.ok(consumerRuns(path), `${path} is run from the pinned commit: add its folder to RUN_BY_CONSUMERS`);
+    if (path.endsWith(".mjs")) queue.push(...readsOf(path));
+  }
+  assert.ok(read.has("docs/standards/expo-sdk.json") && read.has("orchestration/sites.json"), "data files are followed");
 });
