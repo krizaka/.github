@@ -26,7 +26,7 @@ const MANIFEST = `${CDN}/brand/manifest.json`;
 const ENCODINGS = ["br", "gzip", "identity"];
 const TAB_ICONS = ["favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 /** What each brand's consumers download at a stable address; syncOne refuses a consumer that fetches something else. */
-const SYNCED = { krizaka: TAB_ICONS, folioviv: TAB_ICONS, verikora: [...TAB_ICONS, "logo-dark.svg"] };
+const SYNCED = { krizaka: TAB_ICONS, folioviv: [...TAB_ICONS, "mark-dark.svg"], verikora: [...TAB_ICONS, "logo-dark.svg"] };
 
 /** The URLs that change in place and that a consumer's sync reads. */
 export function purgeUrls() {
@@ -118,13 +118,29 @@ export function syncOne(repo, work, dry, run = sh) {
   git("add", "-A");
   git("-c", "user.name=krizaka-agents[bot]", "-c", "user.email=345578919+krizaka-agents[bot]@users.noreply.github.com", "commit", "-q", "-m", pr.title);
   run("git", pushArgs(dir, branch));
-  const url = run("gh", ["pr", "create", "-R", `krizaka/${repo}`, "--head", branch, "--title", pr.title, "--body", pr.body]);
+  return `${repo}: ${publish(repo, pr, branch, run)}`;
+}
+
+/** Asks for auto-merge: the repository's strategy, else squash. */
+function autoMerge(pr, run) {
   try {
     run("gh", pr.mergeArgs);
   } catch {
     run("gh", pr.squashArgs);
   }
-  return `${repo}: ${url}`;
+}
+
+/** The pull request of the pushed branch: the open one is kept (the push updated it), else one is created. Returns its address. */
+function publish(repo, pr, branch, run) {
+  const open = run("gh", ["pr", "list", "-R", `krizaka/${repo}`, "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"]);
+  const url = open || run("gh", ["pr", "create", "-R", `krizaka/${repo}`, "--head", branch, "--title", pr.title, "--body", pr.body]);
+  try {
+    autoMerge(pr, run);
+  } catch (error) {
+    // An open one may already be queued or merging: it was armed when it was created.
+    if (!open) throw error;
+  }
+  return url;
 }
 
 /** Every repository, unless the manifest is stale in a real run; `--dry-run` writes nothing, so it still reports. Returns the exit code. */

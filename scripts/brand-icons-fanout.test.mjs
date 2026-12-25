@@ -46,7 +46,8 @@ test("the purge list: the manifest, and the icons the consumers' sync scripts fe
   for (const brand of ["krizaka", "folioviv", "verikora"]) assert.ok(urls.includes(`${CDN}/brand/${brand}/icon-512.png`), brand);
   assert.ok(urls.includes(`${CDN}/brand/verikora/logo-dark.svg`));
   assert.ok(!urls.includes(`${CDN}/brand/krizaka/logo-dark.svg`), "only verikora reads a logo");
-  assert.equal(urls.length, 17);
+  assert.ok(urls.includes(`${CDN}/brand/folioviv/mark-dark.svg`), "folioviv's mark (krizaka-internal#8076)");
+  assert.equal(urls.length, 18);
 });
 
 test("a consumer that fetches a file outside the purge list is named", () => {
@@ -136,4 +137,42 @@ test("a drifted repository is pushed with the token through gh's credential help
   };
   assert.equal(syncOne("r", work, false, run), "r: https://github.com/krizaka/r/pull/1");
   assert.ok(calls.some((c) => c.includes("credential.helper=!gh auth git-credential push -q -f origin chore/brand-icons-")), calls.join("\n"));
+});
+
+/** syncOne on a drifted repository; `open` is the address of the pull request already open on today's branch, if any. */
+function syncDrifted({ open = "", mergeRefused = false } = {}) {
+  const work = mkdtempSync(join(tmpdir(), "brand-test-"));
+  const calls = [];
+  const run = (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    if (cmd === "gh" && args[0] === "repo") {
+      mkdirSync(join(args[3], "scripts"), { recursive: true });
+      writeFileSync(join(args[3], "scripts/sync-brand-icons.mjs"), "");
+    }
+    if (args.includes("-e")) return JSON.stringify({ brand: "krizaka", files: [] });
+    if (args.includes("status")) return " M public/favicon.svg";
+    if (args[1] === "list") return open;
+    if (args[1] === "create") {
+      if (open) throw new Error("a pull request for this branch already exists");
+      return "https://github.com/krizaka/r/pull/1";
+    }
+    if (args[1] === "merge" && mergeRefused) throw new Error("Pull request is already queued to merge");
+    return "";
+  };
+  return { said: syncOne("r", work, false, run), calls };
+}
+
+test("a second run of the day keeps the open sync pull request: pushed, not created again, its address printed", () => {
+  const url = "https://github.com/krizaka/r/pull/7";
+  for (const mergeRefused of [false, true]) {
+    const { said, calls } = syncDrifted({ open: url, mergeRefused });
+    assert.equal(said, `r: ${url}`);
+    assert.ok(calls.some((c) => c.includes(" push -q -f origin chore/brand-icons-")));
+    assert.ok(!calls.some((c) => c.startsWith("gh pr create")));
+    assert.ok(calls.some((c) => c.startsWith("gh pr merge --auto")), "a push can drop it from the queue: auto-merge is asked again");
+  }
+});
+
+test("a new pull request whose auto-merge is refused is still an error", () => {
+  assert.throws(() => syncDrifted({ mergeRefused: true }), /queued/);
 });
