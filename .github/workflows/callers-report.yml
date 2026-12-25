@@ -23,6 +23,7 @@ jobs:
       - name: Report
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           node scripts/callers-report.mjs | tee report.txt
           { echo '### Callers of the reusable workflows'; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

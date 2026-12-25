@@ -31,6 +31,7 @@ This page lists the guards that catch each lesson, and the repos where each guar
 | Docs-only PRs blocked: required checks never report | `sonar-light` job of `node-ci` / `maven`: a docs-only PR gets a real Sonar scan (no build), the `CI gate` requires it (tested) | every repo on the shared CI | .github#330 (replaces folioviv#456) |
 | Packs step ids versus refs | blueprint step-id guard on every pack | sovkora-packs | sovkora-packs#160, #161 |
 | GitHub Actions injection, permissions, unpinned steps | Sonar only (actionlint does not check them) | all | .github#268 → .github#325 |
+| A failed step piped into `tee` ended green: a deploy that never served its build was never reported | `tests/tee-pipefail.test.mjs`: every workflow and action step that pipes into `tee` has pipefail (`shell: bash` or `set -o pipefail`) | .github | krizaka-internal#7946 |
 | OS command resolved by PATH | Sonar S4036; local `sonarjs/no-os-command-from-path` once enabled | all TS | krizaka-com#408 → krizaka-ts#164 |
 | Orphan ratchet counter (`pageTemplate`: no rule measures it) | **missing**: the ratchet keeps unknown counters | folioviv, sovkora-web, verikora | krizaka-ts#172 |
 | A fix with no guard | `fix-needs-guard` (see below) | all | .github#323 |
