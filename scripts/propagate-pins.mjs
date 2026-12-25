@@ -334,12 +334,11 @@ export function fetchPinState({ repo, branch, run = sh }) {
   return { prs, headDates };
 }
 
-/** What the log adds about the pin pull requests closed (or that would be). */
-function closedNote(numbers, dry) {
+/** What the log adds about the pin pull requests closed. No closing keyword before a number: the log is pasted in pull requests. */
+export function closedNote(numbers, dry) {
   if (!numbers.length) return "";
-  const verb = dry ? "would close" : "closed";
   const list = numbers.map((n) => "#" + n).join(", ");
-  return ` — ${verb} ${list}`;
+  return ` — pin PR ${list} ${dry ? "would be closed" : "is now closed"}`;
 }
 
 /** One repository: judge the move, close what became useless, else move the pins and publish the pull request. */

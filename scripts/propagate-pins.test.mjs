@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeUselessPinPrs, consumerRuns, failure, fetchPinState, grantAskedScopes, movePins, pinBranch, pinFiles, pinPattern, pinMoveDecision, pinPrDecision, presentPins, publishPinPr, pushArgs, readComparison } from "./propagate-pins.mjs";
+import { closedNote, closeUselessPinPrs, consumerRuns, failure, fetchPinState, grantAskedScopes, movePins, pinBranch, pinFiles, pinPattern, pinMoveDecision, pinPrDecision, presentPins, publishPinPr, pushArgs, readComparison } from "./propagate-pins.mjs";
 
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
@@ -333,6 +333,14 @@ test("an open pin pull request that became useless is closed with one line that 
   assert.equal(comment, "body=Closed by propagate-pins: nothing changed.");
   assert.ok(calls.some((c) => c.includes("repos/krizaka/r/pulls/5") && c.includes("state=closed")));
   assert.equal(calls.length, 2);
+});
+
+test("the log names a closed pin pull request without a closing keyword before its number (it is pasted in pull requests)", () => {
+  for (const dry of [true, false]) {
+    assert.ok(closedNote([923], dry).includes("#923"));
+    assert.doesNotMatch(closedNote([923], dry), /\b(close[sd]?|fix(es|ed)?|resolve[sd]?):?\s+#/i);
+  }
+  assert.equal(closedNote([], true), "");
 });
 
 // Guard: the folders consumerRuns counts are held against what the actions really read from their own commit.
