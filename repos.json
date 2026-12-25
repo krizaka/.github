@@ -100,17 +100,15 @@
     {
       "name": "krizaka-coming-soon",
       "owner": "krizaka",
-      "role": "The coming-soon pages of the products' commercial domains (www.verikora.com, www.folioviv.com, www.sovkora.com), static sites in the DigitalOcean team krizaka-prod, until each product opens there",
+      "role": "Folioviv's coming-soon page (www.folioviv.com), a static site in the DigitalOcean team krizaka-prod, until it is served from krizaka/folioviv",
       "team": "krizaka",
       "kind": "site",
       "deploy": [
-        "folioviv-coming-soon",
-        "sovkora-coming-soon",
-        "verikora-coming-soon"
+        "folioviv-coming-soon"
       ],
       "archived": false,
       "visibility": "private",
-      "status": "Complies"
+      "status": "Archive (retired, krizaka-internal#7954: out of the matrix)"
     },
     {
       "name": "krizaka-infra",
@@ -257,6 +255,7 @@
       "team": "sovkora",
       "kind": "maven",
       "deploy": [
+        "sovkora-coming-soon",
         "sovkora-dev"
       ],
       "archived": false,
@@ -270,6 +269,7 @@
       "team": "verikora",
       "kind": "app",
       "deploy": [
+        "verikora-coming-soon",
         "verikora-dev"
       ],
       "archived": false,

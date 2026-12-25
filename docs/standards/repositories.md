@@ -45,7 +45,7 @@ rule. GitHub redirects every old name; the old → new table is `docs/standards/
 | `krizaka-blog` | Shared blog | Complies |
 | `krizaka-cla-signatures` | Signatures of the CLA, written by the CLA workflow | **Paused** (data only, no code: out of the matrix) |
 | `krizaka-com` | Shared company site | Complies |
-| `krizaka-coming-soon` | The coming-soon pages of the products' commercial domains (www.verikora.com, www.folioviv.com, www.sovkora.com), static sites in the DigitalOcean team krizaka-prod, until each product opens there | Complies |
+| `krizaka-coming-soon` | Folioviv's coming-soon page (www.folioviv.com), a static site in the DigitalOcean team krizaka-prod, until it is served from krizaka/folioviv | **Archive** (retired, krizaka-internal#7954: out of the matrix) |
 | `krizaka-infra` | Shared infrastructure as code | Complies |
 | `krizaka-internal` | Internal issues and notes (private) | **Paused** (issues only, no code: out of the matrix) |
 | `krizaka-java` | Shared Java build | Complies |
