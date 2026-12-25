@@ -2,7 +2,9 @@
 // A fix in krizaka/.github reaches every consumer without hand edits: the consumers pin the reusable workflows and
 // composite actions by commit (`krizaka/.github/<path>@<sha> # main`), and their own Dependabot pull request comes once a
 // month. Once a day (and on a release) this script opens or updates AT MOST ONE pin pull request per repository per UTC
-// day, across all sources, on one stable branch (pinPrDecision), that moves those pins to the new commit. Run by .github/workflows/propagate-pins.yml (token: the app's).
+// day, across all sources, on one stable branch (pinPrDecision), that moves those pins to the new commit, only when
+// something the repository runs from those pins has changed (pinMoveDecision; an open pin pull request that became useless is
+// closed). Run by .github/workflows/propagate-pins.yml (token: the app's).
 //
 //   node scripts/propagate-pins.mjs <sha> [--repos a,b,c] [--dry-run] [--work <folder>]
 //
@@ -121,18 +123,23 @@ function siblingRange(lines, at) {
   return { from, to, indent };
 }
 
+const CHECKOUT_REF = /^(\s+ref:\s*["']?)[0-9a-f]{40}(["']?\s*(#.*)?)$/;
+
+/** The indexes of the `ref:` lines (a full sha) of the checkout steps whose `repository:` is krizaka/<source>. */
+function checkoutRefLines(lines, source) {
+  const repository = new RegExp(`^\\s+repository:\\s*["']?krizaka/${source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(#.*)?$`);
+  return lines.flatMap((line, at) => {
+    if (!repository.test(line)) return [];
+    const { from, to, indent } = siblingRange(lines, at);
+    const block = lines.slice(from, to + 1).map((sibling, i) => ({ sibling, at: from + i }));
+    return block.filter(({ sibling }) => /^ */.exec(sibling)[0].length === indent && CHECKOUT_REF.test(sibling)).map((row) => row.at);
+  });
+}
+
 /** Moves the `ref:` (a full sha) of each checkout step whose `repository:` is krizaka/<source> to `sha`; a checkout of another repository keeps its ref. */
 export function moveCheckoutRefs(text, sha, source = ".github") {
   const lines = text.split("\n");
-  const repository = new RegExp(`^\\s+repository:\\s*["']?krizaka/${source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\s*(#.*)?$`);
-  const ref = /^(\s+ref:\s*["']?)[0-9a-f]{40}(["']?\s*(#.*)?)$/;
-  lines.forEach((line, at) => {
-    if (!repository.test(line)) return;
-    const { from, to, indent } = siblingRange(lines, at);
-    for (let i = from; i <= to; i++) {
-      if (/^ */.exec(lines[i])[0].length === indent) lines[i] = lines[i].replace(ref, (_, head, tail) => `${head}${sha}${tail}`);
-    }
-  });
+  for (const at of checkoutRefLines(lines, source)) lines[at] = lines[at].replace(CHECKOUT_REF, (_, head, tail) => `${head}${sha}${tail}`);
   return lines.join("\n");
 }
 
@@ -150,6 +157,84 @@ export function movePins(root, sha, source = ".github", readCallee = localCallee
     }
   }
   return changed;
+}
+
+/** The folders of krizaka/.github a consumer runs from the pinned commit: workflows, actions, and what the actions read there. */
+const RUN_BY_CONSUMERS = [".github/workflows/", "actions/", "scripts/", "docs/standards/", "orchestration/"];
+const ANY_FILE = "**";
+const COMPARE_FILE_CAP = 300;
+
+/** Does a change to `path` reach a consumer? `checkedOut`: what the repository itself checks out at a pin (presentPins). */
+export function consumerRuns(path, checkedOut = []) {
+  if (checkedOut.some((p) => p === ANY_FILE || path === p || path.startsWith(`${p}/`))) return true;
+  const prose = path.startsWith("docs/") && path.endsWith(".md");
+  return !prose && RUN_BY_CONSUMERS.some((folder) => path.startsWith(folder));
+}
+
+/** The paths of one `with:` block's `sparse-checkout`; ANY_FILE when it is not an exact list (none, cone mode, a glob). */
+function sparsePaths(block) {
+  const at = block.findIndex((line) => /^\s+sparse-checkout:/.test(line));
+  const exact = block.some((line) => /^\s+sparse-checkout-cone-mode:\s*false\b/.test(line));
+  if (at < 0 || !exact) return [ANY_FILE];
+  const inline = block[at].split("sparse-checkout:")[1].replace(/#.*/, "").trim();
+  const depth = (line) => line.length - line.trimStart().length;
+  const rest = block.slice(at + 1);
+  const end = rest.findIndex((line) => depth(line) <= depth(block[at]));
+  const rows = inline && inline !== "|" ? [inline] : rest.slice(0, end < 0 ? rest.length : end);
+  const paths = rows.map((row) => row.trim().replace(/^\/|\/$/g, ""));
+  return paths.some((path) => /[*?[!]/.test(path)) ? [ANY_FILE] : paths;
+}
+
+/** The commits of krizaka/<source> a clone is pinned on, and the files it checks out at one of them: { pins, checkedOut }. */
+export function presentPins(root, source = ".github") {
+  const pins = new Set();
+  const checkedOut = new Set();
+  for (const file of pinFiles(root)) {
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(pinPattern(source))) pins.add(match[2]);
+    const lines = text.split("\n");
+    for (const at of checkoutRefLines(lines, source)) {
+      pins.add(/[0-9a-f]{40}/.exec(lines[at])[0]);
+      const { from, to } = siblingRange(lines, at);
+      for (const path of sparsePaths(lines.slice(from, to + 1))) checkedOut.add(path);
+    }
+  }
+  return { pins: [...pins], checkedOut: [...checkedOut] };
+}
+
+/** The files changed in krizaka/.github from `pin` to `sha`: { files }, or { error } when the list cannot be trusted whole. */
+export function readComparison({ pin, sha, run = sh }) {
+  const jq = "{status,count:(.files|length),files:[.files[]|.filename,.previous_filename//empty]}";
+  try {
+    const out = JSON.parse(run("gh", ["api", `repos/krizaka/.github/compare/${pin}...${sha}`, "--jq", jq]));
+    if (!["ahead", "identical"].includes(out.status)) return { error: `the pin is ${out.status} of the new commit` };
+    if (out.count >= COMPARE_FILE_CAP) return { error: "the list of files is cut" };
+    return { files: out.files };
+  } catch (error) {
+    return { error: failure(error) };
+  }
+}
+
+/**
+ * Is a pin pull request worth its CI? Pure: `comparisons` is one { pin, files | error } per pinned commit, so the change since
+ * the oldest one is always counted. Unreadable or no pin: open, so a fix is never lost. Returns { open, reason }.
+ */
+export function pinMoveDecision({ comparisons, checkedOut = [] }) {
+  if (!comparisons.length) return { open: true, reason: "no pin found to compare" };
+  const unread = comparisons.find((c) => c.error);
+  if (unread) return { open: true, reason: `cannot compare from ${unread.pin.slice(0, 8)} (${unread.error})` };
+  const changed = [...new Set(comparisons.flatMap((c) => c.files))];
+  const run = changed.filter((path) => consumerRuns(path, checkedOut));
+  if (run.length) return { open: true, reason: `${run.length} file(s) a consumer runs changed: ${run.slice(0, 3).join(", ")}` };
+  const since = comparisons.map((c) => c.pin.slice(0, 8)).join(", ");
+  return { open: false, reason: `nothing a consumer runs changed since ${since} (${changed.length} other file(s): ${changed.slice(0, 3).join(", ") || "none"})` };
+}
+
+/** pinMoveDecision of one clone. Only the pins of krizaka/.github are judged: another source's pins always move. */
+function readPinMove(dir, sha, source) {
+  if (source !== ".github") return { open: true, reason: `the pins of ${source} always move` };
+  const { pins, checkedOut } = presentPins(dir, source);
+  return pinMoveDecision({ comparisons: pins.map((pin) => ({ pin, ...readComparison({ pin, sha }) })), checkedOut });
 }
 
 /** Where the pins live: the conformance registry for the org's own workflows, the `<source>-*` repositories otherwise. */
@@ -197,6 +282,21 @@ export function isPinPr(pr) {
   return (pr.head.startsWith("deps/") && pr.head.endsWith("workflow-pins")) || /^ci\(deps\): the .+ workflow pins move to /.test(pr.title ?? "");
 }
 
+/** A pin pull request of one source: its branch, an older sha-named one, or its title. */
+function isPinPrOf(pr, branch, label) {
+  return pr.head === branch || pr.head.startsWith(`${branch}-`) || (pr.title ?? "").startsWith(`ci(deps): the ${label} move to `);
+}
+
+/** Closes the open pin pull requests of this source, each with one line that says why (`dry`: none). Returns their numbers. */
+export function closeUselessPinPrs({ repo, prs, branch, label, reason, dry = false, run = sh }) {
+  const useless = prs.filter((pr) => pr.state === "open" && isPinPrOf(pr, branch, label)).map((pr) => pr.number);
+  for (const number of dry ? [] : useless) {
+    run("gh", ["api", "-X", "POST", `repos/krizaka/${repo}/issues/${number}/comments`, "-f", `body=Closed by propagate-pins: ${reason}.`]);
+    run("gh", ["api", "-X", "PATCH", `repos/krizaka/${repo}/pulls/${number}`, "-f", "state=closed"]);
+  }
+  return useless;
+}
+
 const day = (iso) => String(iso ?? "").slice(0, 10);
 
 /**
@@ -207,8 +307,7 @@ const day = (iso) => String(iso ?? "").slice(0, 10);
  */
 export function pinPrDecision({ prs, branch, label, today, headDates = {} }) {
   const pins = prs.filter(isPinPr);
-  const family = `ci(deps): the ${label} move to `;
-  const sameSource = (pr) => pr.head === branch || pr.head.startsWith(`${branch}-`) || (pr.title ?? "").startsWith(family);
+  const sameSource = (pr) => isPinPrOf(pr, branch, label);
   const otherOpen = pins.find((pr) => pr.state === "open" && !sameSource(pr));
   if (otherOpen) return { action: "skip", reason: `another pin PR is open (#${otherOpen.number}, ${otherOpen.head}): one pin PR per repository at a time` };
   const standing = pins.find((pr) => pr.state === "open" && pr.head === branch);
@@ -234,6 +333,40 @@ export function fetchPinState({ repo, branch, run = sh }) {
   return { prs, headDates };
 }
 
+/** One repository: judge the move, close what became useless, else move the pins and publish the pull request. */
+function propagateRepo({ repo, dir, sha, source, label, branch, today, dry }) {
+  const state = fetchPinState({ repo, branch });
+  sh("gh", ["repo", "clone", `krizaka/${repo}`, dir, "--", "--depth=1", "--quiet"]);
+  const move = readPinMove(dir, sha, source);
+  if (!move.open) {
+    const closed = closeUselessPinPrs({ repo, prs: state.prs, branch, label, reason: move.reason, dry });
+    const said = closed.length ? ` — ${dry ? "would close" : "closed"} ${closed.map((n) => `#${n}`).join(", ")}` : "";
+    console.log(`${repo}: left alone — ${move.reason}${said}`);
+    return;
+  }
+  const decision = pinPrDecision({ ...state, branch, label, today });
+  console.log(`${repo}: ${decision.action} — ${decision.reason}; ${move.reason}`);
+  if (decision.action === "skip") return;
+  const changed = movePins(dir, sha, source);
+  if (!changed.length) {
+    console.log(`${repo}: already on ${sha.slice(0, 8)}`);
+    return;
+  }
+  if (dry) {
+    console.log(`${repo}: would move ${changed.length} file(s)`);
+    return;
+  }
+  const git = (...a) => sh("git", ["-C", dir, ...a]);
+  git("switch", "-C", branch);
+  git("add", "-A");
+  git("-c", "user.name=krizaka-agents[bot]", "-c", "user.email=345578919+krizaka-agents[bot]@users.noreply.github.com", "commit", "-q", "-m", `ci(deps): the ${label} move to krizaka/${source}@${sha.slice(0, 8)}`);
+  sh("git", pushArgs(dir, branch));
+  const title = `ci(deps): the ${label} move to krizaka/${source}@${sha.slice(0, 8)}`;
+  const body = `A change in krizaka/${source} reaches this repository (propagate-pins, rule « a rule reaches every repo »). Only the \`@<sha>\` pins of krizaka/${source} change; CI decides. At most one pin pull request per repository per day, updated in place on the same branch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)`;
+  const url = publishPinPr({ repo, branch, title, body });
+  console.log(`${repo}: ${url}`);
+}
+
 function main(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -252,30 +385,8 @@ function main(argv) {
   const branch = pinBranch(label);
   const today = new Date().toISOString().slice(0, 10); // the UTC day: at most one pin PR per repository per day
   for (const repo of repos) {
-    const dir = join(work, repo);
     try {
-      const decision = pinPrDecision({ ...fetchPinState({ repo, branch }), branch, label, today });
-      console.log(`${repo}: ${decision.action} — ${decision.reason}`);
-      if (decision.action === "skip") continue;
-      sh("gh", ["repo", "clone", `krizaka/${repo}`, dir, "--", "--depth=1", "--quiet"]);
-      const changed = movePins(dir, sha, source);
-      if (!changed.length) {
-        console.log(`${repo}: already on ${sha.slice(0, 8)}`);
-        continue;
-      }
-      if (dry) {
-        console.log(`${repo}: would move ${changed.length} file(s)`);
-        continue;
-      }
-      const git = (...a) => sh("git", ["-C", dir, ...a]);
-      git("switch", "-C", branch);
-      git("add", "-A");
-      git("-c", "user.name=krizaka-agents[bot]", "-c", "user.email=345578919+krizaka-agents[bot]@users.noreply.github.com", "commit", "-q", "-m", `ci(deps): the ${label} move to krizaka/${source}@${sha.slice(0, 8)}`);
-      sh("git", pushArgs(dir, branch));
-      const title = `ci(deps): the ${label} move to krizaka/${source}@${sha.slice(0, 8)}`;
-      const body = `A change in krizaka/${source} reaches this repository (propagate-pins, rule « a rule reaches every repo »). Only the \`@<sha>\` pins of krizaka/${source} change; CI decides. At most one pin pull request per repository per day, updated in place on the same branch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)`;
-      const url = publishPinPr({ repo, branch, title, body });
-      console.log(`${repo}: ${url}`);
+      propagateRepo({ repo, dir: join(work, repo), sha, source, label, branch, today, dry });
     } catch (error) {
       console.error(`${repo}: ${failure(error)}`);
       process.exitCode = 1;
