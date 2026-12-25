@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  END, badgeUrl, collectKrizakaDeps, declaredMarks, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, statusLabel, treeLanguageBytes, versionOf,
+  END, badgeUrl, collectKrizakaDeps, declaredMarks, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
 } from "../scripts/profile-readme.mjs";
+import { statusLabel } from "../scripts/readme-variants.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
 const readme = readFileSync(new URL("../profile/README.md", import.meta.url), "utf8");

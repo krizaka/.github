@@ -50,7 +50,6 @@ jobs:
             repos.json
             scripts/product-readme.mjs
             scripts/readme-variants.mjs
-            scripts/profile-readme.mjs
             profile/products.json
           sparse-checkout-cone-mode: false
           persist-credentials: false

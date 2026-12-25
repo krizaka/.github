@@ -3,10 +3,15 @@
  *
  * Adding a new repository kind is one edit to KIND_VARIANTS below; adding a
  * new variant is one entry in README_VARIANTS. Both scripts/product-readme.mjs
- * and scripts/conformance-checks.mjs read from here.
+ * and scripts/conformance-checks.mjs read from here, and what the product and the
+ * profile README both show. product-readme.yml checks this file out alone: it
+ * imports nothing.
  */
 
 export const FSL_LINE = "FSL-1.1-ALv2: source-available, each release becomes Apache-2.0 two years later";
+
+/** Where the brand marks are served from. */
+export const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
 
 export const README_VARIANTS = Object.freeze({
   product: Object.freeze({
@@ -136,4 +141,11 @@ export function detectRepoInfo(hasFile, readText, defaultLicence) {
   const text = readText(licenceFile) ?? "";
   const id = licenceIdFromText(text, defaultLicence);
   return { hasCi, hasSecurity, licence: { id, file: licenceFile, hasApachePrior: hasFile("LICENSE-APACHE") } };
+}
+
+/** The words a README shows for a product's status. */
+export function statusLabel(data, product) {
+  const label = data.statuses[product.status];
+  if (!label) throw new Error(`${product.name}: status « ${product.status} » is not in profile/products.json statuses (an opened product is a decision, not a default)`);
+  return label;
 }

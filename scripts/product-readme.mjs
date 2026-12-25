@@ -12,13 +12,14 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { MARKS_CDN, statusLabel } from "./profile-readme.mjs";
 import {
   FSL_LINE,
   LICENCE_SPECS,
+  MARKS_CDN,
   detectRepoInfo,
   findRepository,
   resolveVariant,
+  statusLabel,
 } from "./readme-variants.mjs";
 
 const DEFAULT_COLOUR = "3e76a8";

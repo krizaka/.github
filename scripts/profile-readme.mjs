@@ -20,10 +20,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareVersions } from "./conformance-versions.mjs";
+import { MARKS_CDN, statusLabel } from "./readme-variants.mjs";
 
 export const START = "<!-- generated:start — scripts/profile-readme.mjs reads this from the registries and the health checks; do not edit -->";
 export const END = "<!-- generated:end -->";
-export const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
 const BLUE = "3e76a8";
 
 // ---------------------------------------------------------------------------------------------------------------- versions
@@ -179,12 +179,6 @@ export function badgeUrl(label, message, color) {
 }
 const img = (alt, label, message, color) => `![${alt}](${badgeUrl(label, message, color)})`;
 const link = (inner, url) => (url ? `[${inner}](${url})` : inner);
-
-export function statusLabel(data, product) {
-  const label = data.statuses[product.status];
-  if (!label) throw new Error(`${product.name}: status « ${product.status} » is not in profile/products.json statuses (an opened product is a decision, not a default)`);
-  return label;
-}
 
 const npmUrl = (name) => `https://www.npmjs.com/package/${name}`;
 
