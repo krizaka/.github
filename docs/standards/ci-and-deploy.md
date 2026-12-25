@@ -365,6 +365,22 @@ comparison. The script then reads the manifest with `br`, `gzip` and no encoding
 nothing and ends red (`dry-run` still reports). A consumer that starts to fetch another file or brand is refused until it is
 added to `SYNCED` in the script.
 
+## A @krizaka release reaches its consumers (krizaka/.github#388)
+
+The publishers (krizaka-ui, krizaka-ts) send `krizaka-release` to the repositories of `orchestration/release-consumers.json`; each
+runs [`bump-krizaka.yml`](../../.github/workflows/bump-krizaka.yml), whose logic is `scripts/krizaka-release.mjs`.
+
+- **One pass catches every late package** (`bump --with-latest`): each `@krizaka/*` dependency goes to the highest of the payload and
+  npm's `latest`, whoever published it.
+- **One standing pull request per leg**, rebuilt from the default branch at each release and updated in place: `deps/krizaka` (patches
+  and minors, auto-merged on green) and `deps/krizaka-breaking` (a major or a 0.x minor, labelled `breaking`, waits for its
+  migration). The older `deps/krizaka-<hash>` ones are closed as superseded.
+- **Work on a bump branch is never lost**: a commit that is neither the robot's own nor a merge stops the rebuild, and a notice of the
+  run names the moves held back; the push also refuses a commit that arrived in between. A closed pull request keeps its branch
+  when it holds work; if the robot needs that name again, the work moves to `<branch>-kept-<sha8>` first.
+- **npm unreachable closes nothing**: when one `latest` was not read (`complete=false`), no pull request is closed, and a standing one
+  is not rebuilt without a move it already carries.
+
 ## Dispatch events have a sender and a listener
 
 Every `repository_dispatch` event an org workflow sends (`event_type`) has a workflow that listens to it (`types:`), and every

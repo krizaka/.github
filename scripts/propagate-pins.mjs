@@ -276,14 +276,33 @@ export function pinBranch(label) {
   return `deps/${label.replace(/ /g, "-")}`;
 }
 
+/** The open pull requests of a repository: `[{ number, url, head, sha, from, title }]`, `from` the repository of the head (a fork's name, or null). */
+export function openPullRequests({ repo, run = sh }) {
+  const jq = "[.[]|{number,url:.html_url,head:.head.ref,sha:.head.sha,from:.head.repo.full_name,title}]";
+  return JSON.parse(run("gh", ["api", `repos/krizaka/${repo}/pulls?state=open&per_page=100`, "--jq", jq]) || "[]");
+}
+
+/** Closes a pull request with one line that says why; `deleteBranch` also deletes its head branch. */
+export function closePullRequest({ repo, pr, comment, deleteBranch = false, run = sh }) {
+  run("gh", ["api", "-X", "POST", `repos/krizaka/${repo}/issues/${pr.number}/comments`, "-f", `body=${comment}`]);
+  run("gh", ["api", "-X", "PATCH", `repos/krizaka/${repo}/pulls/${pr.number}`, "-f", "state=closed"]);
+  if (deleteBranch) run("gh", ["api", "-X", "DELETE", `repos/krizaka/${repo}/git/refs/heads/${pr.head}`]);
+}
+
+/** Any other open pin PR is superseded: the sha-named branches of the old runs, and a pin PR (same title family) on any other head. */
+function olderPinPr(branch, title) {
+  const family = title.replace(/@[0-9a-f]{8}$/, "@");
+  return (pr) => pr.head.startsWith(`${branch}-`) || (pr.title ?? "").startsWith(family);
+}
+
 /**
- * Opens the pin PR of `repo`, or updates the open one of the same head in place (REST only), then closes the PRs of the
- * older `deps/<label>-<sha8>` branches with « Superseded by #n ». `run(cmd, args)` runs a command (injected by the tests).
- * Returns the PR url.
+ * Opens the standing PR of `branch`, or updates the open one of the same head in place (REST only), then closes the older ones
+ * with « Superseded by #n »: those `older(pr)` names (by default the pin PRs of olderPinPr), with their branch when
+ * `deleteBranch(pr)` says so (by default never). `open` is the list it works on; `run(cmd, args)` runs a command (injected by
+ * the tests). Returns the PR url.
  */
-export function publishPinPr({ repo, branch, title, body, run = sh }) {
+export function publishPinPr({ repo, branch, title, body, run = sh, open = openPullRequests({ repo, run }), older = olderPinPr(branch, title), deleteBranch = () => false }) {
   const api = (...a) => run("gh", ["api", ...a]);
-  const open = JSON.parse(api(`repos/krizaka/${repo}/pulls?state=open&per_page=100`, "--jq", "[.[]|{number,url:.html_url,head:.head.ref,title}]") || "[]");
   const same = open.find((pr) => pr.head === branch);
   let url;
   let number;
@@ -294,12 +313,8 @@ export function publishPinPr({ repo, branch, title, body, run = sh }) {
     url = run("gh", ["pr", "create", "-R", `krizaka/${repo}`, "--head", branch, "--title", title, "--body", body]);
     number = Number(url.split("/").pop());
   }
-  // Any other open pin PR is superseded: the sha-named branches of the old runs, and a pin PR (same title family) on any other head.
-  const family = title.replace(/@[0-9a-f]{8}$/, "@");
-  const older = open.filter((pr) => pr.number !== number && (pr.head.startsWith(`${branch}-`) || (pr.title ?? "").startsWith(family)));
-  for (const old of older) {
-    api("-X", "POST", `repos/krizaka/${repo}/issues/${old.number}/comments`, "-f", `body=Superseded by #${number}`);
-    api("-X", "PATCH", `repos/krizaka/${repo}/pulls/${old.number}`, "-f", "state=closed");
+  for (const pr of open.filter((other) => other.number !== number && older(other))) {
+    closePullRequest({ repo, pr, comment: `Superseded by #${number}`, deleteBranch: deleteBranch(pr), run });
   }
   return url;
 }
@@ -316,12 +331,9 @@ function isPinPrOf(pr, branch, label) {
 
 /** Closes the open pin pull requests of this source, each with one line that says why (`dry`: none). Returns their numbers. */
 export function closeUselessPinPrs({ repo, prs, branch, label, reason, dry = false, run = sh }) {
-  const useless = prs.filter((pr) => pr.state === "open" && isPinPrOf(pr, branch, label)).map((pr) => pr.number);
-  for (const number of dry ? [] : useless) {
-    run("gh", ["api", "-X", "POST", `repos/krizaka/${repo}/issues/${number}/comments`, "-f", `body=Closed by propagate-pins: ${reason}.`]);
-    run("gh", ["api", "-X", "PATCH", `repos/krizaka/${repo}/pulls/${number}`, "-f", "state=closed"]);
-  }
-  return useless;
+  const useless = prs.filter((pr) => pr.state === "open" && isPinPrOf(pr, branch, label));
+  for (const pr of dry ? [] : useless) closePullRequest({ repo, pr, comment: `Closed by propagate-pins: ${reason}.`, run });
+  return useless.map((pr) => pr.number);
 }
 
 const day = (iso) => String(iso ?? "").slice(0, 10);
