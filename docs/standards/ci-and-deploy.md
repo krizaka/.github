@@ -415,7 +415,9 @@ that owns the repository.
 - **It opens** when a late package waits for a person: it is overdue and has no pull request; its pull request has been open for three days (one that
   may break, or patches that never landed); or its pull request holds work and misses a newer version.
 - **It closes** when only moves that the robot lands by itself remain: patches and minors, in a repository that has the receiver, neither stuck nor held back.
-  When it was closed while the repository still waits, the next pass opens the same ticket again, in Next, with its own text.
+- **It opens again** only for the same work: one of the packages that wait for a person is written in the closed ticket at the version still installed.
+  The next pass then puts it back in Next with its own text. Otherwise a new ticket opens: a new release after the catch-up is new work, and a ticket that
+  a merged pull request cites is never taken again.
 - **One per repository**: the mark `<!-- krizaka-late:<repo> -->`, alone on its line anywhere in the body, makes a ticket the repository's. A second one is
   closed as a duplicate of the oldest. The ticket of a repository that left the list is closed with a line that says why. A mark inside a code block does not
   count, and one whose name is not in `repos.json` is an error that closes nothing.

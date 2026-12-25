@@ -3,8 +3,10 @@
 // WHAT  Each day, for each repository of release-consumers.json, at most one open ticket in krizaka-internal, on the board in Next. It opens
 //       when a late package waits for a person: overdue with no pull request, a pull request open for the days of grace, or one that holds work
 //       and misses a newer version. It names every late package with both versions, is refreshed in place, and closes when only moves that the
-//       robot lands by itself remain. Closed while the repository still waits, the same ticket opens again. A second ticket is closed as a duplicate
-//       of the oldest; the one of a repository that left the list, or that the list excuses (`withoutTicket`), is closed with a line that says why. What is late, and the delay, are krizaka-late.mjs's; the text and the decision krizaka-late-ticket.mjs's.
+//       robot lands by itself remain. Closed while a package it names still waits, at the same version, the same ticket opens again; for any other
+//       work a new one opens: a ticket that a merged pull request cites is never taken again (krizaka-internal#8184). A second ticket is
+//       closed as a duplicate of the oldest; the one of a repository that left the list, or that the list excuses (`withoutTicket`), is closed with a
+//       line that says why. What is late, and the delay, are krizaka-late.mjs's; the text and the decision krizaka-late-ticket.mjs's.
 // HOW   node scripts/krizaka-late-issues.mjs [--apply]      without --apply: says what it would do, writes nothing
 //       GH_TOKEN reads the repositories and their pull requests; TICKETS_TOKEN writes the tickets (issues: write on krizaka-internal) and
 //       the board (organization projects: write). Run by .github/workflows/conformance.yml, one run at a time.
@@ -15,7 +17,7 @@ import { INTERNAL } from "./conformance-issues.mjs";
 import { liveSnapshot } from "./conformance-live.mjs";
 import { readJson } from "./conformance-registry.mjs";
 import { dependenciesIn, lateDependencies, NPM, onceByName } from "./krizaka-late.mjs";
-import { labelsOf, marksIn, planTicket, repoMarkedIn, touchesOf, withPart } from "./krizaka-late-ticket.mjs";
+import { labelsOf, marksIn, namesOneOf, planTicket, repoMarkedIn, touchesOf, withPart } from "./krizaka-late-ticket.mjs";
 import { bumpPullRequests } from "./krizaka-release.mjs";
 
 /** The board « Krizaka Board » (organisation project), and the column a team takes its work from. */
@@ -32,8 +34,9 @@ function markedTickets(query, run) {
   return tickets.map((ticket) => ({ ...ticket, repo: repoMarkedIn(ticket.body) })).filter(({ repo }) => repo !== null);
 }
 
-/** The newest closed ticket of a repository, or undefined: it opens again rather than a second one. */
-const lastClosed = (repo, run) => markedTickets(new URLSearchParams({ state: "closed", labels: `repo:${repo}` }), run).findLast((ticket) => ticket.repo === repo);
+/** The newest closed ticket of a repository for the same work, or undefined: it opens again rather than a second one. */
+const closedFor = (waiting, repo, run) =>
+  markedTickets(new URLSearchParams({ state: "closed", labels: `repo:${repo}` }), run).findLast((ticket) => ticket.repo === repo && namesOneOf(ticket.body, repo, waiting));
 
 const ON_BOARD = `query($org:String!,$board:Int!,$issue:ID!){
   organization(login:$org){projectV2(number:$board){id field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}
@@ -146,7 +149,7 @@ async function stepsOf(repo, { tickets, listed, reason, excused, write, ...readi
   if (excused && state.late.length > 0) steps.push(excuseOf(state.late, excused));
   const step = planTicket({ repo, existing: oldest ?? null, now: reading.now, reason, excused, ...state });
   if (!step) return steps;
-  const ticket = step.action === "open" ? lastClosed(repo, write) : oldest;
+  const ticket = step.action === "open" ? closedFor(step.waiting, repo, write) : oldest;
   const action = step.action === "open" && ticket ? "reopen" : step.action;
   const name = ticket ? `#${ticket.number}` : "a ticket";
   steps.push({ says: `${action} ${name}`, does: () => DEEDS[action](step, { repo, ticket, excused, run: write }) });
