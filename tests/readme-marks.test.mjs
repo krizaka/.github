@@ -1,7 +1,7 @@
 // The mark changed on the CDN and the READMEs kept the old one: GitHub's image proxy keeps its copy of an address that does not
 // change, and the profile pages showed committed copies of the retired mark (krizaka-internal#8219).
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -112,9 +112,5 @@ describe("the profile pages", () => {
     const pages = /^ *pages=\((.*)\)$/m.exec(workflow)?.[1].split(" ");
     assert.deepEqual(pages, [...PROFILE_PAGES.map((page) => page.file), "README.md"]);
   });
-  it("profile/assets holds only the two files other repositories read, and not the retired mark", () => {
-    const files = readdirSync(new URL("../profile/assets/", import.meta.url)).sort((a, b) => a.localeCompare(b));
-    assert.deepEqual(files, ["krizaka-dark.svg", "krizaka-light.svg"]);
-    for (const file of files) assert.doesNotMatch(read(`profile/assets/${file}`), /linearGradient|viewBox="72\.32/, file);
-  });
+  it("krizaka/.github keeps no copy of a mark", () => assert.equal(existsSync(new URL("../profile/assets", import.meta.url)), false));
 });

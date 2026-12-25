@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +21,7 @@ test("one branch per day, so a second dispatch updates the same pull request", (
 
 test("the pull request is the app's, bot-authored, with auto-merge and the model trailer", () => {
   const pr = pullRequestOf("krizaka-com", "chore/brand-icons-2026-10-29");
-  assert.match(pr.title, /^chore\(brand\): icons follow the CDN brand manifest$/);
+  assert.match(pr.title, /^chore\(brand\): the icons and the README marks follow the brand$/);
   assert.match(pr.body, /🤖 Generated with \[Claude Code\]\(https:\/\/claude\.com\/claude-code\)\s*$/);
   assert.deepEqual(pr.mergeArgs, ["pr", "merge", "--auto", "-R", "krizaka/krizaka-com", "chore/brand-icons-2026-10-29"]);
   assert.ok(!pr.mergeArgs.includes("--squash"), "a merge queue refuses a strategy");
@@ -130,7 +129,7 @@ function syncDrifted({ open = "", mergeRefused = false, script = "scripts/sync-b
   const calls = [];
   const run = (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
-    if (args.includes("ls-files")) return `README.md\n${script}`;
+    if (args.includes("ls-files")) return script;
     if (args.includes("-e")) return JSON.stringify({ brand: "krizaka", files: [] });
     if (args.includes("status")) return " M public/favicon.svg";
     if (args[1] === "list") return open;
@@ -141,7 +140,7 @@ function syncDrifted({ open = "", mergeRefused = false, script = "scripts/sync-b
     if (args[1] === "merge" && mergeRefused) throw new Error("Pull request is already queued to merge");
     return "";
   };
-  return { said: syncOne("r", work, false, run), calls };
+  return { said: syncOne("r", work, { run }), calls };
 }
 
 test("a drifted repository is pushed with the token through gh's credential helper (run 51739613948: could not read Username)", () => {
@@ -168,4 +167,43 @@ test("a second run of the day keeps the open sync pull request: pushed, not crea
 
 test("a new pull request whose auto-merge is refused is still an error", () => {
   assert.throws(() => syncDrifted({ mergeRefused: true }), /queued/);
+});
+
+/** syncOne on a repository with these README files and no icons of its own; git sees a change when one of them was rewritten. */
+function syncReadmes(readmes, declaration = { marks: { krizaka: { light: "aaaaaaaaaa", dark: "bbbbbbbbbb" } } }) {
+  const work = mkdtempSync(join(tmpdir(), "brand-readme-"));
+  const calls = [];
+  const now = (path) => readFileSync(join(work, "r", path), "utf8");
+  const run = (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    if (args.includes("clone")) {
+      for (const [path, text] of Object.entries(readmes)) {
+        mkdirSync(join(work, "r", path, ".."), { recursive: true });
+        writeFileSync(join(work, "r", path), text);
+      }
+    }
+    if (args.includes("ls-files")) return Object.keys(readmes).join("\n");
+    if (args.includes("status")) return Object.keys(readmes).filter((path) => now(path) !== readmes[path]).join("\n");
+    return args[1] === "create" ? "https://github.com/krizaka/r/pull/1" : "";
+  };
+  return { said: syncOne("r", work, { declaration, run }), calls, now };
+}
+const markAt = (query) => `<source srcset="${CDN}/brand/krizaka/mark-dark.svg${query.dark}"><img src="${CDN}/brand/krizaka/mark-light.svg${query.light}" width="96">`;
+const DECLARED = markAt({ dark: "?v=bbbbbbbbbb", light: "?v=aaaaaaaaaa" });
+
+test("a README that shows an older mark gets the declared version, in a repository without icons too (krizaka-internal#8237)", () => {
+  const { said, now } = syncReadmes({ "README.md": markAt({ dark: "?v=0000000000", light: "" }), "users/README.md": markAt({ dark: "", light: "?v=1111111111" }), "docs/a.md": markAt({ dark: "", light: "" }) });
+  assert.equal(said, "r: https://github.com/krizaka/r/pull/1");
+  assert.deepEqual([now("README.md"), now("users/README.md")], [DECLARED, DECLARED]);
+  assert.equal(now("docs/a.md"), markAt({ dark: "", light: "" }), "only the README files");
+});
+
+test("a README that shows the declared versions, or no mark, is left and nothing is opened", () => {
+  const { said, calls } = syncReadmes({ "README.md": DECLARED, "docs/README.md": "no mark\n" });
+  assert.equal(said, "r: in sync");
+  assert.ok(!calls.some((c) => c.startsWith("gh pr")), calls.join("\n"));
+});
+
+test("a README that shows a brand nobody declared is an error that names it, never a guessed version", () => {
+  assert.throws(() => syncReadmes({ "README.md": markAt({ dark: "", light: "" }).replaceAll("krizaka/mark", "ghost/mark") }), /ghost has no declared marks/);
 });

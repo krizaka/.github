@@ -47,8 +47,14 @@ export function markPicture(id, { alt, width, marks = {} }) {
   ].join("\n");
 }
 
+const MARK_ADDRESS = /(\/brand\/([a-z-]+)\/mark-(light|dark)\.svg)(?:\?v=[0-9a-f]+)?/g;
+
 /** The same text with the marks' versions left out: a new mark is not a drift of the README that shows it. */
-export const withoutMarkVersions = (text) => text.replaceAll(/(\/mark-(?:light|dark)\.svg)\?v=[0-9a-f]+/g, "$1");
+export const withoutMarkVersions = (text) => text.replaceAll(MARK_ADDRESS, "$1");
+
+/** The same text with the declared version in every mark's address, in a generated head or a hand-written one. */
+export const withMarkVersions = (text, declaration) =>
+  text.replaceAll(MARK_ADDRESS, (_, address, brand, theme) => `${address}?v=${declaredMarks(declaration, brand)[theme]}`);
 
 export const README_VARIANTS = Object.freeze({
   product: Object.freeze({

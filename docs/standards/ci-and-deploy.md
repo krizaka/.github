@@ -353,8 +353,9 @@ CDN manifest. When krizaka-ui's `export-brand` changes the brand files, that tes
 unrelated change. So the export tells `krizaka/.github`: krizaka-ui's `release.yml` sends `repository_dispatch` `brand-changed`
 after `export-brand --upload`, and `.github/workflows/brand-icons-sync.yml` runs `scripts/brand-icons-fanout.mjs`: for every
 active repository of the conformance registry (never a list kept by hand), it runs the repository's own sync script and opens
-ONE pull request (`chore/brand-icons-<day>`, the app as author, auto-merge) where the icons drifted. A repository in sync gets
-nothing; one without a script of that name, in any folder, has no guard and is skipped. A daily run is the safety net for a lost event; by hand:
+ONE pull request (`chore/brand-icons-<day>`, the app as author, auto-merge) where the icons drifted. In the same pull request, the
+marks shown by the repository's `README.md` files get the version declared by krizaka-ui ([product-readme.md](product-readme.md)).
+A repository in sync gets nothing; one without a script of that name, in any folder, has only its READMEs compared. A daily run is the safety net for a lost event; by hand:
 `gh workflow run brand-icons-sync.yml -R krizaka/.github` (`-f dry-run=true` only reports). Tested by
 `scripts/brand-icons-fanout.test.mjs`.
 

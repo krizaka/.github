@@ -443,7 +443,8 @@ export function main(argv, { cwd = process.cwd(), declaration, stdout = (t) => p
   return opts.check ? runCheck(opts.readme, blocks, io) : runRewrite(opts.readme, blocks, io);
 }
 
-async function fetchDeclaration() {
+/** krizaka-ui's declaration of the marks, as main holds it. */
+export async function fetchDeclaration() {
   const { repo, path } = MARKS_DECLARATION;
   const response = await fetch(`https://raw.githubusercontent.com/${DEFAULT_ORG}/${repo}/main/${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   return parseMarksDeclaration(response.ok ? await response.text() : null);
