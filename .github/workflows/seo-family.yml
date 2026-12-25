@@ -50,6 +50,7 @@ jobs:
     steps:
       - name: Check ${{ matrix.host }}
         id: seo
+        shell: bash
         run: |
           set +e
           read -r -a extra <<< "${ARGS}"

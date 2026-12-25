@@ -10,8 +10,8 @@
     { "app": "verikora-dev", "repo": "krizaka/verikora", "spec": "deploy/digitalocean/dev.app.yaml" },
     { "app": "sovkora-dev", "repo": "krizaka/sovkora", "spec": "infra/deploy/sovkora-dev.app.yaml" },
     { "app": "kridoc", "repo": "krizaka/kridoc", "spec": ".do/app.yaml" },
-    { "app": "verikora-coming-soon", "repo": "krizaka/krizaka-coming-soon", "spec": ".do/app-verikora.yaml", "team": "krizaka-prod" },
+    { "app": "verikora-coming-soon", "repo": "krizaka/verikora", "spec": "deploy/digitalocean/www.app.yaml", "team": "krizaka-prod" },
     { "app": "folioviv-coming-soon", "repo": "krizaka/krizaka-coming-soon", "spec": ".do/app-folioviv.yaml", "team": "krizaka-prod" },
-    { "app": "sovkora-coming-soon", "repo": "krizaka/krizaka-coming-soon", "spec": ".do/app-sovkora.yaml", "team": "krizaka-prod" }
+    { "app": "sovkora-coming-soon", "repo": "krizaka/sovkora", "spec": "infra/deploy/sovkora-www.app.yaml", "team": "krizaka-prod" }
   ]
 }
