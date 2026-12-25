@@ -180,7 +180,8 @@ function sparsePaths(block) {
   const depth = (line) => line.length - line.trimStart().length;
   const rest = block.slice(at + 1);
   const end = rest.findIndex((line) => depth(line) <= depth(block[at]));
-  const rows = inline && inline !== "|" ? [inline] : rest.slice(0, end < 0 ? rest.length : end);
+  const nested = end < 0 ? rest : rest.slice(0, end);
+  const rows = inline && inline !== "|" ? [inline] : nested;
   const paths = rows.map((row) => row.trim().replace(/^\/|\/$/g, ""));
   return paths.some((path) => /[*?[!]/.test(path)) ? [ANY_FILE] : paths;
 }
@@ -333,6 +334,14 @@ export function fetchPinState({ repo, branch, run = sh }) {
   return { prs, headDates };
 }
 
+/** What the log adds about the pin pull requests closed (or that would be). */
+function closedNote(numbers, dry) {
+  if (!numbers.length) return "";
+  const verb = dry ? "would close" : "closed";
+  const list = numbers.map((n) => "#" + n).join(", ");
+  return ` — ${verb} ${list}`;
+}
+
 /** One repository: judge the move, close what became useless, else move the pins and publish the pull request. */
 function propagateRepo({ repo, dir, sha, source, label, branch, today, dry }) {
   const state = fetchPinState({ repo, branch });
@@ -340,8 +349,7 @@ function propagateRepo({ repo, dir, sha, source, label, branch, today, dry }) {
   const move = readPinMove(dir, sha, source);
   if (!move.open) {
     const closed = closeUselessPinPrs({ repo, prs: state.prs, branch, label, reason: move.reason, dry });
-    const said = closed.length ? ` — ${dry ? "would close" : "closed"} ${closed.map((n) => `#${n}`).join(", ")}` : "";
-    console.log(`${repo}: left alone — ${move.reason}${said}`);
+    console.log(`${repo}: left alone — ${move.reason}${closedNote(closed, dry)}`);
     return;
   }
   const decision = pinPrDecision({ ...state, branch, label, today });
