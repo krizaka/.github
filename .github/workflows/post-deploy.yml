@@ -83,6 +83,7 @@ jobs:
           VERSION_URL: ${{ inputs.version-url }}
           EXPECT: ${{ inputs.expect }}
           TIMEOUT: ${{ inputs.timeout-minutes }}
+        shell: bash
         run: node tools/scripts/post-deploy.mjs wait --version-url "${VERSION_URL}" --expect "${EXPECT}" --timeout-min "${TIMEOUT}" 2>&1 | tee deploy.log
 
       - name: What the engines were last told

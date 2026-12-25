@@ -37,4 +37,5 @@ jobs:
         with:
           node-version: 22
       - name: List repositories outside the standard
+        shell: bash
         run: node scripts/repository-names.mjs | tee -a "$GITHUB_STEP_SUMMARY"
