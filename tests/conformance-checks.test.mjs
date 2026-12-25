@@ -103,16 +103,15 @@ test("bird-literal: a content bird in an allowed data file passes, elsewhere it 
   assert.match(red.why, /Home\.tsx:1/);
 });
 
-test("sites: the repos of the company and open-source family, plus the repos of the coming-soon apps", () => {
+test("sites: the repos of the company and open-source family, a coming-soon app adds none", () => {
   const org = `const FAMILY_ROWS: FamilyRow[] = [
   ["krizaka", "Krizaka", "Krizaka", "krizaka", "released", "https://www.krizaka.com", gh("krizaka-com")],
   ["sovkora", "Sovkora", "Sovkora", "products", "development", "https://www.sovkora.com", gh("sovkora")],
   ["ts", "Krizaka TypeScript", "TypeScript", "open-source", "development", "https://ts.krizaka.com", gh("krizaka-ts")],
   ["github", "GitHub", "GitHub", "github", "released", GITHUB, null],
 ];`;
-  const apps = { apps: [{ app: "krizaka-com", repo: "krizaka/krizaka-com" }, { app: "krizaka-ts-site", repo: "krizaka/krizaka-ts" }, { app: "verikora-coming-soon", repo: "krizaka/krizaka-coming-soon" }, { app: "sovkora-dev", repo: "krizaka/sovkora" }] };
-  assert.deepEqual(sitesOf(org, apps), ["krizaka-com", "krizaka-coming-soon", "krizaka-ts"]);
-  assert.throws(() => sitesOf("nothing", apps), /FAMILY_ROWS/);
+  assert.deepEqual(sitesOf(org), ["krizaka-com", "krizaka-ts"]);
+  assert.throws(() => sitesOf("nothing"), /FAMILY_ROWS/);
 });
 
 test("the three site rules are in the registry and valid", () => {

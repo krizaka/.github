@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { KINDS, buildRegistry, drift, kindOf, ownerOf, parseStandard, serialize } from "../scripts/gen-repos.mjs";
 import { isValidRepositoryName } from "../scripts/repository-names.mjs";
+import { doorsOf, scopeOf } from "../scripts/conformance-registry.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const { repositories } = JSON.parse(read("repos.json"));
@@ -37,6 +38,19 @@ test("one row per repository of the standard, sorted, with the registry's fields
 test("deploy targets are deploy/apps.json's, each on its repository", () => {
   const targets = repositories.flatMap((row) => row.deploy.map((app) => `krizaka/${row.name}:${app}`)).sort();
   assert.deepEqual(targets, apps.apps.map((app) => `${app.repo}:${app.app}`).sort());
+});
+
+test("the coming-soon apps of verikora and sovkora build from their product repositories (krizaka-internal#7954)", () => {
+  const target = (name) => apps.apps.find((app) => app.app === name);
+  const prod = { team: "krizaka-prod" };
+  assert.deepEqual(target("verikora-coming-soon"), { app: "verikora-coming-soon", repo: "krizaka/verikora", spec: "deploy/digitalocean/www.app.yaml", ...prod });
+  assert.deepEqual(target("sovkora-coming-soon"), { app: "sovkora-coming-soon", repo: "krizaka/sovkora", spec: "infra/deploy/sovkora-www.app.yaml", ...prod });
+});
+
+test("krizaka-coming-soon is out of the conformance matrix before it is archived (krizaka-internal#7954)", () => {
+  assert.ok(scopeOf(repositories).paused.some((row) => row.name === "krizaka-coming-soon"));
+  // Still reached by the conformance token until the archive: its org secret grant is live, and the scope check must read it.
+  assert.ok(doorsOf(repositories).some((row) => row.name === "krizaka-coming-soon"));
 });
 
 test("kind: root files first, then topics, then the role", () => {
