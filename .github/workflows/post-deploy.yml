@@ -47,7 +47,7 @@ on:
     secrets:
       RELEASE_APP_PRIVATE_KEY:
         description: "The org app key that files the failure in krizaka-internal."
-        required: false
+        required: true
 
 permissions:
   contents: read
