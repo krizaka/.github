@@ -28,7 +28,7 @@ Each product stands on its own; each proves one skill. Claims are cheap — ever
 <table>
 <tr><td valign="top" width="64"><picture><source media="(prefers-color-scheme: dark)" srcset="https://krizaka-assets.b-cdn.net/brand/sovkora/mark-dark.svg?v=006736363e"><img src="https://krizaka-assets.b-cdn.net/brand/sovkora/mark-light.svg?v=0879d7b5b1" alt="Sovkora" width="48"></picture></td><td valign="top">
 
-**Sovkora** · The engine &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>Every request crosses a deterministic pipeline to the best local model: your documents, your models, your network — nothing leaves.<br>[Repository](https://github.com/krizaka/sovkora) · [![Dev: up 1.0.0+8fdc45c](https://img.shields.io/badge/dev-up_%C2%B7_1.0.0%2B8fdc45c-brightgreen)](https://dev.sovkora.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
+**Sovkora** · The engine &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>Every request crosses a deterministic pipeline to the best local model: your documents, your models, your network — nothing leaves.<br>[Repository](https://github.com/krizaka/sovkora) · [![Dev: up 1.0.0+9861d6a](https://img.shields.io/badge/dev-up_%C2%B7_1.0.0%2B9861d6a-brightgreen)](https://dev.sovkora.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
 
 <details><summary>Components (16): clients, backend-for-frontend, services, workers · green is the latest, orange has a newer one</summary>
 
@@ -132,7 +132,7 @@ Each product stands on its own; each proves one skill. Claims are cheap — ever
 </td></tr>
 <tr><td valign="top" width="64"><picture><source media="(prefers-color-scheme: dark)" srcset="https://krizaka-assets.b-cdn.net/brand/folioviv/mark-dark.svg?v=ae236619f9"><img src="https://krizaka-assets.b-cdn.net/brand/folioviv/mark-light.svg?v=a4a54e6be3" alt="Folioviv" width="48"></picture></td><td valign="top">
 
-**Folioviv** · Running a shop, for less &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>Bookings, bilingual invoices with GST and QST to the cent and a ledger the database keeps balanced, for independent Québec shops; the GST/QST return is prepared, and the merchant files it.<br>[Repository](https://github.com/krizaka/folioviv) · [![Dev: up 0.1.0+68b09a3](https://img.shields.io/badge/dev-up_%C2%B7_0.1.0%2B68b09a3-brightgreen)](https://dev.folioviv.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
+**Folioviv** · Running a shop, for less &nbsp;<sup>In development</sup> · <sup>sign-up closed</sup><br>Bookings, bilingual invoices with GST and QST to the cent and a ledger the database keeps balanced, for independent Québec shops; the GST/QST return is prepared, and the merchant files it.<br>[Repository](https://github.com/krizaka/folioviv) · [![Dev: up 0.1.0+0741871](https://img.shields.io/badge/dev-up_%C2%B7_0.1.0%2B0741871-brightgreen)](https://dev.folioviv.com) · ![Prod: not open yet](https://img.shields.io/badge/prod-not_open_yet-lightgrey)
 
 <details><summary>Components (5): clients, backend-for-frontend, services, workers · green is the latest, orange has a newer one</summary>
 
