@@ -9,8 +9,9 @@ import { dirname, join } from "node:path";
 import test, { after, before } from "node:test";
 import { mergedMetadata, publishedVersions } from "./metadata.mjs";
 import { awsStore, targetOf } from "./object-store.mjs";
-import { publish } from "./publish.mjs";
+import { anonymousDownload, publish } from "./publish.mjs";
 import { signatureCheck } from "./signature.mjs";
+import { pomVersion } from "./staged-release.mjs";
 
 const VERSION = "0.20.0";
 const BOM = "com/krizaka/krizaka-bom";
@@ -39,10 +40,11 @@ function throwawayKey(name) {
   };
 }
 
-function stagePom(dir, module, version = VERSION) {
+/** The staged POM of `module`; `written` is the version its text says, in its own element or its parent's. */
+function stagePom(dir, module, version = VERSION, written = `<version>${version}</version>`) {
   const file = join(dir, module, version, `${module.split("/").at(-1)}-${version}.pom`);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `<project>${module} ${version}</project>\n`);
+  writeFileSync(file, `<project><artifactId>${module.split("/").at(-1)}</artifactId>${written}</project>\n`);
   return file;
 }
 
@@ -155,7 +157,7 @@ test("a repository that cannot be read stops the release: an error is never an e
 });
 
 test("a staged file of another version or another group stops the release, and so does an empty stage", async () => {
-  for (const [module, version, expected] of [[BOM, "0.20.0-SNAPSHOT", /another version than 0\.20\.0/], ["org/other/thing", VERSION, /outside com\.krizaka/]]) {
+  for (const [module, version, expected] of [[BOM, "0.19.9", /another version than 0\.20\.0/], ["org/other/thing", VERSION, /outside com\.krizaka/]]) {
     const stage = staged();
     ourKey.sign(stagePom(stage, module, version));
     const store = memoryStore();
@@ -163,6 +165,104 @@ test("a staged file of another version or another group stops the release, and s
     assert.deepEqual(store.writes, []);
   }
   await assert.rejects(release(mkdtempSync(join(root, "empty-")), memoryStore()), /nothing is staged/);
+});
+
+test("a snapshot is refused: the repository holds releases only", async () => {
+  const stage = mkdtempSync(join(root, "snapshot-"));
+  ourKey.sign(stagePom(stage, BOM, "0.20.0-SNAPSHOT"));
+  const store = memoryStore();
+  await assert.rejects(release(stage, store, { version: "0.20.0-SNAPSHOT" }), /0\.20\.0-SNAPSHOT is a snapshot/);
+  assert.deepEqual(store.writes, []);
+});
+
+test("the signed files of an older version are refused under a new number", async () => {
+  for (const written of ["<version>0.19.9</version>", "<parent><version>0.19.9</version></parent>", ""]) {
+    const stage = staged();
+    ourKey.sign(stagePom(stage, BOM, VERSION, written));
+    const store = memoryStore();
+    await assert.rejects(release(stage, store), /its POM says (0\.19\.9|no version): .*krizaka-bom-0\.20\.0\.pom/);
+    assert.deepEqual(store.writes, []);
+  }
+});
+
+test("a module staged without its POM is refused", async () => {
+  const stage = staged();
+  const jar = join(stage, BOM, VERSION, `krizaka-bom-${VERSION}.jar`);
+  cpSync(join(stage, BOM, VERSION, `krizaka-bom-${VERSION}.pom`), jar);
+  ourKey.sign(jar);
+  rmSync(join(stage, BOM, VERSION, `krizaka-bom-${VERSION}.pom`));
+  const store = memoryStore();
+  await assert.rejects(release(stage, store), /no POM: com\/krizaka\/krizaka-bom/);
+  assert.deepEqual(store.writes, []);
+});
+
+test("the version of a POM is its own, else its parent's, never a dependency's", () => {
+  const dependency = "<dependencies><dependency><version>9.9.9</version></dependency></dependencies>";
+  assert.equal(pomVersion(`<?xml version="1.0"?><!-- <version>8.8.8</version> --><project xmlns="x">${dependency}<parent><version>1.0.0</version><relativePath/></parent><version> 2.0.0 </version></project>`), "2.0.0");
+  assert.equal(pomVersion(`<project>${dependency}<parent><version>1.0.0</version></parent></project>`), "1.0.0");
+  assert.equal(pomVersion(`<project>${dependency}</project>`), undefined);
+});
+
+test("the stage is read the same with a slash at its end", async () => {
+  const store = memoryStore();
+  await release(`${staged()}/`, store);
+  assert.ok(store.kept.has(`${BOM}/${VERSION}/krizaka-bom-${VERSION}.pom`));
+});
+
+test("after a release that stopped halfway, the next patch version is published; the stopped one is refused and stays unannounced", async () => {
+  const store = memoryStore();
+  await assert.rejects(release(staged(), store, { download: async () => null }), /0\.20\.0 is used up: release the next patch version/);
+  await assert.rejects(release(staged(), store), /already has 0\.20\.0/);
+  const next = mkdtempSync(join(root, "next-"));
+  for (const module of [BOM, PARENT]) ourKey.sign(stagePom(next, module, "0.20.1"));
+  await release(next, store, { version: "0.20.1" });
+  assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.20.1"]);
+});
+
+test("after an announcement that failed for one module, the next patch version is announced for every module", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async (dir, files) => {
+    if (files[0] === `${PARENT}/maven-metadata.xml`) throw new Error("the announcement failed");
+    return upload(dir, files);
+  };
+  await assert.rejects(release(staged(), store), /the announcement failed\n0\.20\.0 is used up/);
+  store.upload = upload;
+  const next = mkdtempSync(join(root, "next-"));
+  for (const module of [BOM, PARENT]) ourKey.sign(stagePom(next, module, "0.20.1"));
+  await release(next, store, { version: "0.20.1" });
+  for (const module of [BOM, PARENT]) assert.equal(publishedVersions(store.kept.get(`${module}/maven-metadata.xml`).toString()).at(-1), "0.20.1");
+});
+
+/** A server that gives `answers` in turn: a status, or an error thrown by the network. */
+function answering(...answers) {
+  const pauses = [];
+  let asked = 0;
+  const get = async () => {
+    const answer = answers[Math.min(asked, answers.length - 1)];
+    asked += 1;
+    if (answer instanceof Error) throw answer;
+    return new Response(answer === 200 ? "the bytes" : "", { status: answer });
+  };
+  return { get, pause: async (ms) => { pauses.push(ms); }, pauses, asked: () => asked };
+}
+
+test("the anonymous download tries again after a network error, a 429 and a 5xx", async () => {
+  const server = answering(new TypeError("fetch failed"), 429, 503, 200);
+  assert.equal((await anonymousDownload("https://example.invalid/a", server)).toString(), "the bytes");
+  assert.equal(server.asked(), 4);
+  assert.ok(server.pauses.every((ms, at) => at === 0 || ms > server.pauses[at - 1]));
+});
+
+test("the anonymous download stops at once on a refusal, and gives up on a server that stays down", async () => {
+  for (const status of [403, 404]) {
+    const refused = answering(status);
+    assert.equal(await anonymousDownload("https://example.invalid/a", refused), null);
+    assert.equal(refused.asked(), 1);
+  }
+  const down = answering(503);
+  await assert.rejects(anonymousDownload("https://example.invalid/a", down), /https:\/\/example\.invalid\/a: 503, after 4 tries/);
+  assert.equal(down.asked(), 4);
 });
 
 test("a file that anonymous readers do not get as it was built keeps the version out of the metadata", async () => {

@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Publishes the release Maven staged in a local folder to our artifact repository (krizaka-internal#3345, ADR JAVA-002).
 // Called by action.yml. In this order, each step stopping the next:
-//   1. every staged file is of com.krizaka, of this version, and signed by the release key;
+//   1. every staged file is of com.krizaka, of this version (its POM says it too), and signed by the release key;
 //   2. no module has this version in the repository: a version is never written over, a fix is a new version;
 //   3. the files go up, with their checksums, readable by anyone;
 //   4. each is downloaded without a key and compared with what was built;
-//   5. maven-metadata.xml announces the version. Before that, no Maven client sees it.
+//   5. maven-metadata.xml announces the version. Before that it is not announced, but a client that names the exact version
+//      can already read the files that are up.
+// A release that stops after step 3 began uses its version up, announced or not: the way forward is always the next patch
+// version, which starts again from step 1 and rewrites every maven-metadata.xml. Nothing is repaired or deleted by hand.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { mergedMetadata, publishedVersions } from "./metadata.mjs";
 import { awsStore, targetOf } from "./object-store.mjs";
@@ -16,6 +20,7 @@ import { coordinatesOf, metadataFile, readRelease, sha256, writeChecksums } from
 
 const AT_ONCE = 8;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
+const PAUSES_MS = [1_000, 5_000, 20_000];
 
 /** `work` on every item, AT_ONCE at a time; the answers in the items' order. */
 async function forEachAtOnce(items, work) {
@@ -47,7 +52,7 @@ async function compareDownloads(stage, files, download) {
     return sha256(bytes) === sha256(readFileSync(join(stage, file))) ? null : `differs from what was built: ${file}`;
   });
   const found = problems.filter(Boolean);
-  if (found.length > 0) throw new Error(`the version is not announced:\n${found.join("\n")}`);
+  if (found.length > 0) throw new Error(`the anonymous download is not what was built:\n${found.join("\n")}`);
 }
 
 function writeMetadata(stage, { module, versions }, version, now) {
@@ -56,11 +61,8 @@ function writeMetadata(stage, { module, versions }, version, now) {
   return [file, ...writeChecksums(stage, file)];
 }
 
-export async function publish({ stage, version, store, download, verify, now = () => new Date(), log = console.log }) {
-  const { files, modules } = readRelease({ stage, version, verify });
-  const announced = await announcedVersions(store, modules, version);
-  log(`${version}: ${modules.length} modules, ${files.length} signed files, none of them published yet`);
-
+/** Uploads the release, compares it with what an anonymous reader gets, then announces it. */
+async function uploadAndAnnounce({ stage, version, files, announced, store, download, now, log }) {
   const uploads = files.flatMap((file) => [file, `${file}.asc`, ...writeChecksums(stage, file)]);
   await forEachAtOnce(uploads, (file) => store.upload(stage, [file]));
   await compareDownloads(stage, uploads, download);
@@ -69,13 +71,39 @@ export async function publish({ stage, version, store, download, verify, now = (
   const metadata = announced.map((module) => writeMetadata(stage, module, version, now()));
   await forEachAtOnce(metadata, (ofOneModule) => store.upload(stage, ofOneModule));
   await compareDownloads(stage, metadata.flat(), download);
+}
+
+export async function publish({ stage, version, store, download, verify, now = () => new Date(), log = console.log }) {
+  const { files, modules } = readRelease({ stage, version, verify });
+  const announced = await announcedVersions(store, modules, version);
+  log(`${version}: ${modules.length} modules, ${files.length} signed files, none of them published yet`);
+  try {
+    await uploadAndAnnounce({ stage, version, files, announced, store, download, now, log });
+  } catch (error) {
+    throw new Error(`${error.message}\n${version} is used up: release the next patch version`, { cause: error });
+  }
   log(`${version} is published`);
 }
 
-/** The bytes at `url`, or null when an anonymous reader is refused. */
-export async function anonymousDownload(url) {
-  const answer = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-  return answer.ok ? Buffer.from(await answer.arrayBuffer()) : null;
+/** One try: { bytes }, null inside when an anonymous reader is refused; or { failure }, which another try may not meet. */
+async function tryDownload(url, get) {
+  try {
+    const answer = await get(url, { cache: "no-store", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    if (answer.status === 429 || answer.status >= 500) return { failure: answer.status };
+    return { bytes: answer.ok ? Buffer.from(await answer.arrayBuffer()) : null };
+  } catch (error) {
+    return { failure: error.message };
+  }
+}
+
+/** The bytes at `url`, or null when an anonymous reader is refused. A network error, a 429 or a 5xx is tried again. */
+export async function anonymousDownload(url, { get = fetch, pause = sleep } = {}) {
+  for (const wait of [...PAUSES_MS, null]) {
+    const { bytes, failure } = await tryDownload(url, get);
+    if (failure === undefined) return bytes;
+    if (wait === null) throw new Error(`${url}: ${failure}, after ${PAUSES_MS.length + 1} tries`);
+    await pause(wait);
+  }
 }
 
 async function main(env) {

@@ -2,6 +2,13 @@
 # release key, never over an existing version, readable by anyone, announced last. publish.mjs says the order and the refusals.
 # Called by .github/workflows/maven.yml (`registry: artifact-repository`), in a job that runs no Maven: the publish key never
 # meets a build plugin.
+#
+# The caller runs one release at a time: every job that uses this action sits in one concurrency group shared by all versions,
+# with `cancel-in-progress: false`. The store has no lock, so two runs at the same moment could both find a version free and
+# write over each other, or drop a version from maven-metadata.xml.
+#
+# After a release that stopped halfway, or whose announcement failed: release the next patch version. The stopped version is
+# used up, and a rerun is refused. There is nothing to repair or delete.
 name: artifact-repository
 description: Publish a signed Maven release to our artifact repository; refuse one that is unsigned or already there.
 author: Krizaka
