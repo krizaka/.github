@@ -26,3 +26,17 @@ test("cdn-purge: POSTs the Bunny purge with the key as AccessKey, and counts fai
 test("cdn-purge: without a key a real run fails closed", async () => {
   await assert.rejects(purgeAll([`${Z}/org/v1/org.json`], { fetchImpl: () => assert.fail("no call") }), /MEDIA_ACCOUNT_API_KEY/);
 });
+const answers = (...list) => async () => list.shift();
+const refused = (after) => ({ ok: false, status: 429, headers: new Headers(after ? { "retry-after": after } : {}) });
+test("cdn-purge: a 429 waits as long as Bunny asks, then the same URL is tried again", async () => {
+  const waits = [];
+  const r = await purgeAll([`${Z}/brand/manifest.json`], { key: "k", fetchImpl: answers(refused("7"), refused(), { ok: true }), wait: async (ms) => waits.push(ms), log: () => {} });
+  assert.deepEqual(waits, [7000, 2000]);
+  assert.deepEqual(r, { purged: 1, skipped: 0, failed: 0 });
+});
+test("cdn-purge: a 429 that never ends is a failure after five tries, and a wait is never over a minute", async () => {
+  const waits = [];
+  const r = await purgeAll([`${Z}/brand/manifest.json`], { key: "k", fetchImpl: async () => refused("86400"), wait: async (ms) => waits.push(ms), log: () => {} });
+  assert.deepEqual(waits, [60000, 60000, 60000, 60000]);
+  assert.deepEqual(r, { purged: 0, skipped: 0, failed: 1 });
+});
