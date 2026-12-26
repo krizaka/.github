@@ -340,6 +340,15 @@ describe("bump --with-latest", () => {
     assert.equal(breaking.outputs.major, "true");
   });
 
+  it("a major takes its packages out of the open wave: the breaking leg carries them, the wave has nothing left (krizaka-internal#8356)", async () => {
+    const input = { dependencies: { "@krizaka/config": "^0.30.0", "@krizaka/org": "^1.14.0" }, packages: {}, readLatest: async () => "2.0.0", readFamily: async () => ({ family: "krizaka-ts" }) };
+    const wave = await bump({ ...input, flags: ["--with-latest", "--scope=wave"] });
+    assert.deepEqual([wave.outputs.changed, wave.outputs.complete], ["false", "true"], "the workflow then closes the wave's pull request");
+    const breaking = await bump({ ...input, flags: ["--with-latest", "--scope=breaking"] });
+    assert.equal(breaking.outputs.title, "chore(deps): breaking krizaka-ts 2.0.0");
+    assert.equal(breaking.outputs.details, "@krizaka/config ^0.30.0 -> 2.0.0; @krizaka/org ^1.14.0 -> 2.0.0");
+  });
+
   it("with latest, an unreadable latest keeps the payload's version and marks the run incomplete", async () => {
     const input = {
       dependencies: { "@krizaka/ui": "^5.10.0", "@krizaka/query": "^1.1.0", "@krizaka/auth": "^0.15.0" },
@@ -731,12 +740,13 @@ describe("one standing pull request per leg", () => {
     assert.deepEqual(github.closed(), []);
   });
 
-  it("a leg main has caught up with closes its pull requests, never on an incomplete read", () => {
+  it("a leg with nothing left closes its pull requests and says why, never on an incomplete read", () => {
     const open = [openPr(4, "deps/krizaka"), openPr(5, "deps/krizaka-dd9c4f61"), openPr(7, "deps/krizaka-breaking"), openPr(9, "feat/x")];
     const github = fakeRepository(open);
     close(github);
     assert.deepEqual(github.closed(), [4, 5]);
     assert.deepEqual(github.deleted(), ["deps/krizaka", "deps/krizaka-dd9c4f61"]);
+    assert.match(github.said("breaking pull request")[0], /main has these versions, or a breaking release replaced them/);
     const down = fakeRepository(open);
     close(down, { complete: false });
     assert.deepEqual(down.calls, []);

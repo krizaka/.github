@@ -437,14 +437,14 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
   log(url);
 }
 
-/** Closes the leg's pull requests: main has every version. A branch that holds work stays. Nothing on an incomplete read of npm. */
+/** Closes the leg's pull requests: main has every version, or a breaking release took their packages to the other leg. A branch that holds work stays. Nothing on an incomplete read of npm. */
 export function closeLeg({ repo, scope, base, complete, run = runProgram, log = console.log }) {
   const { branch, hashed } = legOf(scope);
   if (!complete) {
     log(`${branch}: npm's latest was not read for every package, nothing closed`);
     return;
   }
-  const comment = "main already has these versions: nothing left to bump (krizaka-internal#3396).";
+  const comment = "Nothing left to bump here: main has these versions, or a breaking release replaced them and its own breaking pull request carries it (krizaka-internal#3396).";
   for (const pr of ownPullRequests({ repo, run }).filter(({ head }) => head === branch || hashed.test(head))) {
     closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run, log });
     log(`${branch}: #${pr.number} is now closed`);
