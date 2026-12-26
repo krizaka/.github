@@ -78,7 +78,7 @@ export function lateSince(have, { version, times, changed = () => true }, now) {
   const graceOf = (v) => (isNewerMajor(v) ? MAJOR_GRACE_DAYS : GRACE_DAYS);
   if (missed.length === 0) return lateFor([], times, graceOf(version), now);
   const legs = [...Map.groupBy(missed, graceOf)].map(([grace, versions]) => lateFor(versions, times, grace, now));
-  return legs.sort((a, b) => b.days - b.grace - (a.days - a.grace))[0];
+  return legs.toSorted((a, b) => b.days - b.grace - (a.days - a.grace))[0];
 }
 
 /** The Java pins behind `release` (latestJava: `{ version, times }`, or null when it was not read). */
