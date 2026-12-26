@@ -129,7 +129,7 @@ function replaceBlock(page, name, body) {
 }
 
 /** The text a person wrote around the blocks, without its link addresses. */
-const handWritten = (page) => BLOCKS.reduce((text, name) => replaceBlock(text, name, ""), page).replaceAll(/\]\([^)]*\)|<[^>]*>/g, " ");
+const handWritten = (page) => BLOCKS.reduce((text, name) => replaceBlock(text, name, ""), page).replaceAll(/\]\([^()]*\)|<[^<>]*>/g, " ");
 
 /** The page as it should be, from the page as it is: its hand-written part is kept, and checked. */
 export function renderPage(page, sources) {

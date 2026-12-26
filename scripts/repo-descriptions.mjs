@@ -23,7 +23,8 @@ export function descriptionDrift(family, live) {
     .filter((d) => d.live !== d.wanted);
 }
 
-const shellQuoted = (text) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
+const QUOTE_IN_SHELL = String.raw`'\''`;
+const shellQuoted = (text) => `'${text.replaceAll("'", QUOTE_IN_SHELL)}'`;
 
 export const commandFor = (organization, { repo, wanted }) => `gh api -X PATCH repos/${organization}/${repo} --silent -f description=${shellQuoted(wanted)}`;
 
