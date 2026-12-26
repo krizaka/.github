@@ -34,10 +34,10 @@ export function envBadges(data, member) {
   const devHost = data.products[member.id]?.dev.host;
   const devSite = member.urls.dev ?? (devHost && `https://${devHost}`);
   if (devSite) badges.push(badge("dev", shield("badge/dynamic/json", { url: `${devSite}${data.healthPath}`, query: "$['status','version']", label: "dev", color: BLUE }), devSite));
-  // Before a product opens, a prod host without health is not an outage (ADR-022).
-  const closed = member.status === "development" ? { down_message: "not open yet", down_color: "lightgrey" } : {};
+  // Before a product opens, its site answers and the product is closed, whether its server runs already or not (ADR-022).
   const { site } = member.urls;
-  badges.push(badge("prod", shield("website", { url: `${site}${data.healthPath}`, label: "prod", up_message: "up", up_color: BLUE, ...closed }), site));
+  const prod = member.status === "development" ? { url: site, up_message: "not open yet", up_color: "lightgrey" } : { url: `${site}${data.healthPath}`, up_message: "up", up_color: BLUE };
+  badges.push(badge("prod", shield("website", { ...prod, label: "prod" }), site));
   return badges;
 }
 

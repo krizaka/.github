@@ -47,17 +47,18 @@ test("versions and health states are badges read live from their source, never w
   for (const url of badges) assert.doesNotMatch(url, /img\.shields\.io\/badge\/(?!dynamic\/)/, "a static badge states a fact that changes");
   for (const { id, urls } of PRODUCTS) {
     assert.ok(badges.some((url) => url.includes(`dynamic/json?url=https://${data.products[id].dev.host}/api/healthz&query=$['status','version']`)), id);
-    assert.ok(badges.some((url) => url.includes(`/website?url=${urls.site}/api/healthz`)), id);
+    assert.ok(badges.some((url) => url.includes(`/website?url=${urls.site}&up_message=not open yet`)), id);
   }
   const libraries = badgesOf(renderLibraries(sourcesOf())).join("\n");
   assert.match(libraries, /img\.shields\.io\/npm\/v\/@krizaka\/ui\?/);
   assert.ok(libraries.includes("maven-metadata/v?metadataUrl=https://repo1.maven.org/maven2/com/krizaka/krizaka-bom/maven-metadata.xml"));
 });
 
-test("a prod host that does not answer reads « not open yet » in grey while the product is in development, « down » once it is opened", () => {
+test("every product in development says the same of its prod, « not open yet », whether its server runs or not; an opened one shows its health", () => {
   const prodOf = (member) => badgesOf(envBadges(data, member).at(-1))[0];
-  assert.match(prodOf(PRODUCTS[0]), /down_message=not open yet&down_color=lightgrey/);
-  assert.doesNotMatch(prodOf({ ...PRODUCTS[0], status: "released" }), /not open yet|down_color/);
+  for (const product of PRODUCTS) assert.ok(prodOf(product).includes(`url=${product.urls.site}&up_message=not open yet&up_color=lightgrey`), product.id);
+  const opened = prodOf({ ...PRODUCTS[0], status: "released" });
+  assert.ok(opened.includes(`url=${PRODUCTS[0].urls.site}/api/healthz&up_message=up`));
 });
 
 test("the quality gate badge is shown for the repositories SonarCloud follows, and only for them", () => {
