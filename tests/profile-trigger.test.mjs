@@ -25,7 +25,7 @@ function sources() {
 
 test("a merge on main that changes the generators or their data runs the workflow", () => {
   assert.match(push, /^ {4}branches: \[main\]$/m);
-  const needed = [...sources(), "profile/products.json", "profile/quality.json", "repos.json"];
+  const needed = [...sources(), "profile/products.json", "docs/standards/rules.json", "repos.json"];
   assert.deepEqual([...paths].sort(), needed.sort());
 });
 

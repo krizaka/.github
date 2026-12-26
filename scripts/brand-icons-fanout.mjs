@@ -3,7 +3,7 @@
 // once). When krizaka-ui's `export-brand` publishes the brand files, it sends the event `brand-changed` here; this script then
 // runs each repository's own `sync-brand-icons.mjs` and opens ONE pull request per repository whose committed icons drifted,
 // with auto-merge on. In the same pull request, the marks of the repository's README.md files get the version krizaka-ui declares
-// (krizaka-internal#8237); a repository without a sync script has no icons to compare, only its READMEs.
+// (krizaka-internal#8237), and the head of a product's or a library's README the family's sentence (krizaka-internal#8326); a repository without a sync script has no icons to compare, only its READMEs.
 //
 // The marks change in place on the media CDN, which keeps one copy per encoding for 30 days: the workflow first purges
 // `--purge-list` (actions/cdn-purge), then this script reads the manifest in every encoding and compares nothing while they
@@ -20,9 +20,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { fetchDeclaration } from "./product-readme.mjs";
+import { fetchDeclaration, fetchFamily, withSentence } from "./product-readme.mjs";
 import { pushArgs } from "./propagate-pins.mjs";
-import { withMarkVersions } from "./readme-variants.mjs";
+import { UNREAD_SENTENCE, sentenceOf, withMarkVersions } from "./readme-variants.mjs";
 
 const CDN = "https://krizaka-assets.b-cdn.net";
 const MANIFEST = `${CDN}/brand/manifest.json`;
@@ -78,7 +78,7 @@ export function pullRequestOf(repo, branch) {
   const mergeArgs = ["pr", "merge", "--auto", "-R", `krizaka/${repo}`, branch];
   return {
     title: "chore(brand): the icons and the README marks follow the brand",
-    body: "Re-synced by krizaka/.github `scripts/brand-icons-fanout.mjs` after a brand export of krizaka-ui (event `brand-changed`), so the `brand-icons` guard never goes red on an unrelated change and the README shows the current mark (its `?v=` is the one krizaka-ui declares).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+    body: "Re-synced by krizaka/.github `scripts/brand-icons-fanout.mjs` after a brand export of krizaka-ui (event `brand-changed`), so the `brand-icons` guard never goes red on an unrelated change and the README shows the current mark (its `?v=` is the one krizaka-ui declares) and the family's sentence.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
     mergeArgs,
     squashArgs: [...mergeArgs, "--squash"],
   };
@@ -94,11 +94,17 @@ function refuseUnpurged(path, run) {
   if (missing.length) throw new Error(`not purged, add to SYNCED of brand-icons-fanout.mjs: ${missing.join(" ")}`);
 }
 
-/** The declared version in every mark a README.md of the repository shows; a file that already has it is not written. */
-function refreshReadmes(dir, files, declaration) {
+/** The family's sentence for a product or a library, else null: another repository's sentence is its role, which its own check compares. */
+export function movingSentence(repo, productsData, family) {
+  return sentenceOf({ name: repo }, productsData) === UNREAD_SENTENCE ? sentenceOf({ name: repo }, productsData, family) : null;
+}
+
+/** The declared version in every mark a README.md of the repository shows, and the sentence in the head of its own; a file that already has them is not written. */
+function refreshReadmes(dir, files, { declaration, sentence }) {
   for (const path of files.filter((file) => basename(file) === "README.md").map((file) => join(dir, file))) {
     const text = readFileSync(path, "utf8");
-    const next = withMarkVersions(text, declaration);
+    const marked = withMarkVersions(text, declaration);
+    const next = sentence && path === join(dir, "README.md") ? withSentence(marked, sentence) : marked;
     if (next !== text) writeFileSync(path, next);
   }
 }
@@ -108,13 +114,13 @@ function syncIcons(dir, script, run) {
   run("node", [script], dir);
 }
 
-export function syncOne(repo, work, { dry = false, declaration, run = sh }) {
+export function syncOne(repo, work, { dry = false, declaration, sentence = null, run = sh }) {
   const dir = join(work, repo);
   run("gh", ["repo", "clone", `krizaka/${repo}`, dir, "--", "--depth=1", "--quiet"]);
   const files = run("git", ["ls-files"], dir).split("\n");
   const script = syncScriptOf(files);
   if (script) syncIcons(dir, script, run);
-  refreshReadmes(dir, files, declaration);
+  refreshReadmes(dir, files, { declaration, sentence });
   const changed = run("git", ["status", "--porcelain"], dir).split("\n").filter(Boolean);
   if (!changed.length) return `${repo}: in sync`;
   if (dry) return `${repo}: DRIFT (${changed.length} files)`;
@@ -175,9 +181,11 @@ async function main(argv) {
   const repos = list.split(",").filter((r) => r && r !== ".github");
   const work = values.work ?? mkdtempSync(join(tmpdir(), "brand-"));
   const declaration = await fetchDeclaration();
+  const family = await fetchFamily();
+  const productsData = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
   const sync = (repo) => {
     try {
-      return syncOne(repo, work, { dry, declaration });
+      return syncOne(repo, work, { dry, declaration, sentence: movingSentence(repo, productsData, family) });
     } finally {
       rmSync(join(work, repo), { recursive: true, force: true });
     }

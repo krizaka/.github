@@ -38,7 +38,7 @@ The closed set of variants and the mapping from `repos.json`'s `kind` live in on
 ## Where each input comes from
 
 - **Repository set**: [repos.json](../../repos.json) entries with `archived: false` only. Never hard-coded.
-- **Product metadata**: name, know-how, promise (`proof`), status, optional `colour` (hex, defaults to `3e76a8`) and optional
+- **Product metadata**: name, know-how, status, optional `colour` (hex, defaults to `3e76a8`) and optional
   `priorApache` note come from [profile/products.json](../../profile/products.json). A status absent from `statuses` is refused.
 - **Marks**: `https://krizaka-assets.b-cdn.net/brand/<brand>/mark-{light,dark}.svg?v=<hash>`. The hash is the one declared by
   krizaka-ui in [tools/brand-marks.json](https://github.com/krizaka/krizaka-ui/blob/main/tools/brand-marks.json), read when the
@@ -71,10 +71,20 @@ node scripts/product-readme.mjs --repo verikora --print    # print the blocks, w
 
 `--check` and the conformance rule ignore the version of a mark (`?v=`) and read no network: they run in every repository, and a new
 mark is not a drift of the README that shows it. The rewrite puts the new version in. The Org profile workflow
-(`.github/workflows/profile.yml`) does it for this repository's README and its two profile pages, every day, on `brand-changed` and on a
+(`.github/workflows/profile.yml`) does it for this repository's README and the org profile, every day, on `brand-changed` and on a
 merge that changes its generators or their data;
 in every other active repository, the brand fan-out (`scripts/brand-icons-fanout.mjs`, same moments) opens the pull request, for a
 generated head and a hand-written one alike.
+
+## One sentence per product and library
+
+A product's or a library's sentence is its line in the family table (`packages/org/src/family.ts` of krizaka-ts, published as
+[org.json](https://krizaka-assets.b-cdn.net/org/v1/org.json)): the sites' footers and krizaka.com's home read the same one. Any other
+repository's is its role in [repositories.md](repositories.md) (`sentenceOf` in `scripts/readme-variants.mjs`). It shows in three places:
+
+- the org profile, `profile/README.md` (`scripts/profile-readme.mjs`), rewritten by the Org profile workflow;
+- the head of the repository's README, rewritten by the brand fan-out; `--check` reads no network, so it does not compare it;
+- the GitHub description: `node scripts/repo-descriptions.mjs` prints the command for each one that differs, and runs none.
 
 Every non-archived repository calls the reusable workflow from `.github/workflows/readme.yml`, on `pull_request` **and**
 `merge_group` so the check reports in the merge queue:
