@@ -624,7 +624,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: release
-    # One release at a time: two would each write maven-metadata.xml without the other's version.
+    # One release at a time, all versions in one group: two would each write maven-metadata.xml without the other's version.
+    # GitHub keeps one waiting run per group: a third release cancels the wait of the second, whose version is then never
+    # published. The run of the second shows this job « cancelled », and nothing is lost: the next release carries its changes.
     concurrency:
       group: artifact-repository
       cancel-in-progress: false
@@ -637,7 +639,7 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/release
         run: mkdir "$STAGE" && tar -C "$STAGE" -xf "$STAGE.tar"
-      - uses: krizaka/.github/actions/artifact-repository@eaa6374b20ee2ec0595294cb37cc162cb3c7deb2 # main
+      - uses: krizaka/.github/actions/artifact-repository@c1b8c9325fccc160d7b540b65ce9719e261e1d59 # main
         with:
           stage: ${{ runner.temp }}/release
           version: ${{ needs.sign-release.outputs.version }}

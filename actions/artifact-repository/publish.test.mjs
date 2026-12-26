@@ -219,6 +219,30 @@ test("after a release that stopped halfway, the next patch version is published;
   assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.20.1"]);
 });
 
+test("a release whose very first upload is refused has written nothing: it says to run it again, not that the version is used up", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async () => { throw new Error("AccessDenied"); };
+  await assert.rejects(release(staged(), store), (error) => {
+    assert.match(error.message, /AccessDenied\nnothing was uploaded: fix the cause, then run 0\.20\.0 again/);
+    assert.doesNotMatch(error.message, /used up/);
+    return true;
+  });
+  store.upload = upload;
+  await release(staged(), store);
+});
+
+test("a release with one file up when another is refused is used up", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async (dir, files) => {
+    if (files[0].endsWith(".pom")) throw new Error("AccessDenied");
+    await new Promise((done) => { setImmediate(done); });
+    return upload(dir, files);
+  };
+  await assert.rejects(release(staged(), store), /AccessDenied\n0\.20\.0 is used up/);
+});
+
 test("after an announcement that failed for one module, the next patch version is announced for every module", async () => {
   const store = memoryStore();
   const upload = store.upload;

@@ -45,7 +45,11 @@ export function pomVersion(xml) {
   return texts.get("project/version") ?? texts.get("project/parent/version");
 }
 
-/** Why the module's POM shows another release than `version`, or null: a file signed for an older one keeps a good signature. */
+/**
+ * Why the module's POM shows another release than `version`, or null: a file signed for an older one keeps a good signature.
+ * The limit: only the POM is read. A jar of an older release put beside a POM of this one is not seen; the stage is trusted for
+ * that, since the job that signs builds it from the release's tag.
+ */
 function pomRefusal(stage, version, module) {
   const pom = `${module}/${version}/${module.split("/").at(-1)}-${version}.pom`;
   if (!existsSync(join(stage, pom))) return `no POM: ${pom}`;

@@ -1,4 +1,4 @@
-# Publishes a release Maven staged in a folder to our artifact repository (krizaka-internal#3345, ADR JAVA-002): signed by the
+# Publishes a release Maven staged in a folder to our artifact repository (krizaka-internal#3345, ADR JAVA-003): signed by the
 # release key, never over an existing version, readable by anyone, announced last. publish.mjs says the order and the refusals.
 # Called by .github/workflows/maven.yml (`registry: artifact-repository`), in a job that runs no Maven: the publish key never
 # meets a build plugin.
@@ -7,8 +7,9 @@
 # with `cancel-in-progress: false`. The store has no lock, so two runs at the same moment could both find a version free and
 # write over each other, or drop a version from maven-metadata.xml.
 #
-# After a release that stopped halfway, or whose announcement failed: release the next patch version. The stopped version is
-# used up, and a rerun is refused. There is nothing to repair or delete.
+# After a release that stopped with a file up, or whose announcement failed: release the next patch version. The stopped version
+# is used up, and a rerun is refused. There is nothing to repair or delete. When nothing was uploaded (a refused key), the
+# error says so, and the same version runs again.
 name: artifact-repository
 description: Publish a signed Maven release to our artifact repository; refuse one that is unsigned or already there.
 author: Krizaka
