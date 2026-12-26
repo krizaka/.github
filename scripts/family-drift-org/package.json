@@ -4,6 +4,6 @@
   "private": true,
   "description": "The version of @krizaka/org the family-drift guard compares the rendered sites to (a lockfile, so the install is not ad hoc). Bump it with the org release the sites follow.",
   "dependencies": {
-    "@krizaka/org": "1.15.0"
+    "@krizaka/org": "2.0.0"
   }
 }
