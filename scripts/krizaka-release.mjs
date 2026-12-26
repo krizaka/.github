@@ -13,9 +13,9 @@
 // `<packages json>` is `{ "@krizaka/ui": "3.74.0" }` or the `publishedPackages` of changesets (`[{ name, version }]`).
 // `--scope=wave` moves patches and minors; `--scope=breaking` moves a major or a 0.x minor, for its own pull request (krizaka-internal#3396).
 // `--with-latest` moves what is late, whatever the payload names (krizaka-internal#7905): what krizaka-late.mjs finds behind in the lockfiles
-// goes, in its folder, to the highest of the payload and npm's latest; the output `complete` says whether every latest was read. Without it,
-// only the payload moves. The packages of one repository are a family (krizaka-internal#8362): npm's manifest names it, the title says it once with its
-// version, and none of it moves when npm does not give the latest version of one of them. What moves, package by package, is in the body of
+// goes, in its folder, to the last version of the major in use in the wave, and to the highest of the payload and npm's latest in the breaking leg when
+// that is another major (krizaka-internal#8421); the output `complete` says whether npm gave every version. Without it, only the payload moves. The packages of one repository are a family (krizaka-internal#8362): npm's manifest names it, the title says it once with its
+// version, and none of it moves, in either leg, when npm does not give the versions of one of them. What moves, package by package, is in the body of
 // the commit, where the robot reads it back.
 // `publish` and `close` read the workflow's environment: GITHUB_REPOSITORY, BASE, COMPLETE, and for `publish` TITLE and DETAILS.
 import { execFileSync } from "node:child_process";
@@ -23,7 +23,7 @@ import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compareVersions, rowsOf } from "./conformance-versions.mjs";
+import { compareVersions, isBreaking, rowsOf } from "./conformance-versions.mjs";
 import { detectPackageManager } from "./detect-package-manager.mjs";
 import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, namesOf, NPM, readAll } from "./krizaka-late.mjs";
 import { closePullRequest, openPullRequests, publishPinPr } from "./propagate-pins.mjs";
@@ -64,12 +64,6 @@ export function levelOf(from, to) {
   const [a, b] = [parts(from), parts(to)];
   if (b[0] !== a[0]) return "major";
   return b[1] !== a[1] ? "minor" : "patch";
-}
-
-/** Breaking: a new major, or a 0.x minor (semver's breaking digit below 1.0). It goes to its own pull request (krizaka-internal#3396). */
-export function isBreaking(from, to) {
-  const [a, b] = [parts(from), parts(to)];
-  return b[0] !== a[0] || (a[0] === 0 && b[1] !== a[1]);
 }
 
 /**
@@ -212,7 +206,7 @@ function manifestPaths(root) {
 
 /**
  * Edits this checkout's manifests (`scope`: `wave`, `breaking` or `all`); returns the plans and the paths of the changed manifests. `packages` goes
- * to every manifest but the workspace's own names; with `late`, each manifest moves exactly what is late in its folder (krizaka-late.mjs).
+ * to every manifest but the workspace's own names; with `late`, each manifest moves exactly what is late in its folder (krizaka-late.mjs), for this leg.
  */
 export function bumpCheckout(root, packages, dryRun, scope = "all", late = null) {
   const paths = manifestPaths(root);
@@ -240,20 +234,20 @@ function dispatchAll(consumers, packages, dryRun) {
 }
 
 /**
- * The families of what is behind, `{ name: family }`, and what stays because npm did not give the latest version of a package of the same family
+ * The families of what is behind, `{ name: family }`, and what stays because npm did not give the versions of a package of the same family
  * (`unread`): a family on two versions is worse than a family one day late. The family of an unread package is asked of the version in use, which npm
  * gave once. One that npm does not name, as for a package withdrawn whole since, may be any of them: it holds them all.
  */
 async function familiesOf(behind, unread, dependencies, readFamily) {
   const inUse = Object.fromEntries(dependencies.map((d) => [d.package, d.have]));
-  const read = await readAll([...namesOf(behind), ...unread], (name) => readFamily(name, unread.includes(name) ? inUse[name] : "latest"));
+  const read = await readAll([...new Set([...namesOf(behind), ...unread])], (name) => readFamily(name, unread.includes(name) ? inUse[name] : "latest"));
   const families = Object.fromEntries(Object.entries(read).map(([name, source]) => [name, source?.family]));
   const mayBeOne = (a, b) => a !== null && b !== null && (a === undefined || b === undefined || a === b);
-  return { families, held: namesOf(behind).filter((name) => unread.some((other) => mayBeOne(families[name], families[other]))) };
+  return { families, held: namesOf(behind).filter((name) => unread.some((other) => other === name || mayBeOne(families[name], families[other]))) };
 }
 
 /** The `bump` command: edits the manifests of `root`, writes what moved to `output`. The registry reads are injected. */
-export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = NPM.latest, readFamily = NPM.family } = {}) {
+export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = NPM.latest, readDates = NPM.dates, readFamily = NPM.family } = {}) {
   const dryRun = flags.includes("--dry-run");
   const missing = flags.includes("--no-wait") ? [] : await waitForPublished(packages, { fetchVersion });
   if (missing.length > 0) {
@@ -263,17 +257,19 @@ export async function bumpCommand(packages, flags, { root = process.cwd(), outpu
   const scope = scopeOf(flags);
   const withLatest = flags.includes("--with-latest");
   const dependencies = withLatest ? await dependenciesIn(checkout(root)) : [];
-  const { behind, unread } = await behindLatest(dependencies, packages, readLatest);
-  if (unread.length > 0) console.error(`npm's latest was not read for ${unread.join(", ")}`);
-  const { families, held } = await familiesOf(behind, unread.filter((name) => !(name in packages)), dependencies, readFamily);
-  if (held.length > 0) console.error(`::warning::not moved, npm did not give the latest version of a package of the same family: ${held.join(", ")}`);
-  const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, withLatest ? behind.filter((d) => !held.includes(d.package)) : null);
+  const { behind, unread, unlisted } = await behindLatest(dependencies, packages, { latest: readLatest, dates: readDates });
+  const silent = [...unread, ...unlisted];
+  if (silent.length > 0) console.error(`npm's versions were not read for ${silent.join(", ")}`);
+  const { families, held } = await familiesOf(behind, [...unread.filter((name) => !(name in packages)), ...unlisted], dependencies, readFamily);
+  if (held.length > 0) console.error(`::warning::not moved, npm did not give the versions of a package of the same family: ${held.join(", ")}`);
+  const moves = behind.filter((d) => (scope === "all" || d.scope === scope) && !held.includes(d.package));
+  const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, withLatest ? moves : null);
   const summary = summarise(packages, plans, scope, families);
   console.log(JSON.stringify(summary));
   if (!dryRun) writeFileSync(changedFile, JSON.stringify(paths));
   if (output) {
     appendFileSync(output, `changed=${summary.changed}\nmajor=${summary.major}\ntitle=${summary.title}\ndetails=${summary.details}\n`);
-    if (withLatest) appendFileSync(output, `complete=${unread.length === 0}\n`);
+    if (withLatest) appendFileSync(output, `complete=${silent.length === 0}\n`);
   }
   return 0;
 }
@@ -365,7 +361,7 @@ function standingKept({ held, moves, complete }) {
   const loses = ([name, version]) => (next.has(name) ? compareVersions(next.get(name), version) < 0 : !complete);
   const lost = held.moves.filter(loses).map((move) => move.join(" "));
   if (lost.length === 0) return null;
-  const why = complete ? "" : " (npm's latest was not read)";
+  const why = complete ? "" : " (npm's versions were not read)";
   return `a rebuild would lose ${lost.join(", ")}${why}`;
 }
 
@@ -406,7 +402,7 @@ const FINISH = {
 };
 
 const BODY = {
-  wave: (details) => `The @krizaka packages behind npm (patches and minors), after a release (krizaka/.github#388). It moves: ${details}. CI decides; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
+  wave: (details) => `The @krizaka packages behind the last version of the major they use, after a release (krizaka/.github#388). It moves: ${details}. CI decides; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
   breaking: (details) => `The breaking @krizaka releases (a major, or a 0.x minor) this repository has not taken (krizaka/.github#388). It moves: ${details}. Not auto-merged: migrate what breaks, then merge. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
 };
 
@@ -438,14 +434,14 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
   log(url);
 }
 
-/** Closes the leg's pull requests: main has every version, or a breaking release took their packages to the other leg. A branch that holds work stays. Nothing on an incomplete read of npm. */
+/** Closes the leg's pull requests: main has every version, those of a major that landed included. A branch that holds work stays. Nothing on an incomplete read of npm. */
 export function closeLeg({ repo, scope, base, complete, run = runProgram, log = console.log }) {
   const { branch, hashed } = legOf(scope);
   if (!complete) {
-    log(`${branch}: npm's latest was not read for every package, nothing closed`);
+    log(`${branch}: npm's versions were not read for every package, nothing closed`);
     return;
   }
-  const comment = "Nothing left to bump here. Either main has these versions, or a breaking release replaced them: it comes in the breaking pull request, once the work that one may hold has landed (krizaka-internal#3396).";
+  const comment = "Nothing left to bump here: main has these versions, or a newer major.";
   for (const pr of ownPullRequests({ repo, run }).filter(({ head }) => head === branch || hashed.test(head))) {
     closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run, log });
     log(`${branch}: #${pr.number} is now closed`);

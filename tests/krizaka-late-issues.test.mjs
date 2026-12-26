@@ -11,8 +11,8 @@ const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-25T06:00:00Z");
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
-const lateUi = { folder: "apps/mobile", package: "@krizaka/ui", range: "^4.0.0", have: "4.3.0", latest: "5.12.0", since: ago(42), days: 42, grace: 14, overdue: true };
-const lateFonts = { folder: ".", package: "@krizaka/fonts", range: "^0.5.3", have: "0.5.3", latest: "0.5.4", since: ago(9), days: 9, grace: 3, overdue: true };
+const lateUi = { folder: "apps/mobile", package: "@krizaka/ui", range: "^4.0.0", have: "4.3.0", scope: "breaking", latest: "5.12.0", since: ago(42), days: 42, grace: 14, overdue: true };
+const lateFonts = { folder: ".", package: "@krizaka/fonts", range: "^0.5.3", have: "0.5.3", scope: "wave", latest: "0.5.4", since: ago(9), days: 9, grace: 3, overdue: true };
 const recent = (late) => ({ ...late, since: ago(1), days: 1, overdue: false });
 const breaking = (more = {}) => ({ number: 7, url: "https://github.com/krizaka/shop/pull/7", scope: "breaking", created: ago(4), work: false, moves: { "@krizaka/ui": "5.12.0" }, ...more });
 const wave = (more = {}) => ({ number: 8, url: "https://github.com/krizaka/shop/pull/8", scope: "wave", created: ago(1), work: false, moves: { "@krizaka/fonts": "0.5.4" }, ...more });
@@ -49,8 +49,15 @@ describe("when an update gets its ticket", () => {
   it("names the packages, both versions, the folder and the pull request", () => {
     const { title, body } = plan({ pulls: [breaking()] });
     assert.equal(title, "shop · fix(deps): every @krizaka package is at its latest version");
-    assert.match(body, /\| `apps\/mobile` \| @krizaka\/ui \| 4\.3\.0 \| 5\.12\.0 \| 2026-11-13 \|/);
-    assert.match(body, /https:\/\/github\.com\/krizaka\/shop\/pull\/7/);
+    assert.match(body, /\| `apps\/mobile` \| @krizaka\/ui \| 4\.3\.0 \| 5\.12\.0 \| 2026-11-13 \| 14 \| https:\/\/github\.com\/krizaka\/shop\/pull\/7 \|/);
+  });
+  it("says three days for a minor and fourteen for the major, each with the pull request that answers it (krizaka-internal#8421)", () => {
+    const minor = { ...lateUi, scope: "wave", latest: "4.9.0", since: ago(4), days: 4, grace: 3 };
+    const row = (body, version) => body.split("\n").find((line) => line.includes(`| ${version} |`));
+    const { body } = plan({ late: [minor, lateUi], pulls: [breaking(), wave()] });
+    assert.match(row(body, "4.9.0"), /\| 4\.3\.0 \| 4\.9\.0 \| 2026-12-21 \| 3 \| \S+\/pull\/8 \|$/);
+    assert.match(row(body, "5.12.0"), /\| 4\.3\.0 \| 5\.12\.0 \| 2026-11-13 \| 14 \| \S+\/pull\/7 \|$/);
+    assert.match(row(plan({ late: [minor, lateUi], pulls: [breaking()] }).body, "4.9.0"), /\| 3 \| none \|$/);
   });
   it("names a family that is late as a whole once, with both versions, whatever the number of its packages", () => {
     const late = Array.from({ length: 20 }, (_, i) => ({ ...lateUi, package: `@krizaka/part-${i}`, family: "krizaka-ui", folder: i === 0 ? "." : "apps/mobile" }));

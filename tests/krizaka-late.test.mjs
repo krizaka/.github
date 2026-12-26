@@ -119,7 +119,7 @@ describe("late, by which versions and since when", () => {
   it("counts from the first version after the one in use, and has the grace of three days", async () => {
     assert.equal(GRACE_DAYS, 3);
     const late = async (age) => (await judged(npmOf({ "@krizaka/ui": { "5.3.0": 30, "5.4.0": age, "5.12.0": 0 }, "@krizaka/icons": { "0.12.0": 9 } }))).late;
-    const row = { folder: ".", package: "@krizaka/ui", range: "^5.3.0", have: "5.3.0", latest: "5.12.0", family: null };
+    const row = { folder: ".", package: "@krizaka/ui", range: "^5.3.0", have: "5.3.0", scope: "wave", latest: "5.12.0", family: null };
     assert.deepEqual(await late(3), [{ ...row, since: daysAgo(3), days: 3, grace: 3, overdue: true }]);
     assert.deepEqual(await late(2.9), [{ ...row, since: daysAgo(2.9), days: 2, grace: 3, overdue: false }]);
   });
@@ -144,9 +144,9 @@ describe("late, by which versions and since when", () => {
   });
   it("asks npm for /latest, and for the full document only for the dates", async () => {
     const asked = [];
-    const get = async (url) => asked.push(url) && { ok: true, json: async () => ({ version: "5.12.0", time: { "5.12.0": daysAgo(1) } }) };
+    const get = async (url) => asked.push(url) && { ok: true, json: async () => ({ version: "5.12.0", versions: { "5.12.0": {} }, time: { created: daysAgo(9), "5.11.0": daysAgo(2), "5.12.0": daysAgo(1) } }) };
     assert.equal(await npmLatest("@krizaka/ui", get), "5.12.0");
-    assert.deepEqual(await npmDates("@krizaka/ui", get), { "5.12.0": daysAgo(1) });
+    assert.deepEqual(await npmDates("@krizaka/ui", get), { "5.12.0": daysAgo(1) }, "5.11.0 was withdrawn: npm keeps its date and serves it no more");
     assert.deepEqual(asked, ["https://registry.npmjs.org/@krizaka%2Fui/latest", "https://registry.npmjs.org/@krizaka%2Fui"]);
     assert.equal(await npmDates("@krizaka/ui", async () => ({ ok: false })), null);
   });
@@ -173,7 +173,7 @@ describe("late, by which versions and since when", () => {
     const silent = new Set();
     t.mock.method(globalThis, "fetch", async (url) => {
       if (!silent.delete(url) && silent.add(url)) return new Response("", { status: 503 });
-      return Response.json({ version: "5.12.0", time: { "5.3.0": daysAgo(9), "5.12.0": daysAgo(1) } });
+      return Response.json({ version: "5.12.0", versions: { "5.3.0": {}, "5.12.0": {} }, time: { "5.3.0": daysAgo(9), "5.12.0": daysAgo(1) } });
     });
     const { late, unread } = await lateDependencies(await dependenciesIn(reading({ "package-lock.json": npmLock({ "@krizaka/ui": ["^5.3.0", "5.3.0"] }) })), { now: NOW });
     assert.deepEqual([late.map((l) => [l.latest, l.days]), unread], [[["5.12.0", 1]], []]);
@@ -247,16 +247,26 @@ describe("late only for a change it misses (krizaka-internal#8367)", () => {
 describe("a major has fourteen days, what it is missed for inside its own major three (krizaka-internal#8367)", () => {
   const judged = async (ages) => {
     const files = { "package-lock.json": npmLock({ "@krizaka/ui": ["^5.3.0", "5.3.0"] }) };
-    const [late] = (await lateDependencies(await dependenciesIn(reading(files)), { npm: npmOf({ "@krizaka/ui": ages }), now: NOW })).late;
-    return [late.since, late.grace, late.overdue];
+    const { late } = await lateDependencies(await dependenciesIn(reading(files)), { npm: npmOf({ "@krizaka/ui": ages }), now: NOW });
+    return late.map((d) => [d.scope, d.latest, d.since, d.grace, d.overdue]);
   };
   it("is overdue on the fourteenth day of the new major, not on the third", async () => {
-    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 13.9 }), [daysAgo(13.9), 14, false]);
-    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 14, "6.1.0": 1 }), [daysAgo(14), 14, true]);
+    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 13.9 }), [["breaking", "6.0.0", daysAgo(13.9), 14, false]]);
+    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 14, "6.1.0": 1 }), [["breaking", "6.1.0", daysAgo(14), 14, true]]);
   });
-  it("keeps three days for a minor of its own major, whatever was published after it", async () => {
-    assert.deepEqual(await judged({ "5.3.0": 40, "5.4.0": 3, "6.0.0": 2 }), [daysAgo(3), 3, true]);
-    assert.deepEqual(await judged({ "5.3.0": 40, "5.4.0": 2, "6.0.0": 2 }), [daysAgo(2), 3, false]);
+  it("gives a minor of its major three days and the new major fourteen, one entry each (krizaka-internal#8421)", async () => {
+    const ages = { "5.3.0": 40, "5.4.0": 3, "5.5.0": 1, "6.0.0": 2 };
+    assert.deepEqual(await judged(ages), [["wave", "5.5.0", daysAgo(3), 3, true], ["breaking", "6.0.0", daysAgo(2), 14, false]]);
+    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 14, "5.4.0": 2, "6.0.1": 1 }), [["wave", "5.4.0", daysAgo(2), 3, false], ["breaking", "6.0.1", daysAgo(14), 14, true]], "a minor published after the major");
+  });
+  it("keeps the delay of each when the package follows its family in one of them only", async () => {
+    const files = { "package-lock.json": npmLock({ "@krizaka/org": ["^1.0.0", "1.0.0"] }) };
+    const scopes = async (unchanged) => {
+      const source = async () => ({ family: "krizaka-ts", changelog: `## ${unchanged}\n\nNo changes in this release.\n` });
+      const npm = { ...npmOf({ "@krizaka/org": { "1.0.0": 40, "1.1.0": 9, "2.0.0": 5 } }), source };
+      return (await lateDependencies(await dependenciesIn(reading(files)), { npm, now: NOW })).late.map((d) => d.scope);
+    };
+    assert.deepEqual([await scopes("1.1.0"), await scopes("2.0.0")], [["breaking"], ["wave"]]);
   });
 });
 
@@ -275,7 +285,7 @@ describe("the robot, the daily rule and the precheck give the same answer", () =
   const precheck = async (root) => (await report(root, { npm, now: NOW })).late.map((l) => `${l.folder} ${l.package} ${l.have} -> ${l.latest}`).sort();
   const robot = async (root) => {
     const before = (path) => JSON.parse(files[path]).dependencies;
-    const options = { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest, readFamily: noFamily };
+    const options = { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest, readDates: npm.dates, readFamily: noFamily };
     assert.equal(await bumpCommand({}, ["--with-latest", "--scope=all"], options), 0);
     const moved = (path) => Object.entries(JSON.parse(readFileSync(join(root, path), "utf8")).dependencies).filter(([name, range]) => range !== before(path)[name]);
     return ["package.json", "site/package.json"].flatMap((path) => moved(path).map(([name, range]) => `${dirname(path)} ${name} ${before(path)[name].slice(1)} -> ${range.slice(1)}`)).sort();
@@ -297,11 +307,11 @@ describe("the robot, the daily rule and the precheck give the same answer", () =
     const root = repositoryWith(current);
     assert.deepEqual((await report(root, { npm, now: NOW })).late, []);
     assert.equal((await runCheck({ type: "versions-current", ecosystems: ["npm"] }, snapshot(current, npm))).ok, true);
-    await bumpCommand({}, ["--with-latest", "--scope=all"], { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest, readFamily: noFamily });
+    await bumpCommand({}, ["--with-latest", "--scope=all"], { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest, readDates: npm.dates, readFamily: noFamily });
     assert.equal(readFileSync(join(root, "package.json"), "utf8"), current["package.json"]);
   });
   it("goes further than npm's latest only for what the release names", async () => {
-    const { behind } = await behindLatest([{ folder: ".", package: "@krizaka/ui", range: "^5.12.0", have: "5.12.0" }], { "@krizaka/ui": "5.13.0", "@krizaka/other": "2.0.0" }, npm.latest);
+    const { behind } = await behindLatest([{ folder: ".", package: "@krizaka/ui", range: "^5.12.0", have: "5.12.0" }], { "@krizaka/ui": "5.13.0", "@krizaka/other": "2.0.0" }, npm);
     assert.deepEqual(behind.map((b) => b.latest), ["5.13.0"]);
   });
 });

@@ -3,12 +3,14 @@
 //       (krizaka-release.mjs), the daily rule (`versions-current`), the tickets (krizaka-late-issues.mjs), the list of consumers
 //       (gen-release-consumers.mjs), the precheck and the template's own check. None of them compares a version by itself.
 // WHAT  `dependenciesIn` reads the @krizaka packages a repository depends on from its lockfiles, root and nested; `lateDependencies`
-//       compares them with npm. The version comes from npm's /latest, which is never cached; the dates from the full document, and what changed from
-//       the CHANGELOG of the package's repository, both read only for a package that is behind. A package whose missed versions changed nothing is not
-//       late: it only follows the version of its family (krizaka-internal#8367).
+//       compares them with npm. The version comes from npm's /latest, which is never cached; the versions before it and their dates from the full
+//       document, and what changed from the CHANGELOG of the package's repository, both read only for a package that is behind. A package whose missed
+//       versions changed nothing is not late: it only follows the version of its family (krizaka-internal#8367).
+//       A package behind on a minor of its major and on a new major has two entries, one per version to take (krizaka-internal#8421).
 // HOW   node scripts/krizaka-late.mjs [<checkout>]      one JSON on stdout, `late` empty when all is current:
-//         { "graceDays": 3, "late": [{ "folder", "package", "range", "have", "latest", "family", "since", "days", "grace", "overdue" }], "unread": [], "skipped": [] }
-//       `family` is the repository that publishes it, null when it could not be read. `grace` is the delay of this one, longer for a new major, and
+//         { "graceDays": 3, "late": [{ "folder", "package", "range", "have", "scope", "latest", "family", "since", "days", "grace", "overdue" }], "unread": [], "skipped": [] }
+//       `scope` is the robot's pull request that brings the entry: `wave` (deps/krizaka), whose `latest` is the last version of the major in use (of
+//       the minor for a 0.x), or `breaking` (deps/krizaka-breaking), whose `latest` is npm's. `family` is the repository that publishes it, null when it could not be read. `grace` is the delay of this one, longer for a new major, and
 //       `overdue` is « out for these days or more ». `unread` names what npm did not answer: neither late nor current. `skipped` holds
 //       the ranges nothing moves by itself (>=, a tag, a pre-release). Exit 0; 10 when something is overdue; 2 with the reason and no JSON when
 //       the checkout or a lockfile is not readable. Any other code is a crash (node answers 1), never « overdue ».
@@ -18,7 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path/posix";
 import { pathToFileURL } from "node:url";
 import { byCodePoint } from "./conformance-basics.mjs";
-import { compareVersions, GRACE_DAYS, isPlainVersion, lateSince, missedVersions } from "./conformance-versions.mjs";
+import { compareVersions, GRACE_DAYS, isBreaking, isPlainVersion, lateSince, missedVersions, versionsToTake } from "./conformance-versions.mjs";
 
 const SCOPE = "@krizaka/";
 /** What a repository installs for itself. A peer is its user's to install: it is never late here. */
@@ -133,10 +135,12 @@ export async function npmLatest(name, get = fetch) {
   return response.ok ? (await response.json()).version : null;
 }
 
-/** When each version of a package was published, `{ version: ISO date }`, or null when npm does not answer 200. */
+/** When each version that npm serves of a package was published, `{ version: ISO date }`, or null when npm does not answer 200. A withdrawn version keeps its date there: it is left out. */
 export async function npmDates(name, get = fetch) {
   const response = await get(registry(name), patience());
-  return response.ok ? ((await response.json()).time ?? null) : null;
+  if (!response.ok) return null;
+  const { time, versions } = await response.json();
+  return time && versions ? Object.fromEntries(Object.keys(versions).map((version) => [version, time[version]])) : null;
 }
 
 const OUR_REPOSITORY = /^(?:git\+)?https:\/\/github\.com\/krizaka\/([\w-][\w.-]*?)(?:\.git)?$/;
@@ -213,19 +217,27 @@ export async function readAll(names, read) {
 export const namesOf = (dependencies) => [...new Set(dependencies.map((d) => d.package))].sort(byCodePoint);
 
 /**
- * The dependencies older than the highest of npm's latest and the version a release announces (`released`, `{ name: version }`), each with its
- * `latest`; `unread`: the names npm did not answer for; `skipped`: those whose range or version is not a plain one. No date: the robot moves at once.
+ * The dependencies older than the highest of npm's latest and the version a release announces (`released`, `{ name: version }`), once per version to
+ * take (versionsToTake), with its `scope` and its `latest`. Only one that a new major awaits needs the versions npm lists. `unread`: the names whose
+ * latest npm did not give; `unlisted`: those whose versions it did not; `skipped`: those whose range or version is not a plain one. No date: the robot moves at once.
  */
-export async function behindLatest(dependencies, released, readLatest = NPM.latest) {
+export async function behindLatest(dependencies, released, npm = NPM) {
   const counts = ({ range, have }) => MOVABLE_RANGE.test(range) && isPlainVersion(have);
   const counted = dependencies.filter(counts);
-  const read = await readAll(namesOf(counted), readLatest);
+  const read = await readAll(namesOf(counted), npm.latest);
   const highest = (name) => [read[name], released[name]].filter(isPlainVersion).sort(compareVersions).at(-1);
-  const behind = counted.map((d) => ({ ...d, latest: highest(d.package) })).filter(({ have, latest }) => latest && compareVersions(have, latest) < 0);
-  return { behind, unread: Object.keys(read).filter((name) => !isPlainVersion(read[name])), skipped: dependencies.filter((d) => !counts(d)) };
+  const older = counted.map((d) => ({ ...d, latest: highest(d.package) })).filter(({ have, latest }) => latest && compareVersions(have, latest) < 0);
+  const listed = await readAll(namesOf(older.filter((d) => isBreaking(d.have, d.latest))), npm.dates);
+  const versionsOf = ({ package: name, latest }) => [latest, released[name], ...Object.keys(listed[name] ?? {})];
+  return {
+    behind: older.flatMap((d) => versionsToTake(d.have, d.latest, versionsOf(d)).map((leg) => ({ ...d, ...leg }))),
+    unread: Object.keys(read).filter((name) => !isPlainVersion(read[name])),
+    unlisted: Object.keys(listed).filter((name) => listed[name] === null),
+    skipped: dependencies.filter((d) => !counts(d)),
+  };
 }
 
-/** The dependency with why it is late, or null when no version it misses changed it. Without the dates or the changelog it is late: nothing proves the contrary. */
+/** An entry of `behindLatest` with why it is late, or null when no version it misses changed the package. Without the dates or the changelog it is late: nothing proves the contrary. */
 function judge({ have, latest, ...dependency }, { times, source, now }) {
   const unchanged = unchangedIn(source?.changelog ?? "");
   const changed = (version) => !unchanged.includes(version);
@@ -235,12 +247,13 @@ function judge({ have, latest, ...dependency }, { times, source, now }) {
 }
 
 /**
- * What is late on npm: `{ late, unread, skipped }`. A late dependency has its `latest`, its `family` and what `lateSince` says of the versions that
+ * What is late on npm: `{ late, unread, skipped }`. A late dependency has its `scope`, its `latest`, its `family` and what `lateSince` says of the versions that
  * changed it: `since`, `days`, `grace` and `overdue`. A `family` or a changelog that cannot be read is no reason to be `unread`.
  */
 export async function lateDependencies(dependencies, { npm = NPM, now = Date.now() } = {}) {
-  const { behind, unread, skipped } = await behindLatest(dependencies, {}, npm.latest);
-  const [dates, sources] = await Promise.all([readAll(namesOf(behind), npm.dates), readAll(namesOf(behind), npm.source ?? (() => null))]);
+  const readDates = onceByName(npm.dates);
+  const { behind, unread, skipped } = await behindLatest(dependencies, {}, { latest: npm.latest, dates: readDates });
+  const [dates, sources] = await Promise.all([readAll(namesOf(behind), readDates), readAll(namesOf(behind), npm.source ?? (() => null))]);
   const late = behind.map((d) => judge(d, { times: dates[d.package], source: sources[d.package], now })).filter(Boolean);
   const undated = Object.keys(dates).filter((name) => dates[name] === null);
   return { late, unread: [...unread, ...undated].sort(byCodePoint), skipped };
