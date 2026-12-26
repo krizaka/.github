@@ -243,10 +243,11 @@ describe("the robot, the daily rule and the precheck give the same answer", () =
   const npm = npmOf({ "@krizaka/ui": { "5.3.0": 30, "5.12.0": 9 }, "@krizaka/open": { "1.0.0": 30, "1.1.0": 9 }, "@krizaka/db": { "0.1.0": 30, "0.2.0": 9 }, "@krizaka/own": { "0.4.0": 30, "0.5.0": 9 }, "@krizaka/org": { "1.14.0": 30, "1.14.1": 9 } });
   const expected = ["site @krizaka/own 0.4.0 -> 0.5.0", "site @krizaka/ui 5.3.0 -> 5.12.0"];
 
+  const noFamily = async () => ({ family: null });
   const precheck = async (root) => (await report(root, { npm, now: NOW })).late.map((l) => `${l.folder} ${l.package} ${l.have} -> ${l.latest}`).sort();
   const robot = async (root) => {
     const before = (path) => JSON.parse(files[path]).dependencies;
-    const options = { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest };
+    const options = { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest, readFamily: noFamily };
     assert.equal(await bumpCommand({}, ["--with-latest", "--scope=all"], options), 0);
     const moved = (path) => Object.entries(JSON.parse(readFileSync(join(root, path), "utf8")).dependencies).filter(([name, range]) => range !== before(path)[name]);
     return ["package.json", "site/package.json"].flatMap((path) => moved(path).map(([name, range]) => `${dirname(path)} ${name} ${before(path)[name].slice(1)} -> ${range.slice(1)}`)).sort();
@@ -268,7 +269,7 @@ describe("the robot, the daily rule and the precheck give the same answer", () =
     const root = repositoryWith(current);
     assert.deepEqual((await report(root, { npm, now: NOW })).late, []);
     assert.equal((await runCheck({ type: "versions-current", ecosystems: ["npm"] }, snapshot(current, npm))).ok, true);
-    await bumpCommand({}, ["--with-latest", "--scope=all"], { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest });
+    await bumpCommand({}, ["--with-latest", "--scope=all"], { root, output: undefined, changedFile: join(root, "changed.json"), fetchVersion: async () => true, readLatest: npm.latest, readFamily: noFamily });
     assert.equal(readFileSync(join(root, "package.json"), "utf8"), current["package.json"]);
   });
   it("goes further than npm's latest only for what the release names", async () => {
