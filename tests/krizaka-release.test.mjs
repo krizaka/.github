@@ -398,7 +398,7 @@ describe("bump --with-latest", () => {
     });
   });
 
-  it("one timeout of npm holds nothing back (krizaka-internal#8452)", async (t) => {
+  it("one timeout of npm holds nothing back", async (t) => {
     const silent = new Set();
     t.mock.method(globalThis, "fetch", async (url) => {
       if (!silent.delete(url) && silent.add(url)) throw new DOMException("timed out", "TimeoutError"); // each question once, then the answer
@@ -720,7 +720,7 @@ describe("one standing pull request per leg", () => {
     }
   });
 
-  it("a family is never rebuilt lower than the version its body carries (krizaka-internal#8452)", () => {
+  it("a family is never rebuilt lower than the version its body carries", () => {
     const moves = (version) => [`@krizaka/tokens ^5.13.0 -> ${version}`, `@krizaka/ui ^5.13.0 -> ${version}`];
     const standing = openPr(7, "deps/krizaka-breaking", [{ ...bumpCommit, message: `chore(deps): breaking krizaka-ui 6.0.1\n\n${moves("6.0.1").join("\n")}` }]);
     const at = (version) => {
@@ -767,7 +767,7 @@ describe("one standing pull request per leg", () => {
     assert.deepEqual(github.closed(), []);
   });
 
-  it("says that the breaking pull request may wait for the work it holds (krizaka-internal#8452)", () => {
+  it("says that the breaking pull request may wait for the work it holds", () => {
     const github = fakeRepository([openPr(4, "deps/krizaka"), openPr(7, "deps/krizaka-breaking", [teamCommit])]);
     assert.match(publish(github, { scope: "breaking", title: BREAKING_TITLE }), /::notice::#7 .*holds work/);
     assert.deepEqual(github.pushed(), [], "the breaking one does not carry the packages yet");
