@@ -11,10 +11,10 @@ import { familySentence, repoOf } from "./readme-variants.mjs";
 
 const TIMEOUT_MS = 15000;
 
-const GROUPS = ["products", "open-source"];
+const GROUPS = new Set(["products", "open-source"]);
 
 /** The members the org profile shows that have an open repository. */
-const describedMembers = (family) => family.filter((m) => m.visibility === "public" && GROUPS.includes(m.group) && repoOf(m));
+const describedMembers = (family) => family.filter((m) => m.visibility === "public" && GROUPS.has(m.group) && repoOf(m));
 
 /** The repositories whose description is not their sentence: `live` is { repository: description }. */
 export function descriptionDrift(family, live) {

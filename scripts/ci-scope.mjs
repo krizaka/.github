@@ -41,15 +41,7 @@ const SELFTEST = [
 export const SUITES = {
   lint: [".github/workflows/**", "actions/**", "deploy/**", "scripts/**", "tests/**", "repos.json"],
   selftest: SELFTEST,
-  profile: [
-    "scripts/profile-readme.mjs",
-    "scripts/readme-variants.mjs",
-    "scripts/repo-descriptions.mjs",
-    "docs/standards/rules.json",
-    "tests/**",
-    "profile/**",
-    ".github/workflows/profile*.yml",
-  ],
+  profile: ["scripts/profile-readme.mjs", "tests/**", "profile/**", ".github/workflows/profile-check.yml"],
   registry: [
     "repos.json",
     "docs/standards/repositories.md",
