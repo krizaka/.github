@@ -15,7 +15,8 @@
 # and the body of the commit lists its packages (krizaka-internal#8362). Each leg has one standing branch, `deps/krizaka` and
 # `deps/krizaka-breaking` (krizaka-internal#5050): every release rebuilds it from the default branch, updates its open pull request in
 # place and closes the older `deps/krizaka-<hash>` ones as superseded. A branch that holds a commit made by hand is never replaced nor
-# deleted: a notice names the moves held back. A leg with nothing left (main has the versions, or a newer major) closes its own, unless npm's
+# deleted: a notice names the moves held back. Nor is one replaced by the same content, nor one in the merge queue
+# (krizaka-internal#8472). A leg with nothing left (main has the versions, or a newer major) closes its own, unless npm's
 # versions could not be read for one package. Dependabot stays as the monthly safety net.
 # Then, when the repository's root package.json has a `krizaka:postbump` script, it installs the bumped lockfile and runs it, so what the
 # repository derives from the installed packages (gen:ui-names, gen:package-exports) is committed in the same pull request; a failing

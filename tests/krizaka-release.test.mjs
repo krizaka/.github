@@ -508,7 +508,10 @@ const mergeOfMain = { ...written, parents: 2, message: "Merge branch 'main' into
 const teamCommit = { ...written, parents: 1, message: "chore(perf): footer of @krizaka/ui 5.1.0 +222 B recorded" };
 const openPr = (number, head, commits = [bumpCommit], more = {}) => ({ number, head, sha: `sha${number}`, url: `https://github.com/${OWN}/pull/${number}`, from: OWN, title: `chore(deps): @krizaka/ui 5.${number}.0`, commits, ...more });
 
-/** A repository on GitHub, faked: its open pull requests, and the branches (`orphans`) that no open pull request uses. */
+/**
+ * A repository on GitHub, faked: its open pull requests, and the branches (`orphans`) that no open pull request uses. The job's commit is the tree
+ * `new tree` over the commit `main`; a branch whose head is the same says so with `built`.
+ */
 function fakeRepository(open, orphans = {}) {
   const calls = [];
   const orphaned = Object.entries(orphans);
@@ -523,6 +526,9 @@ function fakeRepository(open, orphans = {}) {
       const rows = pages(open.map(({ commits: _, ...pr }) => pr));
       return [rows.slice(0, 100), rows.slice(100)].filter((page, i) => i === 0 || page.length > 0).map((page) => JSON.stringify(page)).join("\n");
     }
+    if (line.startsWith("git rev-parse")) return "new tree\nmain";
+    const read = /\/commits\/(\w+) /.exec(line)?.[1];
+    if (read) return [...open, ...Object.values(orphans)].find(({ sha }) => sha === read)?.built ?? "old tree\nmain";
     if (line.startsWith("git ls-remote")) return tips.map(([sha, head]) => `${sha}\trefs/heads/${head}`).join("\n");
     const compared = line.split("/compare/main...")[1]?.split(/[? ]/)[0];
     if (compared) return pages(commits[compared]).map((c) => JSON.stringify(c)).join("\n");
@@ -559,6 +565,7 @@ const leasedPush = (branch, expected) => `git push --force-with-lease=${branch}:
 function realRemote() {
   const root = mkdtempSync(join(tmpdir(), "standing-"));
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: "/dev/null" };
+  let clock = 1_800_000_000;
   const at = (dir, ...args) => execFileSync("git", ["-C", join(root, dir), ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
   const edit = (dir, text) => writeFileSync(join(root, dir, "package.json"), text);
   const teamCommits = (branch, message, from = "HEAD") => {
@@ -575,12 +582,15 @@ function realRemote() {
   at("team", "commit", "-q", "--allow-empty", "-m", "feat: start");
   at("team", "push", "-q", "origin", "HEAD:main");
   at("job", "fetch", "-q", "origin", "main");
-  const github = ({ prs, meanwhile = () => {} }) => {
+  const github = ({ prs, meanwhile = () => {}, text = `bumped over ${prs.map((pr) => pr.sha).join(" ")}` }) => {
+    env.GIT_COMMITTER_DATE = `${(clock += 60)} +0000`; // two runs never commit at the same second: the same content is another commit
     at("job", "switch", "-q", "-C", "main", "origin/main");
-    edit("job", `bumped over ${prs.map((pr) => pr.sha).join(" ")}`);
+    edit("job", text);
     const faked = fakeRepository(prs);
     const run = (command, args) => {
       if (args.join(" ").includes("/compare/")) meanwhile();
+      const read = /\/commits\/(\w+)$/.exec(args[1])?.[1];
+      if (read) return at("remote.git", "log", "-1", "--format=%T%n%P", read);
       return command === "git" ? at("job", ...args) : faked.run(command, args);
     };
     return { run, closed: faked.closed };
@@ -642,6 +652,55 @@ describe("one standing pull request per leg", () => {
     const before = pulls("chore(deps): breaking @krizaka/icons 0.12.0, @krizaka/tokens 6.0.0, @krizaka/ui 6.0.0");
     assert.deepEqual([before.moves, before.work], [moves, false]);
     for (const text of [title, `${message}\n${body}`, `${message}\n\n${body}\nand the header`, `feat: krizaka-ui 6.0.0\n\n${body}`]) assert.equal(pulls(text).work, true, text);
+  });
+
+  describe("a release that changes nothing in it (krizaka-internal#8472)", () => {
+    it("pushes nothing: the same tree on the same parent keeps its commit, its checks and its review", () => {
+      const there = { built: "new tree\nmain", title: WAVE_TITLE };
+      const github = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit], there)]);
+      assert.match(publish(github), /::notice::#4 \(deps\/krizaka\) keeps its commit/);
+      assert.deepEqual([github.pushed(), github.said("-X PATCH"), github.said("gh pr create")], [[], [], []]);
+      assert.equal(github.said("gh pr merge").length, 1, "a run that stopped before it armed the merge is finished by the next one");
+      const stopped = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit], { ...there, title: "chore(deps): @krizaka/ui 5.11.0" })]);
+      publish(stopped);
+      assert.deepEqual([stopped.pushed(), stopped.said(`title=${WAVE_TITLE}`).length], [[], 1], "so is one that stopped before it changed the title");
+    });
+    it("on a real remote, the second run leaves the commit of the first, and a move of main rebuilds it", () => {
+      const { at, github, tipOf } = realRemote();
+      const standing = () => [openPr(4, "deps/krizaka", [bumpCommit], { sha: tipOf("deps/krizaka") })];
+      publish(github({ prs: [], text: "bumped" }));
+      const first = tipOf("deps/krizaka");
+      publish(github({ prs: standing(), text: "bumped" }));
+      assert.equal(tipOf("deps/krizaka"), first);
+      at("team", "commit", "-q", "--allow-empty", "-m", "feat: main moves");
+      at("team", "push", "-q", "origin", "HEAD:main");
+      at("job", "fetch", "-q", "origin", "main");
+      publish(github({ prs: standing(), text: "bumped" }));
+      const rebuilt = tipOf("deps/krizaka");
+      assert.notEqual(rebuilt, first, "main moved");
+      publish(github({ prs: standing(), text: "bumped higher" }));
+      assert.notEqual(tipOf("deps/krizaka"), rebuilt, "a version changed");
+    });
+    it("a branch left without a pull request is not pushed again either, and gets its pull request", () => {
+      const github = fakeRepository([], { "deps/krizaka": { sha: "abc", commits: [bumpCommit], built: "new tree\nmain" } });
+      publish(github);
+      assert.deepEqual([github.pushed(), github.said("gh pr create").length], [[], 1]);
+    });
+  });
+
+  it("a pull request in the merge queue is left to land, with a notice; any other refused push is an error", () => {
+    const refused = (queued) => {
+      const github = fakeRepository([openPr(4, "deps/krizaka")]);
+      const run = (command, args) => {
+        if (args[0] === "push") throw new Error("protected branch hook declined");
+        return args[1] === "graphql" ? String(queued) : github.run(command, args);
+      };
+      return { ...github, run };
+    };
+    const landing = refused(true);
+    assert.match(publish(landing), /::notice::#4 \(deps\/krizaka\) is in the merge queue/);
+    assert.deepEqual(landing.said("-X PATCH"), [], "its title says what lands");
+    assert.throws(() => publish(refused(false)), /protected branch hook declined/);
   });
 
   it("the breaking leg is labelled, never auto-merged", () => {

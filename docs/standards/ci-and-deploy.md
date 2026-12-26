@@ -407,6 +407,9 @@ runs [`bump-krizaka.yml`](../../.github/workflows/bump-krizaka.yml), whose logic
 - **One standing pull request per leg**, rebuilt from the default branch at each release and updated in place: `deps/krizaka` (patches
   and minors, auto-merged on green) and `deps/krizaka-breaking` (a major or a 0.x minor, labelled `breaking`, waits for its
   migration). The older `deps/krizaka-<hash>` ones are closed as superseded.
+- **A release that changes nothing in a standing pull request leaves its commit** (krizaka-internal#8472): when the rebuild gives the same tree on the
+  same parent, nothing is pushed, so its checks and its review stand. One in the merge queue, where GitHub refuses a push, is left to land. The run
+  says so in both cases, and stays green.
 - **A family is named once, and a silence of npm holds all of it** (krizaka-internal#8362): a family is the packages whose npm manifest names
   the same repository. The title says « chore(deps): breaking krizaka-ts 2.0.1, krizaka-ui 6.0.0 »; the body of the commit lists each package,
   where the robot reads back what the branch moves. npm is asked twice, one second apart. When it still does not give the latest version of one
