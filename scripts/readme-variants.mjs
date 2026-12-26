@@ -192,3 +192,37 @@ export function statusLabel(data, product) {
   if (!label) throw new Error(`${product.name}: status « ${product.status} » is not in profile/products.json statuses (an opened product is a decision, not a default)`);
   return label;
 }
+
+/** The published family table (packages/org of krizaka-ts): the one place of a product's or a library's sentence. */
+export const FAMILY_URL = "https://krizaka-assets.b-cdn.net/org/v1/org.json";
+
+/** The members as data; refuses an unread table, so that no sentence is written from memory. */
+export function parseFamily(text) {
+  const members = text ? JSON.parse(text).members : null;
+  if (!members?.length) throw new Error(`${FAMILY_URL} cannot be read: a sentence is never typed here`);
+  return members;
+}
+
+/** The repository of a member, by its name; null when it has none in the open. */
+export const repoOf = (member) => member.urls.repo?.split("/").at(-1) ?? null;
+
+/** A member's line without its own name in front, for a place that already shows the name. */
+export function familySentence(member) {
+  const line = member.words.line.en;
+  const said = line.startsWith(`${member.name}: `) ? line.slice(member.name.length + 2) : line;
+  return `${said[0].toUpperCase()}${said.slice(1)}`;
+}
+
+/** What stands for a family sentence where the table is not read (`--check` reads no network). */
+export const UNREAD_SENTENCE = "(the family's sentence)";
+
+/** The one sentence of a repository: the family's for a product or a library, else its role in the standard (repos.json).
+ *  The org profile, the head of the README and the GitHub description all say this one (krizaka-internal#8326). */
+export function sentenceOf(entry, productsData, family) {
+  const inFamily = [productsData?.products, productsData?.packages].some((rows) => rows && Object.hasOwn(rows, entry.name));
+  if (!inFamily) return (entry.role ?? "").trim() || `${entry.name} repository`;
+  if (!family) return UNREAD_SENTENCE;
+  const member = family.find((m) => repoOf(m) === entry.name);
+  if (!member) throw new Error(`${entry.name} is in profile/products.json but no public member of ${FAMILY_URL} has this repository`);
+  return familySentence(member);
+}

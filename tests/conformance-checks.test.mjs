@@ -356,7 +356,7 @@ test("product-readme conformance check fails on a hand-drifted README and on an 
   const blocks = renderRepoBlocks(entry, productsData, {
     repoInfo: { hasCi: true, hasSecurity: true, licence: { id: "apache", file: "LICENSE", hasApachePrior: false } },
   });
-  const drifted = `${blocks.head.replace("> Shared design system", "> Drifted by hand")}\n\n## Quick start\n\nRun.\n\n${blocks.badges}\n\n## Details\n\nMore.\n\n${blocks.footer}\n`;
+  const drifted = `${blocks.head.replace("**Library**", "**Drifted by hand**")}\n\n## Quick start\n\nRun.\n\n${blocks.badges}\n\n## Details\n\nMore.\n\n${blocks.footer}\n`;
   const wf = `name: README\non:\n  pull_request:\n  merge_group:\npermissions: {}\njobs:\n  readme:\n    uses: krizaka/.github/.github/workflows/product-readme.yml@${"a".repeat(40)} # main\n`;
   const files = {
     "README.md": drifted,
