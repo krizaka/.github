@@ -15,7 +15,8 @@
 // `--with-latest` moves what is late, whatever the payload names (krizaka-internal#7905): what krizaka-late.mjs finds behind in the lockfiles
 // goes, in its folder, to the highest of the payload and npm's latest; the output `complete` says whether every latest was read. Without it,
 // only the payload moves. The packages of one repository are a family (krizaka-internal#8362): npm's manifest names it, the title says it once with its
-// version, and it moves whole or not at all. What moves, package by package, is in the body of the commit, where the robot reads it back.
+// version, and none of it moves when npm does not give the latest version of one of them. What moves, package by package, is in the body of
+// the commit, where the robot reads it back.
 // `publish` and `close` read the workflow's environment: GITHUB_REPOSITORY, BASE, COMPLETE, and for `publish` TITLE and DETAILS.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +25,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compareVersions, rowsOf } from "./conformance-versions.mjs";
 import { detectPackageManager } from "./detect-package-manager.mjs";
-import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, namesOf, npmFamily, npmLatest, readAll } from "./krizaka-late.mjs";
+import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, namesOf, NPM, readAll } from "./krizaka-late.mjs";
 import { closePullRequest, openPullRequests, publishPinPr } from "./propagate-pins.mjs";
 
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
@@ -240,8 +241,8 @@ function dispatchAll(consumers, packages, dryRun) {
 
 /**
  * The families of what is behind, `{ name: family }`, and what stays because npm did not give the latest version of a package of the same family
- * (`unread`): a family on two versions is worse than a family one day late. A family npm does not name either may be any of them. The version in
- * use is asked for the unread ones: npm gave it once, and a package withdrawn since holds only its own family.
+ * (`unread`): a family on two versions is worse than a family one day late. The family of an unread package is asked of the version in use, which npm
+ * gave once. One that npm does not name, as for a package withdrawn whole since, may be any of them: it holds them all.
  */
 async function familiesOf(behind, unread, dependencies, readFamily) {
   const inUse = Object.fromEntries(dependencies.map((d) => [d.package, d.have]));
@@ -252,7 +253,7 @@ async function familiesOf(behind, unread, dependencies, readFamily) {
 }
 
 /** The `bump` command: edits the manifests of `root`, writes what moved to `output`. The registry reads are injected. */
-export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = npmLatest, readFamily = npmFamily } = {}) {
+export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = NPM.latest, readFamily = NPM.family } = {}) {
   const dryRun = flags.includes("--dry-run");
   const missing = flags.includes("--no-wait") ? [] : await waitForPublished(packages, { fetchVersion });
   if (missing.length > 0) {
@@ -265,7 +266,7 @@ export async function bumpCommand(packages, flags, { root = process.cwd(), outpu
   const { behind, unread } = await behindLatest(dependencies, packages, readLatest);
   if (unread.length > 0) console.error(`npm's latest was not read for ${unread.join(", ")}`);
   const { families, held } = await familiesOf(behind, unread.filter((name) => !(name in packages)), dependencies, readFamily);
-  if (held.length > 0) console.error(`::warning::not moved, the family moves whole or not at all: ${held.join(", ")}`);
+  if (held.length > 0) console.error(`::warning::not moved, npm did not give the latest version of a package of the same family: ${held.join(", ")}`);
   const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, withLatest ? behind.filter((d) => !held.includes(d.package)) : null);
   const summary = summarise(packages, plans, scope, families);
   console.log(JSON.stringify(summary));
@@ -444,7 +445,7 @@ export function closeLeg({ repo, scope, base, complete, run = runProgram, log = 
     log(`${branch}: npm's latest was not read for every package, nothing closed`);
     return;
   }
-  const comment = "Nothing left to bump here: main has these versions, or a breaking release replaced them and its own breaking pull request carries it (krizaka-internal#3396).";
+  const comment = "Nothing left to bump here. Either main has these versions, or a breaking release replaced them: it comes in the breaking pull request, once the work that one may hold has landed (krizaka-internal#3396).";
   for (const pr of ownPullRequests({ repo, run }).filter(({ head }) => head === branch || hashed.test(head))) {
     closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run, log });
     log(`${branch}: #${pr.number} is now closed`);

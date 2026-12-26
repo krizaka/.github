@@ -181,7 +181,21 @@ export function onceByName(read) {
   };
 }
 
-export const NPM = { latest: npmLatest, dates: npmDates, source: npmSource };
+const SECOND_TRY_AFTER_MS = 1000;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** `read`, asked a second time after a pause when npm gives nothing: an error, or null. The second answer stands, whatever it is. */
+export function askedTwice(read, sleep = pause) {
+  return async (...question) => {
+    const first = await read(...question).catch(() => null);
+    if (first !== null) return first;
+    await sleep(SECOND_TRY_AFTER_MS);
+    return read(...question);
+  };
+}
+
+/** What every tool asks npm. */
+export const NPM = { latest: askedTwice(npmLatest), dates: askedTwice(npmDates), source: askedTwice(npmSource), family: askedTwice(npmFamily) };
 
 /** `{ name: what read(name) gives }`; a read that throws is null. */
 export async function readAll(names, read) {
@@ -202,7 +216,7 @@ export const namesOf = (dependencies) => [...new Set(dependencies.map((d) => d.p
  * The dependencies older than the highest of npm's latest and the version a release announces (`released`, `{ name: version }`), each with its
  * `latest`; `unread`: the names npm did not answer for; `skipped`: those whose range or version is not a plain one. No date: the robot moves at once.
  */
-export async function behindLatest(dependencies, released, readLatest = npmLatest) {
+export async function behindLatest(dependencies, released, readLatest = NPM.latest) {
   const counts = ({ range, have }) => MOVABLE_RANGE.test(range) && isPlainVersion(have);
   const counted = dependencies.filter(counts);
   const read = await readAll(namesOf(counted), readLatest);
