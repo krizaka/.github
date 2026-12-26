@@ -21,10 +21,9 @@ function probedProducts() {
   const profile = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
   const registry = loadRegistry().products;
   return Object.fromEntries(
-    profile.order.map((id) => {
+    Object.entries(profile.products).map(([id, site]) => {
       const known = registry.find((p) => p.id === id);
       if (!known) throw new Error(`${id} is in profile/products.json but not in products.json`);
-      const site = profile.products[id];
       return [id, { host: site.dev.host, health: profile.healthPath, signup: SITES[id]?.signup ?? [], admin: SITES[id]?.admin, repos: known.repos.map((r) => r.name), ci: site.repo }];
     }),
   );

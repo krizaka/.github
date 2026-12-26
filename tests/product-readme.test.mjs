@@ -6,12 +6,13 @@ import { describe, it } from "node:test";
 import { PathOutsideRootError, confinePath, FSL_LINE, SECTIONS, applyBlocks, main, problemsOf, renderBlocks, renderRepoBlocks, renderSchema, scaffoldReadme } from "../scripts/product-readme.mjs";
 import { KIND_VARIANTS, README_VARIANTS, activeRepositories, findRepository, resolveVariant } from "../scripts/readme-variants.mjs";
 import { KINDS } from "../scripts/gen-repos.mjs";
+import { FAMILY } from "./family-fixture.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
 const reposData = JSON.parse(readFileSync(new URL("../repos.json", import.meta.url), "utf8"));
 const SCHEMA = "flowchart LR\n  user --> web";
 const DECLARATION = { marks: { krizaka: { light: "1111111111", dark: "2222222222" }, verikora: { light: "3333333333", dark: "4444444444" } } };
-const blocks = renderBlocks(data, "verikora", { schema: SCHEMA });
+const blocks = renderBlocks(data, "verikora", { schema: SCHEMA, family: FAMILY });
 const handWritten = "## Quick start\n\n```bash\nnpm i\nnpm run dev\nopen http://localhost:3000\n```\n\n## Details\n\nMore.\n";
 const readmeOf = (b) => `${b.head}\n\n## Quick start\n\n\`\`\`bash\nnpm i\nnpm run dev\nopen http://localhost:3000\n\`\`\`\n\n${b.badges}\n\n## Details\n\nMore.\n\n${b.footer}\n`;
 
@@ -20,7 +21,7 @@ describe("renderBlocks", () => {
     assert.match(blocks.head, /krizaka-assets\.b-cdn\.net\/brand\/verikora\/mark-light\.svg/);
     assert.match(blocks.head, /mark-dark\.svg/);
     assert.match(blocks.head, /# Verikora/);
-    assert.ok(blocks.head.includes(data.products.verikora.proof));
+    assert.ok(blocks.head.includes("\n> Said by the family of verikora.\n"));
     assert.equal(blocks.head.split(data.statuses.development).length - 1, 1);
     assert.match(blocks.head, /```mermaid\nflowchart LR/);
   });
@@ -55,7 +56,7 @@ describe("renderSchema", () => {
 describe("problemsOf", () => {
   it("is empty for a README built from the template", () => assert.deepEqual(problemsOf(readmeOf(blocks), blocks), []));
   it("reports a stale block", () => {
-    const stale = readmeOf(blocks).replace(data.products.verikora.proof, "an old promise");
+    const stale = readmeOf(blocks).replace("Said by the family of verikora.", "an old promise");
     assert.match(problemsOf(stale, blocks).join("\n"), /head.*stale/i);
   });
   it("reports a missing block", () => {
@@ -80,7 +81,7 @@ describe("problemsOf", () => {
 
 describe("applyBlocks", () => {
   it("rewrites stale blocks and keeps the hand-written text", () => {
-    const stale = readmeOf(blocks).replace(data.products.verikora.proof, "old");
+    const stale = readmeOf(blocks).replace("Said by the family of verikora.", "old");
     const fixed = applyBlocks(stale, blocks);
     assert.deepEqual(problemsOf(fixed, blocks), []);
     assert.ok(fixed.includes("npm run dev"));
@@ -97,7 +98,7 @@ describe("applyBlocks, partial", () => {
 describe("the command line", () => {
   const run = (args, cwd) => {
     const out = { stdout: "", stderr: "" };
-    const status = main(args, { cwd, declaration: DECLARATION, stdout: (x) => (out.stdout += x), stderr: (x) => (out.stderr += x) });
+    const status = main(args, { cwd, declaration: DECLARATION, family: FAMILY, stdout: (x) => (out.stdout += x), stderr: (x) => (out.stderr += x) });
     return { status, ...out };
   };
   const repo = () => {
@@ -260,7 +261,7 @@ describe("variants and repos.json registry", () => {
     writeFileSync(join(dir, "README.md"), good);
     let stderr = "";
     assert.equal(main(["--repo", "krizaka-ui", "--check"], { cwd: dir, stdout: () => {}, stderr: (t) => (stderr += t) }), 0, stderr);
-    writeFileSync(join(dir, "README.md"), good.replace("> Shared design system", "> Hand edited line"));
+    writeFileSync(join(dir, "README.md"), good.replace("**Library**", "**Hand edited**"));
     stderr = "";
     assert.equal(main(["--repo", "krizaka-ui", "--check"], { cwd: dir, stdout: () => {}, stderr: (t) => (stderr += t) }), 1);
     assert.match(stderr, /head block is stale/);
@@ -301,7 +302,7 @@ describe("scaffoldReadme (--init)", () => {
     const dir = mkdtempSync(join(tmpdir(), "pr-init-"));
     writeFileSync(join(dir, "README.md"), "# Old\n\nBody\n");
     const lib = findRepository(reposData, "krizaka-ui");
-    assert.equal(main(["--repo", "krizaka-ui", "--init"], { cwd: dir, declaration: DECLARATION, stdout: () => {}, stderr: () => {} }), 0);
+    assert.equal(main(["--repo", "krizaka-ui", "--init"], { cwd: dir, declaration: DECLARATION, family: FAMILY, stdout: () => {}, stderr: () => {} }), 0);
     let stderr = "";
     assert.equal(main(["--repo", "krizaka-ui", "--check"], { cwd: dir, stdout: () => {}, stderr: (t) => (stderr += t) }), 0, stderr);
     assert.ok(lib);

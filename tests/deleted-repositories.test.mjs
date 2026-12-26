@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 // 2026-11-06: the founder deleted these three repositories. krizaka-users and krizaka-platform-kit are folders of krizaka-build
@@ -37,16 +38,24 @@ test("every repository a rule scope names is in the registry", () => {
   assert.deepEqual(named.filter(([name]) => !names.has(name)).map(([name, at]) => `${at}: ${name}`), []);
 });
 
-test("the profile quality table lists none of them", () => {
-  const repos = json("profile/quality.json").groups.flatMap((g) => g.repos);
-  for (const gone of GONE) assert.ok(!repos.includes(gone), `profile/quality.json lists ${gone}`);
+// It was typed by hand and shown nowhere: a member page needs a `.github-private` repository (krizaka-internal#8326).
+test("the member page is gone and nothing refers to it", () => {
+  const page = ["MEMBER", "README"].join("_");
+  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: new URL("..", import.meta.url), encoding: "utf8" }).trim().split("\n");
+  const present = files.filter((file) => existsSync(new URL(`../${file}`, import.meta.url)));
+  assert.ok(present.includes("profile/README.md"), "the files are listed");
+  assert.deepEqual(present.filter((file) => file.includes(page) || readFileSync(new URL(`../${file}`, import.meta.url)).includes(page)), []);
+});
+
+test("the org profile lists none of them", () => {
+  const { products, packages } = json("profile/products.json");
+  for (const repo of [...Object.values(products).map((p) => p.repo), ...Object.keys(packages)]) assert.ok(!GONE.includes(repo), `profile/products.json lists ${repo}`);
 });
 
 test("no live file links the deleted repositories", () => {
   for (const file of [
     "SUPPORT.md",
     "CONTRIBUTING.md",
-    "profile/MEMBER_README.md",
     ".github/ISSUE_TEMPLATE/config.yml",
     ".github/workflows/maven.yml",
     "docs/standards/repositories.md",

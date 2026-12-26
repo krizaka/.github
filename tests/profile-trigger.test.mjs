@@ -25,7 +25,7 @@ function sources() {
 
 test("a merge on main that changes the generators or their data runs the workflow", () => {
   assert.match(push, /^ {4}branches: \[main\]$/m);
-  const needed = [...sources(), "profile/products.json", "profile/quality.json", "repos.json"];
+  const needed = [...sources(), "profile/products.json", "docs/standards/rules.json", "repos.json"];
   assert.deepEqual([...paths].sort(), needed.sort());
 });
 
@@ -34,4 +34,9 @@ test("a merge that only changes the regenerated pages does not run it again", ()
   assert.ok(pages.length > 0);
   for (const page of pages) assert.ok(!paths.includes(page), page);
   assert.ok(paths.every((path) => !path.includes("*")), "no pattern that could take a page in");
+});
+
+test("a deployment or a release of a product regenerates nothing: the only event followed is the brand's (krizaka-internal#8326)", () => {
+  const types = /^ {2}repository_dispatch:\n {4}types: \[(.+)\]$/m.exec(workflow)[1];
+  assert.deepEqual(types.split(", "), ["brand-changed"]);
 });

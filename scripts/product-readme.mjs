@@ -13,15 +13,19 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
+  FAMILY_URL,
   FSL_LINE,
   LICENCE_SPECS,
   MARKS_DECLARATION,
+  UNREAD_SENTENCE,
   declaredMarks,
   detectRepoInfo,
   findRepository,
   markPicture,
+  parseFamily,
   parseMarksDeclaration,
   resolveVariant,
+  sentenceOf,
   statusLabel,
   withoutMarkVersions,
 } from "./readme-variants.mjs";
@@ -91,7 +95,7 @@ function renderMark(brandId, alt, declaration) {
   return markPicture(brandId, { alt, width: MARK_WIDTH, marks: declaration && declaredMarks(declaration, brandId) });
 }
 
-function renderProductHead(data, id, product, { schemaBlock, declaration }) {
+function renderProductHead(data, id, product, { schemaBlock, declaration, family }) {
   const colour = String(product.colour || DEFAULT_COLOUR).replace(/^#/, "");
   const label = statusLabel(data, product);
   const body = [
@@ -99,7 +103,7 @@ function renderProductHead(data, id, product, { schemaBlock, declaration }) {
     "",
     `# ${product.name}`,
     "",
-    `> ${product.proof}`,
+    `> ${sentenceOf({ name: id }, data, family)}`,
     "",
     `**${product.knowhow}** · ![${label}](https://img.shields.io/badge/${encodeBadgePart(label)}-${colour})`,
     "",
@@ -108,16 +112,15 @@ function renderProductHead(data, id, product, { schemaBlock, declaration }) {
   return wrapBlock("head", body);
 }
 
-function renderRepositoryHead(entry, variant, declaration) {
+function renderRepositoryHead(entry, variant, { productsData, declaration, family }) {
   const visibility = entry.visibility === "private" ? "private" : "public";
   const colour = visibility === "private" ? PRIVATE_COLOUR : DEFAULT_COLOUR;
-  const role = (entry.role ?? "").trim() || `${entry.name} repository`;
   const body = [
     renderMark(variant.mark, entry.name, declaration),
     "",
     `# ${entry.name}`,
     "",
-    `> ${role}`,
+    `> ${sentenceOf(entry, productsData, family)}`,
     "",
     `**${variant.label}** · ![${visibility}](https://img.shields.io/badge/${encodeBadgePart(visibility)}-${colour})`,
   ].join("\n");
@@ -172,7 +175,7 @@ function defaultRepoInfoFor(variant) {
 }
 
 /** Renders the three managed blocks for any repository entry from repos.json. */
-export function renderRepoBlocks(entry, productsData, { schema, schemaPath, repoInfo, declaration } = {}) {
+export function renderRepoBlocks(entry, productsData, { schema, schemaPath, repoInfo, declaration, family } = {}) {
   const variant = resolveVariant(entry, productsData);
   const org = productsData?.organization ?? DEFAULT_ORG;
   const info = repoInfo ?? defaultRepoInfoFor(variant);
@@ -183,26 +186,26 @@ export function renderRepoBlocks(entry, productsData, { schema, schemaPath, repo
     const schemaBlock = renderSchema(schemaPath || DEFAULT_SCHEMA, schema);
     const repo = product.repo ?? entry.name;
     return {
-      head: renderProductHead(productsData, entry.name, product, { schemaBlock, declaration }),
+      head: renderProductHead(productsData, entry.name, product, { schemaBlock, declaration, family }),
       badges: renderBadges(org, repo, info),
       footer: renderFooter(org, variant, { isPublic, licence: info.licence, priorApache: product.priorApache }),
     };
   }
   return {
-    head: renderRepositoryHead(entry, variant, declaration),
+    head: renderRepositoryHead(entry, variant, { productsData, declaration, family }),
     badges: renderBadges(org, entry.name, info),
     footer: renderFooter(org, variant, { isPublic, licence: info.licence, priorApache: null }),
   };
 }
 
 /** Product-only helper kept for backward compatibility with existing callers and tests. */
-export function renderBlocks(data, id, { schema, schemaPath, repoInfo } = {}) {
+export function renderBlocks(data, id, { schema, schemaPath, repoInfo, family } = {}) {
   const product = data?.products?.[id];
   if (!product) {
     throw new Error(`Unknown product "${id}"`);
   }
-  const entry = { name: id, kind: "app", visibility: "public", role: product.proof };
-  return renderRepoBlocks(entry, data, { schema, schemaPath, repoInfo });
+  const entry = { name: id, kind: "app", visibility: "public" };
+  return renderRepoBlocks(entry, data, { schema, schemaPath, repoInfo, family });
 }
 
 export function applyBlocks(readme, blocks) {
@@ -260,11 +263,27 @@ export function quickStartOf(agents) {
   return close === -1 ? "" : agents.slice(open, close + 3);
 }
 
+const SENTENCE_LINE = /^> .+$/m;
+
+/** The same README with this sentence in its generated head; a head written by hand is left. */
+export function withSentence(readme, sentence) {
+  const span = findBlock(readme, "head");
+  if (!span) return readme;
+  const head = readme.slice(span.from, span.to).replace(SENTENCE_LINE, () => `> ${sentence}`);
+  return readme.slice(0, span.from) + head + readme.slice(span.to);
+}
+
+/** A block without what moves by itself: the marks' versions, and the family's sentence where it was not read. */
+function comparable(text, expected) {
+  const said = expected.includes(`\n> ${UNREAD_SENTENCE}\n`) ? text.replace(SENTENCE_LINE, `> ${UNREAD_SENTENCE}`) : text;
+  return withoutMarkVersions(said);
+}
+
 function blockProblems(readme, blocks, spans) {
   const problems = [];
   for (const name of BLOCKS) {
     if (!spans[name]) problems.push(`${name} block is missing`);
-    else if (withoutMarkVersions(readme.slice(spans[name].from, spans[name].to)) !== withoutMarkVersions(blocks[name])) problems.push(`${name} block is stale: run node scripts/product-readme.mjs`);
+    else if (comparable(readme.slice(spans[name].from, spans[name].to), blocks[name]) !== comparable(blocks[name], blocks[name])) problems.push(`${name} block is stale: run node scripts/product-readme.mjs`);
   }
   return problems;
 }
@@ -406,8 +425,9 @@ function detectDiskRepoInfo(cwd, variant) {
   return detected;
 }
 
-function blocksFor(opts, cwd, declaration) {
+function blocksFor(opts, cwd, { declaration, family }) {
   if (!opts.check && !declaration) parseMarksDeclaration(null); // refused: a head is never written without its version
+  if (!opts.check && !family) parseFamily(null); // nor without its sentence
   const reposData = JSON.parse(readFileSync(opts.repos, "utf8"));
   const productsData = JSON.parse(readFileSync(opts.registry, "utf8"));
   const entry = findRepository(reposData, opts.target);
@@ -416,21 +436,21 @@ function blocksFor(opts, cwd, declaration) {
   if (variant.schema === "required") {
     const schemaInput = loadSchemaInput(opts.schema, opts.schemaFile);
     if (schemaInput.error) throw new Error(schemaInput.error);
-    return renderRepoBlocks(entry, productsData, { ...schemaInput, repoInfo, declaration });
+    return renderRepoBlocks(entry, productsData, { ...schemaInput, repoInfo, declaration, family });
   }
-  return renderRepoBlocks(entry, productsData, { repoInfo, declaration });
+  return renderRepoBlocks(entry, productsData, { repoInfo, declaration, family });
 }
 
 const toStderr = (text) => process.stderr.write(text);
 
-/** Runs the command line and returns the exit code; the working folder, the marks' declaration and the two streams are passed in. */
-export function main(argv, { cwd = process.cwd(), declaration, stdout = (t) => process.stdout.write(t), stderr = toStderr } = {}) {
+/** Runs the command line and returns the exit code; the working folder, the marks' declaration, the family and the two streams are passed in. */
+export function main(argv, { cwd = process.cwd(), declaration, family, stdout = (t) => process.stdout.write(t), stderr = toStderr } = {}) {
   const io = { stdout, stderr };
   let opts;
   let blocks;
   try {
     opts = confinedOptions(parseCliArgs(argv), cwd);
-    blocks = blocksFor(opts, cwd, declaration);
+    blocks = blocksFor(opts, cwd, { declaration, family });
   } catch (error) {
     stderr(`${argv.includes("--check") ? "::error::" : "product-readme: "}${error.message}\n`);
     return 1;
@@ -446,22 +466,29 @@ export function main(argv, { cwd = process.cwd(), declaration, stdout = (t) => p
 /** krizaka-ui's declaration of the marks, as main holds it. */
 export async function fetchDeclaration() {
   const { repo, path } = MARKS_DECLARATION;
-  const response = await fetch(`https://raw.githubusercontent.com/${DEFAULT_ORG}/${repo}/main/${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  return parseMarksDeclaration(response.ok ? await response.text() : null);
+  return parseMarksDeclaration(await fetchText(`https://raw.githubusercontent.com/${DEFAULT_ORG}/${repo}/main/${path}`));
 }
 
-/** `main` with the marks' declaration read first. `--check` never reads it: it runs in every repository's CI, where neither a new
- *  mark nor the network may turn a pull request red (krizaka-internal#8219). */
-export async function run(argv, { readDeclaration = fetchDeclaration, ...io } = {}) {
+/** The public members of the published family table. */
+export const fetchFamily = async () => parseFamily(await fetchText(FAMILY_URL));
+
+async function fetchText(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  return response.ok ? response.text() : null;
+}
+
+/** `main` with the marks' declaration and the family read first. `--check` reads neither: it runs in every repository's CI, where
+ *  neither a new mark, a new sentence nor the network may turn a pull request red (krizaka-internal#8219). */
+export async function run(argv, { readDeclaration = fetchDeclaration, readFamily = fetchFamily, ...io } = {}) {
   if (argv.includes("--check")) return main(argv, io);
-  let declaration;
+  let read;
   try {
-    declaration = await readDeclaration();
+    read = { declaration: await readDeclaration(), family: await readFamily() };
   } catch (error) {
-    (io.stderr ?? toStderr)(`product-readme: the marks' declaration cannot be read, nothing is written: ${error.message}\n`);
+    (io.stderr ?? toStderr)(`product-readme: a source cannot be read, nothing is written: ${error.message}\n`);
     return 1;
   }
-  return main(argv, { ...io, declaration });
+  return main(argv, { ...io, ...read });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

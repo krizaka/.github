@@ -363,7 +363,6 @@
     ".github:scripts/repository-names.test.mjs",
     ".github:scripts/commit-identities.json",
     ".github:tests/check-trailers.test.mjs",
-    ".github:profile/README.md",
     ".github:orchestration/release-consumers.json"
   ]
 }

@@ -1,18 +1,11 @@
 {
-  "$comment": "The one data file of the org profile's generated block (scripts/profile-readme.mjs): names, status, hosts and where each fact is read. No host is typed in the script. Products are shown under their commercial names (ADR-022); the code name is the repository and the dev host. `status` is `development` until the founder opens a product: the script refuses « Available » for it. `prod.host` is linked only once its /api/healthz answers.",
+  "$comment": "What the family table (packages/org of krizaka-ts, published as org.json) does not hold, for the org profile (scripts/profile-readme.mjs), the products' READMEs (scripts/product-readme.mjs) and the probes of the dev hosts. No sentence here: a product's and a library's come from the family. `status` is `development` until the founder opens a product. `packages`: the published package whose version a library shows.",
   "organization": "krizaka",
   "healthPath": "/api/healthz",
-  "order": [
-    "sovkora",
-    "verikora",
-    "folioviv",
-    "kridoc"
-  ],
   "products": {
     "sovkora": {
       "name": "Sovkora",
       "knowhow": "The engine",
-      "proof": "Every request crosses a deterministic pipeline to the best local model: your documents, your models, your network — nothing leaves.",
       "status": "development",
       "repo": "sovkora",
       "dev": {
@@ -20,115 +13,11 @@
       },
       "prod": {
         "host": "www.sovkora.com"
-      },
-      "bom": {
-        "repo": "sovkora",
-        "file": "build/sovkora-parent/pom.xml",
-        "property": "krizaka.version"
-      },
-      "components": [
-        {
-          "label": "Web client",
-          "tier": "client-web",
-          "repo": "sovkora",
-          "path": "apps/web"
-        },
-        {
-          "label": "Mobile client",
-          "tier": "client-mobile",
-          "repo": "sovkora",
-          "path": "apps/mobile"
-        },
-        {
-          "label": "Mac app",
-          "tier": "client-mac",
-          "repo": "sovkora",
-          "path": "apps/desktop"
-        },
-        {
-          "label": "CLI",
-          "tier": "cli",
-          "repo": "sovkora",
-          "path": "apps/cli"
-        },
-        {
-          "label": "Web BFF",
-          "tier": "bff",
-          "repo": "sovkora",
-          "path": "apps/web/src/app/api"
-        },
-        {
-          "label": "Edge",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "services/edge"
-        },
-        {
-          "label": "Conversation",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "services/conversation"
-        },
-        {
-          "label": "Jobs",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "services/job"
-        },
-        {
-          "label": "Knowledge",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "services/knowledge"
-        },
-        {
-          "label": "Automation",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "services/automation"
-        },
-        {
-          "label": "Studio",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "services/studio"
-        },
-        {
-          "label": "AI engine",
-          "tier": "service",
-          "repo": "sovkora",
-          "path": "engine"
-        },
-        {
-          "label": "Media and GPU worker",
-          "tier": "worker",
-          "repo": "sovkora",
-          "path": "workers/media"
-        },
-        {
-          "label": "Packs",
-          "tier": "worker",
-          "repo": "sovkora",
-          "path": "packs"
-        },
-        {
-          "label": "Contracts",
-          "tier": "library",
-          "repo": "sovkora",
-          "path": "contracts"
-        },
-        {
-          "label": "Build and BOM",
-          "tier": "library",
-          "repo": "sovkora",
-          "path": "build"
-        }
-      ]
+      }
     },
     "verikora": {
       "name": "Verikora",
       "knowhow": "Reading documents",
-      "proof": "A lease checked rule by rule against the law in force on a date, a PDF examined for signs of editing: every finding quotes its passage, every check is a traced engine run.",
       "status": "development",
       "repo": "verikora",
       "dev": {
@@ -136,44 +25,11 @@
       },
       "prod": {
         "host": "www.verikora.com"
-      },
-      "components": [
-        {
-          "label": "Web app",
-          "tier": "client-web",
-          "repo": "verikora",
-          "path": "apps/web"
-        },
-        {
-          "label": "Mobile app",
-          "tier": "client-mobile",
-          "repo": "verikora",
-          "path": "apps/mobile"
-        },
-        {
-          "label": "Mac app",
-          "tier": "client-mac",
-          "repo": "verikora",
-          "path": "apps/desktop"
-        },
-        {
-          "label": "API routes",
-          "tier": "bff",
-          "repo": "verikora",
-          "path": "apps/web/app/api"
-        },
-        {
-          "label": "Shared packages",
-          "tier": "library",
-          "repo": "verikora",
-          "path": "packages"
-        }
-      ]
+      }
     },
     "folioviv": {
       "name": "Folioviv",
       "knowhow": "Running a shop, for less",
-      "proof": "Bookings, bilingual invoices with GST and QST to the cent and a ledger the database keeps balanced, for independent Québec shops; the GST/QST return is prepared, and the merchant files it.",
       "status": "development",
       "repo": "folioviv",
       "priorApache": "commits before 4318e84 (2026-10-26)",
@@ -182,44 +38,11 @@
       },
       "prod": {
         "host": "www.folioviv.com"
-      },
-      "components": [
-        {
-          "label": "Web app",
-          "tier": "client-web",
-          "repo": "folioviv",
-          "path": "apps/web"
-        },
-        {
-          "label": "Mobile app",
-          "tier": "client-mobile",
-          "repo": "folioviv",
-          "path": "apps/mobile"
-        },
-        {
-          "label": "Mac app",
-          "tier": "client-mac",
-          "repo": "folioviv",
-          "path": "apps/desktop"
-        },
-        {
-          "label": "API routes",
-          "tier": "bff",
-          "repo": "folioviv",
-          "path": "apps/web/app/api"
-        },
-        {
-          "label": "Shared packages",
-          "tier": "library",
-          "repo": "folioviv",
-          "path": "packages"
-        }
-      ]
+      }
     },
     "kridoc": {
       "name": "Kridoc",
       "knowhow": "Business documents and files storage (Law 25)",
-      "proof": "Business documents and files storage, built around Québec's Law 25.",
       "status": "development",
       "repo": "kridoc",
       "dev": {
@@ -227,104 +50,28 @@
       },
       "prod": {
         "host": "www.kridoc.com"
-      },
-      "components": [
-        {
-          "label": "Web app",
-          "tier": "client-web",
-          "repo": "kridoc",
-          "path": "apps/web"
-        }
-      ]
+      }
     }
   },
   "statuses": {
     "development": "In development"
   },
-  "stack": [
-    {
-      "name": "Krizaka UI",
-      "url": "https://ui.krizaka.com",
-      "about": "components, tokens, icons and charts, web and React Native",
-      "packages": [
-        {
-          "registry": "npm",
-          "name": "@krizaka/ui"
-        }
-      ]
+  "packages": {
+    "krizaka-ui": {
+      "registry": "npm",
+      "name": "@krizaka/ui"
     },
-    {
-      "name": "Krizaka Java",
-      "url": "https://java.krizaka.com",
-      "about": "Spring Boot building blocks: accounts, billing, notifications, messaging, observability",
-      "packages": [
-        {
-          "registry": "maven",
-          "name": "krizaka-bom",
-          "label": "com.krizaka:krizaka-bom"
-        }
-      ]
+    "krizaka-java": {
+      "registry": "maven",
+      "name": "krizaka-bom"
     },
-    {
-      "name": "Krizaka TS",
-      "url": "https://ts.krizaka.com/",
-      "about": "TypeScript backend building blocks on npm: accounts and roles, settings, API keys, webhooks, organizing, the weekly brief",
-      "packages": [
-        {
-          "registry": "npm",
-          "name": "@krizaka/auth"
-        },
-        {
-          "registry": "npm",
-          "name": "@krizaka/brief"
-        }
-      ]
+    "krizaka-ts": {
+      "registry": "npm",
+      "name": "@krizaka/auth"
     },
-    {
-      "name": "Krizaka Lab",
-      "url": "https://lab.krizaka.com/",
-      "about": "the family's lab for UI, motion, Java, AI and data experiments; nothing here is a product (motion.krizaka.com redirects here)",
-      "packages": [
-        {
-          "registry": "npm",
-          "name": "@krizaka/ui",
-          "label": "@krizaka/ui/motion"
-        }
-      ]
+    "krizaka-rust": {
+      "registry": "github",
+      "name": "krizaka-rust"
     }
-  ],
-  "tiers": [
-    {
-      "id": "client-web",
-      "label": "Clients: web"
-    },
-    {
-      "id": "client-mobile",
-      "label": "Clients: mobile"
-    },
-    {
-      "id": "client-mac",
-      "label": "Clients: Mac"
-    },
-    {
-      "id": "cli",
-      "label": "Clients: command line"
-    },
-    {
-      "id": "bff",
-      "label": "Backend for frontend (the web app's server side)"
-    },
-    {
-      "id": "service",
-      "label": "Services"
-    },
-    {
-      "id": "worker",
-      "label": "Workers"
-    },
-    {
-      "id": "library",
-      "label": "Shared libraries and build"
-    }
-  ]
+  }
 }
