@@ -54,6 +54,7 @@
       "@krizaka/fonts",
       "@krizaka/i18n",
       "@krizaka/icons",
+      "@krizaka/intl",
       "@krizaka/org",
       "@krizaka/query",
       "@krizaka/rate-limit",
@@ -67,6 +68,8 @@
     "krizaka-agents": [
       "@krizaka/config",
       "@krizaka/fonts",
+      "@krizaka/i18n",
+      "@krizaka/icons",
       "@krizaka/query",
       "@krizaka/tailwind",
       "@krizaka/tokens",
