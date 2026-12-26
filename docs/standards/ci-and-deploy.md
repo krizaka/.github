@@ -62,14 +62,16 @@ Generated from `.github/workflows/*.yml` by `scripts/gen-docs.mjs` (a change to 
 | `node-ci.yml` | Next.js, Node, monorepos | `sonar-light` | SonarCloud (docs only) | `changes` |
 | `node-ci.yml` | Next.js, Node, monorepos | `sonar` | SonarCloud | `changes`, `verify` |
 | `node-ci.yml` | Next.js, Node, monorepos | `gate` | CI gate | `changes`, `ui-changes`, `docker-changes`, `plan`, `verify`, `e2e`, `duplication`, `container`, `sonar`, `sonar-light`, `guard` |
-| `maven.yml` | JVM repositories published to Maven Central | `changes` | — | — |
-| `maven.yml` | JVM repositories published to Maven Central | `verify` | Verify (tests, javadoc, sources) | `changes` |
-| `maven.yml` | JVM repositories published to Maven Central | `duplication` | Duplicate code | `changes` |
-| `maven.yml` | JVM repositories published to Maven Central | `sonar-light` | SonarCloud (docs only) | `changes` |
-| `maven.yml` | JVM repositories published to Maven Central | `sonar` | SonarCloud | `changes`, `verify` |
-| `maven.yml` | JVM repositories published to Maven Central | `gate` | CI gate | `changes`, `verify`, `sonar`, `sonar-light` |
-| `maven.yml` | JVM repositories published to Maven Central | `registry` | Registry | `verify` |
-| `maven.yml` | JVM repositories published to Maven Central | `release-central` | Sign and upload to Maven Central | `registry` |
+| `maven.yml` | JVM repositories | `changes` | — | — |
+| `maven.yml` | JVM repositories | `verify` | Verify (tests, javadoc, sources) | `changes` |
+| `maven.yml` | JVM repositories | `duplication` | Duplicate code | `changes` |
+| `maven.yml` | JVM repositories | `sonar-light` | SonarCloud (docs only) | `changes` |
+| `maven.yml` | JVM repositories | `sonar` | SonarCloud | `changes`, `verify` |
+| `maven.yml` | JVM repositories | `gate` | CI gate | `changes`, `verify`, `sonar`, `sonar-light` |
+| `maven.yml` | JVM repositories | `registry` | Registry | `verify` |
+| `maven.yml` | JVM repositories | `release-central` | Sign and upload to Maven Central | `registry` |
+| `maven.yml` | JVM repositories | `sign-release` | Build and sign the release | `verify`, `registry` |
+| `maven.yml` | JVM repositories | `publish-release` | Publish to our artifact repository | `sign-release` |
 | `expo-ci.yml` | Expo apps | `changes` | Changed files | — |
 | `expo-ci.yml` | Expo apps | `checks` | one check per matrix leg | `changes` |
 | `expo-ci.yml` | Expo apps | `eas` | EAS build (tag) | `changes`, `checks` |

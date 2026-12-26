@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Publishes the release Maven staged in a local folder to our artifact repository (krizaka-internal#3345, ADR JAVA-002).
+// Publishes the release Maven staged in a local folder to our artifact repository (krizaka-internal#3345, ADR JAVA-003).
 // Called by action.yml. In this order, each step stopping the next:
 //   1. every staged file is of com.krizaka, of this version (its POM says it too), and signed by the release key;
 //   2. no module has this version in the repository: a version is never written over, a fix is a new version;
@@ -7,7 +7,7 @@
 //   4. each is downloaded without a key and compared with what was built;
 //   5. maven-metadata.xml announces the version. Before that it is not announced, but a client that names the exact version
 //      can already read the files that are up.
-// A release that stops after step 3 began uses its version up, announced or not: the way forward is always the next patch
+// A release that stops once a file is up uses its version up, announced or not: the way forward is always the next patch
 // version, which starts again from step 1 and rewrites every maven-metadata.xml. Nothing is repaired or deleted by hand.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,10 +22,15 @@ const AT_ONCE = 8;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 const PAUSES_MS = [1_000, 5_000, 20_000];
 
-/** `work` on every item, AT_ONCE at a time; the answers in the items' order. */
+/** `work` on every item, AT_ONCE at a time; the answers in the items' order. An error waits for the items begun with it. */
 async function forEachAtOnce(items, work) {
   const answers = [];
-  for (let at = 0; at < items.length; at += AT_ONCE) answers.push(...(await Promise.all(items.slice(at, at + AT_ONCE).map(work))));
+  for (let at = 0; at < items.length; at += AT_ONCE) {
+    const settled = await Promise.allSettled(items.slice(at, at + AT_ONCE).map(work));
+    const failed = settled.find(({ status }) => status === "rejected");
+    if (failed) throw failed.reason;
+    answers.push(...settled.map(({ value }) => value));
+  }
   return answers;
 }
 
@@ -77,10 +82,16 @@ export async function publish({ stage, version, store, download, verify, now = (
   const { files, modules } = readRelease({ stage, version, verify });
   const announced = await announcedVersions(store, modules, version);
   log(`${version}: ${modules.length} modules, ${files.length} signed files, none of them published yet`);
+  let written = false;
+  const upload = async (folder, keys) => {
+    await store.upload(folder, keys);
+    written = true;
+  };
   try {
-    await uploadAndAnnounce({ stage, version, files, announced, store, download, now, log });
+    await uploadAndAnnounce({ stage, version, files, announced, store: { upload }, download, now, log });
   } catch (error) {
-    throw new Error(`${error.message}\n${version} is used up: release the next patch version`, { cause: error });
+    const next = written ? `${version} is used up: release the next patch version` : `nothing was uploaded: fix the cause, then run ${version} again`;
+    throw new Error(`${error.message}\n${next}`, { cause: error });
   }
   log(`${version} is published`);
 }

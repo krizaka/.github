@@ -451,10 +451,10 @@ for (const name of ["node-ci", "maven"]) {
 }
 
 // maven.yml (the Central-published JVM repositories) carries the same Sonar legs and an always-reporting gate as node-ci.yml.
-test("maven.yml: sonar, sonar-light and an always-reporting gate, the release job is release-central only (ADR-021)", () => {
+test("maven.yml: sonar, sonar-light and an always-reporting gate, the release jobs are release-central, sign-release and publish-release (ADR-021)", () => {
   const src = read("maven");
   const ids = jobs(src).map((j) => j.id);
-  for (const id of ["changes", "verify", "sonar", "sonar-light", "gate", "registry", "release-central"]) assert.ok(ids.includes(id), `job ${id}`);
+  for (const id of ["changes", "verify", "sonar", "sonar-light", "gate", "registry", "release-central", "sign-release", "publish-release"]) assert.ok(ids.includes(id), `job ${id}`);
   assert.ok(!ids.includes("release-github"), "release-github removed (krizaka-internal#2701)");
   const gate = jobs(src).find((j) => j.id === "gate");
   assert.match(gate.text, /if: \$\{\{ always\(\) \}\}/);

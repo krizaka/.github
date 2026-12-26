@@ -112,6 +112,14 @@ test("the versions already announced stay in the metadata", async () => {
   assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.19.8", "0.19.9", VERSION]);
 });
 
+test("an older version published late takes its place in the list, and the latest stays the highest", async () => {
+  const store = memoryStore({ [`${BOM}/maven-metadata.xml`]: metadataOf("0.19.9", "0.20.10") });
+  await release(staged(), store);
+  const metadata = store.kept.get(`${BOM}/maven-metadata.xml`).toString();
+  assert.deepEqual(publishedVersions(metadata), ["0.19.9", VERSION, "0.20.10"]);
+  assert.match(metadata, /<latest>0\.20\.10<\/latest>\s*<release>0\.20\.10<\/release>/);
+});
+
 test("a version one module already has is never written over, and no module is uploaded", async () => {
   const taken = `${PARENT}/${VERSION}/krizaka-parent-${VERSION}.pom`;
   const store = memoryStore({ [taken]: "the first bytes" });
@@ -217,6 +225,30 @@ test("after a release that stopped halfway, the next patch version is published;
   for (const module of [BOM, PARENT]) ourKey.sign(stagePom(next, module, "0.20.1"));
   await release(next, store, { version: "0.20.1" });
   assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.20.1"]);
+});
+
+test("a release whose very first upload is refused has written nothing: it says to run it again, not that the version is used up", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async () => { throw new Error("AccessDenied"); };
+  await assert.rejects(release(staged(), store), (error) => {
+    assert.match(error.message, /AccessDenied\nnothing was uploaded: fix the cause, then run 0\.20\.0 again/);
+    assert.doesNotMatch(error.message, /used up/);
+    return true;
+  });
+  store.upload = upload;
+  await release(staged(), store);
+});
+
+test("a release with one file up when another is refused is used up", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async (dir, files) => {
+    if (files[0].endsWith(".pom")) throw new Error("AccessDenied");
+    await new Promise((done) => { setImmediate(done); });
+    return upload(dir, files);
+  };
+  await assert.rejects(release(staged(), store), /AccessDenied\n0\.20\.0 is used up/);
 });
 
 test("after an announcement that failed for one module, the next patch version is announced for every module", async () => {

@@ -1,4 +1,4 @@
-# The pipeline of every Krizaka JVM repository published to Maven Central (com.krizaka; ADR-021).
+# The pipeline of every Krizaka JVM repository (com.krizaka; ADR-021), and the publication of its releases.
 #
 # A repository's own .github/workflows/ci.yml calls it:
 #
@@ -8,7 +8,7 @@
 #       with:
 #         upstreams: "krizaka-java"   # repositories built first, in order
 #         rewrite: true               # OpenRewrite dry run must find nothing to change
-#         registry: none              # the default; `central` only when the release must go to Maven Central
+#         registry: none              # the default; `artifact-repository` or `central` where a release is published
 #       secrets: { SONAR_TOKEN: "${{ secrets.SONAR_TOKEN }}" }   # by name; the Central and signing secrets too with `registry: central`
 #
 # verify — on every push and pull request: the upstream Krizaka repositories are built from their
@@ -24,10 +24,19 @@
 #   release on Central can never be deleted. Central validates a POM against its parent ON CENTRAL:
 #   tag krizaka-java first and publish it before tagging the repositories that inherit krizaka-parent.
 #
+# artifact repository — with `registry: artifact-repository` and `release-tag: v1.2.3`, called from the caller's release run on
+#   main (krizaka-internal#3345, #8322). The tag's commit must be on main: anyone who may push can push a tag. It is verified,
+#   then built and signed by `sign-release`, then uploaded by `publish-release`, which runs no Maven: no build plugin meets
+#   the publish key. actions/artifact-repository refuses an unsigned file and a version already there. Both jobs run in the
+#   caller's environment `release`, which must admit the branch main only. The caller passes the four secrets by name; the
+#   environment's value wins over the empty one it passes.
+#
 # Organisation secrets it reads (never stored in a repository):
 #   MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD   Central Portal user token (server id `central`)
 #   MAVEN_GPG_KEY                                     ASCII-armoured private signing key
 #   MAVEN_GPG_PASSPHRASE                              its passphrase
+# Secrets of the caller's environment `release`:
+#   MAVEN_PUBLISH_KEY_ID / MAVEN_PUBLISH_SECRET       the publish key, set by krizaka-infra maven-key-to-java.yml
 name: maven
 
 on:
@@ -91,9 +100,19 @@ on:
         type: string
 
       registry:
-        description: "Where a v* tag publishes: none (the default: build and verify, deploy nothing) or central (Maven Central, ADR-021, only when the caller asks for it explicitly). Passing 'github' is an error (GitHub Packages removed, see krizaka-internal#2701)."
+        description: "Where a v* tag publishes: none (the default: build and verify, deploy nothing), artifact-repository (our own Maven repository, for the `release-tag` given) or central (Maven Central, ADR-021, only when the caller asks for it explicitly). Passing 'github' is an error (GitHub Packages removed, see krizaka-internal#2701)."
         required: false
         default: "none"
+        type: string
+      release-tag:
+        description: "With `registry: artifact-repository`: the v* tag to publish, whose commit is on main. Empty (the default): no release is published there."
+        required: false
+        default: ""
+        type: string
+      artifact-repository-url:
+        description: "The public address of our artifact repository: https://<bucket>.<endpoint>/<folder>/."
+        required: false
+        default: "https://krizaka-prod-builds.tor1.digitaloceanspaces.com/maven/"
         type: string
 
     secrets:
@@ -111,6 +130,12 @@ on:
         required: false
       MAVEN_GPG_PASSPHRASE:
         description: "Its passphrase (release only)."
+        required: false
+      MAVEN_PUBLISH_KEY_ID:
+        description: "The publish key of our artifact repository, from the caller's environment `release`."
+        required: false
+      MAVEN_PUBLISH_SECRET:
+        description: "Its secret, from the same environment."
         required: false
     outputs:
       result:
@@ -140,33 +165,46 @@ jobs:
     needs: changes
     permissions:
       contents: read
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && (inputs.release-tag != '' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) || '' }}  # empty: the commit of the run
           persist-credentials: false
+
+      # What this job verifies, read before any code of the repository runs: sign-release signs this commit and no other.
+      - name: The commit
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # A typo in `registry` fails here, on the pull request, not on release day.
       - name: Registry
         id: registry
         env:
           REGISTRY: ${{ inputs.registry }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           # registry-parse:begin
           registry="$(printf '%s' "$REGISTRY" | tr ',' ' ' | xargs)"
           central=false
-          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default) or central"; exit 1; }
+          artifact_repository=false
+          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default), artifact-repository or central"; exit 1; }
           for name in $registry; do
             case "$name" in
-              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none' or 'central'"; exit 1 ;;
+              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none', 'artifact-repository' or 'central'"; exit 1 ;;
               none) [ "$registry" = none ] || { echo "::error::registry none cannot be combined with another registry: $registry"; exit 1; } ;;
               central) central=true ;;
-              *) echo "::error::unknown registry: $name (known: none, central)"; exit 1 ;;
+              artifact-repository) [ "$registry" = artifact-repository ] || { echo "::error::registry artifact-repository cannot be combined with another registry: $registry"; exit 1; }; artifact_repository=true ;;
+              *) echo "::error::unknown registry: $name (known: none, artifact-repository, central)"; exit 1 ;;
             esac
           done
+          [ "$central" = false ] || [ -z "$RELEASE_TAG" ] || { echo "::error::registry central publishes from a v* tag run, never a release-tag: it would upload nothing"; exit 1; }
           echo "central=$central" >> "$GITHUB_OUTPUT"
+          echo "artifact-repository=$artifact_repository" >> "$GITHUB_OUTPUT"
                     # registry-parse:end
 
       # The repository's folders stay clean (docs/standards/repo-layout.md).
@@ -441,38 +479,51 @@ jobs:
   registry:
     name: Registry
     needs: verify
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release-tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     outputs:
       central: ${{ steps.parse.outputs.central }}
+      artifact-repository: ${{ steps.parse.outputs.artifact-repository }}
     steps:
       - id: parse
         env:
           REGISTRY: ${{ inputs.registry }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           # registry-parse:copy-begin
           registry="$(printf '%s' "$REGISTRY" | tr ',' ' ' | xargs)"
           central=false
-          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default) or central"; exit 1; }
+          artifact_repository=false
+          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default), artifact-repository or central"; exit 1; }
           for name in $registry; do
             case "$name" in
-              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none' or 'central'"; exit 1 ;;
+              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none', 'artifact-repository' or 'central'"; exit 1 ;;
               none) [ "$registry" = none ] || { echo "::error::registry none cannot be combined with another registry: $registry"; exit 1; } ;;
               central) central=true ;;
-              *) echo "::error::unknown registry: $name (known: none, central)"; exit 1 ;;
+              artifact-repository) [ "$registry" = artifact-repository ] || { echo "::error::registry artifact-repository cannot be combined with another registry: $registry"; exit 1; }; artifact_repository=true ;;
+              *) echo "::error::unknown registry: $name (known: none, artifact-repository, central)"; exit 1 ;;
             esac
           done
+          [ "$central" = false ] || [ -z "$RELEASE_TAG" ] || { echo "::error::registry central publishes from a v* tag run, never a release-tag: it would upload nothing"; exit 1; }
           echo "central=$central" >> "$GITHUB_OUTPUT"
+          echo "artifact-repository=$artifact_repository" >> "$GITHUB_OUTPUT"
                     # registry-parse:copy-end
       - name: Say where the release goes
         env:
           CENTRAL: ${{ steps.parse.outputs.central }}
-          TAG: ${{ github.ref_name }}
+          ARTIFACT_REPOSITORY: ${{ steps.parse.outputs.artifact-repository }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          TAG: ${{ inputs.release-tag || github.ref_name }}
         run: |
+          if [ "$ARTIFACT_REPOSITORY" = true ] && [ -z "$RELEASE_TAG" ]; then
+            echo "::error::registry artifact-repository publishes the tag given as release-tag, from the release run on main; this run has none"; exit 1
+          fi
           if [ "$CENTRAL" = true ]; then
             echo "### Release $TAG: registry central, the artifacts are signed and uploaded to the Central Portal." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$ARTIFACT_REPOSITORY" = true ]; then
+            echo "### Release $TAG: registry artifact-repository, the artifacts are signed and published to our own Maven repository." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Release $TAG: registry none, built and verified, this run deploys nothing (not published: no registry, krizaka-internal#3345)." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -482,7 +533,7 @@ jobs:
     needs: registry
     permissions:
       contents: read
-    if: needs.registry.outputs.central == 'true'
+    if: needs.registry.outputs.central == 'true' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: maven-central
@@ -521,3 +572,95 @@ jobs:
           MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: ./mvnw -B -ntp deploy -Prelease,registry-central -DskipTests -DskipITs
+
+  sign-release:
+    name: Build and sign the release
+    needs: [verify, registry]
+    permissions:
+      contents: read
+    if: needs.registry.outputs.artifact-repository == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      stage: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0  # main's history, where this commit must be, and the tags
+          persist-credentials: false
+
+      # No cache: what is signed is built from the tag and the public repositories only.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+
+      - name: The tag is a version, the verified commit, on main, and the POM's own
+        id: release
+        env:
+          TAG: ${{ inputs.release-tag }}
+          VERIFIED: ${{ needs.verify.outputs.commit }}
+        run: |
+          # release-tag:begin
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not a version tag (v1.2.3)"; exit 1; }
+          commit="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")" || { echo "::error::the tag $TAG does not exist"; exit 1; }
+          [ "$commit" = "$VERIFIED" ] || { echo "::error::the tag $TAG is no longer the commit that was verified ($VERIFIED): it is now $commit"; exit 1; }
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main || { echo "::error::the commit of $TAG is not on main: it is not a release"; exit 1; }
+          version="${TAG#v}"
+          pom="$(./mvnw -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)"
+          [ "$pom" = "$version" ] || { echo "::error::the tag is $TAG and the POM says $pom"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # release-tag:end
+
+      - name: Build and sign into a folder
+        env:
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          STAGE: ${{ runner.temp }}/release
+        run: |
+          ./mvnw -B -ntp deploy -Prelease -DskipTests -DskipITs "-DaltDeploymentRepository=stage::file://$STAGE"
+          tar -C "$STAGE" -cf "$STAGE.tar" .
+
+      # publish-release takes this artifact by its id: another job of the run may take the name, never the id.
+      - id: stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-release
+          path: ${{ runner.temp }}/release.tar
+          overwrite: true  # this job run again in the same run signs a new stage
+          retention-days: 1
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish to our artifact repository
+    needs: sign-release
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    # One release at a time, all versions in one group: two would each write maven-metadata.xml without the other's version.
+    # The limit: GitHub keeps one waiting job per group, so a third release cancels the wait of the second. The second then has its
+    # tag and its GitHub Release, and no published version, until someone runs « Build and sign the release » again in that run:
+    # the publication follows. The next release carries its changes too. (`queue: max` lifts the limit, once actionlint knows it.)
+    concurrency:
+      group: artifact-repository
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign-release.outputs.stage }}
+          path: ${{ runner.temp }}
+      - name: Unpack the signed release
+        env:
+          STAGE: ${{ runner.temp }}/release
+        run: mkdir "$STAGE" && tar -C "$STAGE" -xf "$STAGE.tar"
+      - uses: krizaka/.github/actions/artifact-repository@c1b8c9325fccc160d7b540b65ce9719e261e1d59 # main
+        with:
+          stage: ${{ runner.temp }}/release
+          version: ${{ needs.sign-release.outputs.version }}
+          url: ${{ inputs.artifact-repository-url }}
+          access-key-id: ${{ secrets.MAVEN_PUBLISH_KEY_ID }}
+          secret-access-key: ${{ secrets.MAVEN_PUBLISH_SECRET }}
