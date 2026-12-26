@@ -23,7 +23,7 @@ model {
     link https://github.com/krizaka 'Organisation'
   }
   registries = external 'Package registries' {
-    description 'npm (@krizaka/*), Maven Central and GitHub Packages (com.krizaka), where the libraries are published.'
+    description 'npm (@krizaka/*), our own Maven repository (com.krizaka, every release) and Maven Central (com.krizaka, public releases only), where the libraries are published.'
   }
   cloud = external 'Cloud hosting' {
     description 'The app and static site hosting, the managed databases.'
