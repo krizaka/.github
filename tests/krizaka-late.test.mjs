@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { runCheck } from "../scripts/conformance-checks.mjs";
 import { loadRules, snapshotOf, validateRules } from "../scripts/conformance-registry.mjs";
 import { GRACE_DAYS } from "../scripts/conformance-versions.mjs";
-import { behindLatest, checkout, dependenciesIn, exitCodeOf, lateDependencies, lockedPackages, npmDates, npmLatest, npmSource, onceByName, report } from "../scripts/krizaka-late.mjs";
+import { askedTwice, behindLatest, checkout, dependenciesIn, exitCodeOf, lateDependencies, lockedPackages, npmDates, npmLatest, npmSource, onceByName, report } from "../scripts/krizaka-late.mjs";
 import { bumpCommand } from "../scripts/krizaka-release.mjs";
 
 const DAY = 86_400_000;
@@ -149,6 +149,34 @@ describe("late, by which versions and since when", () => {
     assert.deepEqual(await npmDates("@krizaka/ui", get), { "5.12.0": daysAgo(1) });
     assert.deepEqual(asked, ["https://registry.npmjs.org/@krizaka%2Fui/latest", "https://registry.npmjs.org/@krizaka%2Fui"]);
     assert.equal(await npmDates("@krizaka/ui", async () => ({ ok: false })), null);
+  });
+  it("asks npm a second time after a pause, then gives up", async () => {
+    const down = new Error("npm is down");
+    const ask = async (...answers) => {
+      const said = [];
+      const read = askedTwice(async (name, version) => {
+        said.push(`${name} ${version}`);
+        const answer = answers.shift();
+        if (answer === down) throw down;
+        return answer;
+      }, async () => said.push("pause"));
+      return { answer: await read("@krizaka/org", "latest").catch((error) => error), said };
+    };
+    const once = "@krizaka/org latest";
+    assert.deepEqual(await ask("1.15.0"), { answer: "1.15.0", said: [once] });
+    for (const silence of [down, null]) {
+      assert.deepEqual(await ask(silence, "1.15.0"), { answer: "1.15.0", said: [once, "pause", once] });
+      assert.deepEqual(await ask(silence, silence), { answer: silence, said: [once, "pause", once] });
+    }
+  });
+  it("a rule that reads npm itself asks twice too, for the version and for the dates", async (t) => {
+    const silent = new Set();
+    t.mock.method(globalThis, "fetch", async (url) => {
+      if (!silent.delete(url) && silent.add(url)) return new Response("", { status: 503 });
+      return Response.json({ version: "5.12.0", time: { "5.3.0": daysAgo(9), "5.12.0": daysAgo(1) } });
+    });
+    const { late, unread } = await lateDependencies(await dependenciesIn(reading({ "package-lock.json": npmLock({ "@krizaka/ui": ["^5.3.0", "5.3.0"] }) })), { now: NOW });
+    assert.deepEqual([late.map((l) => [l.latest, l.days]), unread], [[["5.12.0", 1]], []]);
   });
   it("reads each package once in a run over many repositories", async () => {
     const asked = [];

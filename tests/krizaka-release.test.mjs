@@ -309,11 +309,11 @@ describe("bump --with-latest", () => {
     return latest[name];
   };
   /** Runs the `bump` command on a checkout; returns its dependencies after it and what it wrote to GITHUB_OUTPUT. */
-  const bump = async ({ dependencies, packages, flags, readLatest, readFamily = async () => ({ family: null }) }) => {
+  const bump = async ({ dependencies, packages, flags, ...readers }) => {
     const root = repoWith({ "package.json": { name: "app", dependencies }, "package-lock.json": lockOf(dependencies) });
     const output = join(mkdtempSync(join(tmpdir(), "bump-")), "output");
     writeFileSync(output, "");
-    const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readLatest, readFamily });
+    const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readFamily: async () => ({ family: null }), ...readers });
     assert.equal(code, 0);
     const lines = readFileSync(output, "utf8").trim().split("\n");
     const outputs = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
@@ -364,7 +364,7 @@ describe("bump --with-latest", () => {
     assert.equal(whole.outputs.complete, "true");
   });
 
-  describe("a family moves whole or not at all (krizaka-internal#8362)", () => {
+  describe("a silence of npm holds a whole family (krizaka-internal#8362)", () => {
     const from = { "@krizaka/ui": "krizaka-ui", "@krizaka/tokens": "krizaka-ui", "@krizaka/auth": "krizaka-ts", "@krizaka/alone": null };
     const input = {
       dependencies: { "@krizaka/ui": "^5.13.0", "@krizaka/tokens": "^5.13.0", "@krizaka/auth": "^1.0.0", "@krizaka/alone": "^1.0.0" },
@@ -396,6 +396,22 @@ describe("bump --with-latest", () => {
       const { after } = await bump({ ...input, packages: { "@krizaka/tokens": "6.0.0" }, readLatest: served(latest) });
       assert.deepEqual([after["@krizaka/ui"], after["@krizaka/tokens"]], ["^6.0.0", "^6.0.0"]);
     });
+  });
+
+  it("one timeout of npm holds nothing back (krizaka-internal#8452)", async (t) => {
+    const silent = new Set();
+    t.mock.method(globalThis, "fetch", async (url) => {
+      if (!silent.delete(url) && silent.add(url)) throw new DOMException("timed out", "TimeoutError"); // each question once, then the answer
+      return new Response(JSON.stringify({ version: "6.0.0", repository: { url: "git+https://github.com/krizaka/krizaka-ui.git" } }));
+    });
+    const dependencies = { "@krizaka/tokens": "^5.13.0", "@krizaka/ui": "^5.13.0" };
+    const { after, outputs } = await bump({ dependencies, packages: {}, flags: ["--with-latest", "--scope=breaking"], readFamily: undefined });
+    assert.deepEqual([after, outputs.complete], [{ "@krizaka/tokens": "^6.0.0", "@krizaka/ui": "^6.0.0" }, "true"]);
+    assert.equal(outputs.title, "chore(deps): breaking krizaka-ui 6.0.0", "the question of the family is asked twice too");
+    const standing = openPr(7, "deps/krizaka-breaking", [{ ...bumpCommit, message: "chore(deps): breaking @krizaka/tokens 5.14.0, @krizaka/ui 5.14.0" }]);
+    const github = fakeRepository([standing]);
+    publish(github, { scope: "breaking", title: outputs.title, details: outputs.details, complete: outputs.complete === "true" });
+    assert.equal(github.pushed().length, 1);
   });
 
   it("without the flag, bump moves only what the payload names", async () => {
@@ -704,6 +720,17 @@ describe("one standing pull request per leg", () => {
     }
   });
 
+  it("a family is never rebuilt lower than the version its body carries (krizaka-internal#8452)", () => {
+    const moves = (version) => [`@krizaka/tokens ^5.13.0 -> ${version}`, `@krizaka/ui ^5.13.0 -> ${version}`];
+    const standing = openPr(7, "deps/krizaka-breaking", [{ ...bumpCommit, message: `chore(deps): breaking krizaka-ui 6.0.1\n\n${moves("6.0.1").join("\n")}` }]);
+    const at = (version) => {
+      const github = fakeRepository([standing]);
+      return { said: publish(github, { scope: "breaking", title: `chore(deps): breaking krizaka-ui ${version}`, details: moves(version).join("; ") }), pushed: github.pushed().length };
+    };
+    assert.match(at("6.0.0").said, /::notice::#7 .*would lose @krizaka\/tokens 6\.0\.1, @krizaka\/ui 6\.0\.1/);
+    assert.deepEqual([at("6.0.0").pushed, at("6.0.1").pushed], [0, 1]);
+  });
+
   it("a branch left by a closed bump that holds no work is used again", () => {
     const github = fakeRepository([], { "deps/krizaka": { sha: "abc", commits: [bumpCommit] } });
     publish(github);
@@ -740,13 +767,21 @@ describe("one standing pull request per leg", () => {
     assert.deepEqual(github.closed(), []);
   });
 
+  it("says that the breaking pull request may wait for the work it holds (krizaka-internal#8452)", () => {
+    const github = fakeRepository([openPr(4, "deps/krizaka"), openPr(7, "deps/krizaka-breaking", [teamCommit])]);
+    assert.match(publish(github, { scope: "breaking", title: BREAKING_TITLE }), /::notice::#7 .*holds work/);
+    assert.deepEqual(github.pushed(), [], "the breaking one does not carry the packages yet");
+    close(github);
+    assert.match(github.said("Nothing left")[0], /it comes in the breaking pull request, once the work that one may hold has landed/);
+  });
+
   it("a leg with nothing left closes its pull requests and says why, never on an incomplete read", () => {
     const open = [openPr(4, "deps/krizaka"), openPr(5, "deps/krizaka-dd9c4f61"), openPr(7, "deps/krizaka-breaking"), openPr(9, "feat/x")];
     const github = fakeRepository(open);
     close(github);
     assert.deepEqual(github.closed(), [4, 5]);
     assert.deepEqual(github.deleted(), ["deps/krizaka", "deps/krizaka-dd9c4f61"]);
-    assert.match(github.said("breaking pull request")[0], /main has these versions, or a breaking release replaced them/);
+    assert.match(github.said("Nothing left")[0], /main has these versions, or a breaking release replaced them/);
     const down = fakeRepository(open);
     close(down, { complete: false });
     assert.deepEqual(down.calls, []);
