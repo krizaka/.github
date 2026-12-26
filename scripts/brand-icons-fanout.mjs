@@ -2,7 +2,8 @@
 // A brand change never reaches a repository as a red test (krizaka/.github#388, krizaka-ui#393 broke eleven repositories at
 // once). When krizaka-ui's `export-brand` publishes the brand files, it sends the event `brand-changed` here; this script then
 // runs each repository's own `sync-brand-icons.mjs` and opens ONE pull request per repository whose committed icons drifted,
-// with auto-merge on. Repositories without a sync script have no brand-icons guard and are skipped.
+// with auto-merge on. In the same pull request, the marks of the repository's README.md files get the version krizaka-ui declares
+// (krizaka-internal#8237); a repository without a sync script has no icons to compare, only its READMEs.
 //
 // The marks change in place on the media CDN, which keeps one copy per encoding for 30 days: the workflow first purges
 // `--purge-list` (actions/cdn-purge), then this script reads the manifest in every encoding and compares nothing while they
@@ -14,12 +15,14 @@
 // by hand. Reads and writes GitHub with GH_TOKEN (the app token: the pull requests are the agents'). Run by
 // .github/workflows/brand-icons-sync.yml. The sync scripts only download public CDN files: the CDN key never reaches them.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { fetchDeclaration } from "./product-readme.mjs";
 import { pushArgs } from "./propagate-pins.mjs";
+import { withMarkVersions } from "./readme-variants.mjs";
 
 const CDN = "https://krizaka-assets.b-cdn.net";
 const MANIFEST = `${CDN}/brand/manifest.json`;
@@ -74,8 +77,8 @@ export const branchFor = (date) => `chore/brand-icons-${date.toISOString().slice
 export function pullRequestOf(repo, branch) {
   const mergeArgs = ["pr", "merge", "--auto", "-R", `krizaka/${repo}`, branch];
   return {
-    title: "chore(brand): icons follow the CDN brand manifest",
-    body: "Re-synced by krizaka/.github `scripts/brand-icons-fanout.mjs` after a brand export of krizaka-ui (event `brand-changed`), so the `brand-icons` guard never goes red on an unrelated change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+    title: "chore(brand): the icons and the README marks follow the brand",
+    body: "Re-synced by krizaka/.github `scripts/brand-icons-fanout.mjs` after a brand export of krizaka-ui (event `brand-changed`), so the `brand-icons` guard never goes red on an unrelated change and the README shows the current mark (its `?v=` is the one krizaka-ui declares).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
     mergeArgs,
     squashArgs: [...mergeArgs, "--squash"],
   };
@@ -91,13 +94,27 @@ function refuseUnpurged(path, run) {
   if (missing.length) throw new Error(`not purged, add to SYNCED of brand-icons-fanout.mjs: ${missing.join(" ")}`);
 }
 
-export function syncOne(repo, work, dry, run = sh) {
-  const dir = join(work, repo);
-  run("gh", ["repo", "clone", `krizaka/${repo}`, dir, "--", "--depth=1", "--quiet"]);
-  const script = syncScriptOf(run("git", ["ls-files"], dir).split("\n"));
-  if (!script) return `${repo}: no brand-icons guard`;
+/** The declared version in every mark a README.md of the repository shows; a file that already has it is not written. */
+function refreshReadmes(dir, files, declaration) {
+  for (const path of files.filter((file) => basename(file) === "README.md").map((file) => join(dir, file))) {
+    const text = readFileSync(path, "utf8");
+    const next = withMarkVersions(text, declaration);
+    if (next !== text) writeFileSync(path, next);
+  }
+}
+
+function syncIcons(dir, script, run) {
   refuseUnpurged(join(dir, script), run);
   run("node", [script], dir);
+}
+
+export function syncOne(repo, work, { dry = false, declaration, run = sh }) {
+  const dir = join(work, repo);
+  run("gh", ["repo", "clone", `krizaka/${repo}`, dir, "--", "--depth=1", "--quiet"]);
+  const files = run("git", ["ls-files"], dir).split("\n");
+  const script = syncScriptOf(files);
+  if (script) syncIcons(dir, script, run);
+  refreshReadmes(dir, files, declaration);
   const changed = run("git", ["status", "--porcelain"], dir).split("\n").filter(Boolean);
   if (!changed.length) return `${repo}: in sync`;
   if (dry) return `${repo}: DRIFT (${changed.length} files)`;
@@ -157,9 +174,10 @@ async function main(argv) {
   const list = values.repos ?? sh("node", ["scripts/conformance.mjs", "--repo-list"]);
   const repos = list.split(",").filter((r) => r && r !== ".github");
   const work = values.work ?? mkdtempSync(join(tmpdir(), "brand-"));
+  const declaration = await fetchDeclaration();
   const sync = (repo) => {
     try {
-      return syncOne(repo, work, dry);
+      return syncOne(repo, work, { dry, declaration });
     } finally {
       rmSync(join(work, repo), { recursive: true, force: true });
     }

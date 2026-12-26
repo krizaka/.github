@@ -72,7 +72,8 @@ node scripts/product-readme.mjs --repo verikora --print    # print the blocks, w
 `--check` and the conformance rule ignore the version of a mark (`?v=`) and read no network: they run in every repository, and a new
 mark is not a drift of the README that shows it. The rewrite puts the new version in. The Org profile workflow
 (`.github/workflows/profile.yml`) does it for this repository's README and its two profile pages, every day and on `brand-changed`;
-elsewhere, run the rewrite command above in the repository.
+in every other active repository, the brand fan-out (`scripts/brand-icons-fanout.mjs`, same moments) opens the pull request, for a
+generated head and a hand-written one alike.
 
 Every non-archived repository calls the reusable workflow from `.github/workflows/readme.yml`, on `pull_request` **and**
 `merge_group` so the check reports in the merge queue:
