@@ -135,7 +135,7 @@ jobs:
 
       - name: File the alert in krizaka-internal (never an issue in this public repository)
         if: ${{ failure() }}
-        uses: krizaka/.github/actions/alert-issue@6dede84de0530a554394b95b88b60e47646e7e17 # main
+        uses: krizaka/.github/actions/alert-issue@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
