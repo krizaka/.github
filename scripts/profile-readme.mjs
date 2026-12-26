@@ -6,7 +6,7 @@
 // Dependency-free, like check-seo-family.mjs.
 //
 // Everything is read when it runs, nothing is typed: the components' repositories (package.json, pom.xml, Cargo.toml, requirements,
-// the Java BOM property) and their languages through the GitHub API, the latest versions from npm, GitHub Packages, the git tags of
+// the Java BOM property) and their languages through the GitHub API, the latest versions from npm, the public Maven registry, the git tags of
 // the Rust kit and PyPI, the component list and hosts from profile/products.json, the health of each
 // host from its /api/healthz. A prod host that does not answer is « not open yet » (no link) until it does; then the link
 // appears by itself. Nothing else of the README is touched.
@@ -15,7 +15,7 @@
 //   node scripts/profile-readme.mjs --check    # exit 1 when the block is out of date (reads the same sources)
 //   node scripts/profile-readme.mjs --print    # print the block, write nothing
 //
-// GH_TOKEN (the GitHub App token in CI; it needs Packages: read for the Java versions) is read from the environment.
+// GH_TOKEN (the GitHub App token in CI) is read from the environment.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -191,6 +191,10 @@ const link = (inner, url) => (url ? `[${inner}](${url})` : inner);
 
 const npmUrl = (name) => `https://www.npmjs.com/package/${name}`;
 
+/** Where the published `com.krizaka` artifacts are read. One place to change when our own repository serves them (krizaka-internal#3345). */
+const MAVEN_REGISTRY = "https://repo1.maven.org/maven2/com/krizaka";
+const mavenUrl = (artifact) => `${MAVEN_REGISTRY}/${artifact}/`;
+
 /** One module: the version used, green when it is the latest, orange when behind, grey when the latest is unknown. */
 export function depBadge({ name, used, latest }, { label, url } = {}) {
   const shown = label ?? name.replace("@krizaka/", "");
@@ -223,7 +227,7 @@ export function envBadge(kind, env) {
 
 const ECOSYSTEMS = [
   { id: "npm", label: "npm", url: (org, m) => npmUrl(m.name), shown: (m) => m.name.replace("@krizaka/", "") },
-  { id: "maven", label: "Maven", url: (org, m) => `https://github.com/orgs/${org}/packages/maven/package/com.krizaka.${m.name}`, shown: (m) => m.name },
+  { id: "maven", label: "Maven", url: (org, m) => mavenUrl(m.name), shown: (m) => m.name },
   { id: "rust", label: "Rust", url: (org, m) => (m.repo ? `https://github.com/${m.repo}` : undefined), shown: (m) => m.name },
   { id: "python", label: "Python", url: (org, m) => `https://pypi.org/project/${m.name}/`, shown: (m) => m.name },
 ];
@@ -273,7 +277,7 @@ export function renderStack(data, stack) {
   for (const row of stack) {
     const badges = row.packages.map((pkg) => {
       const label = pkg.label ?? pkg.name;
-      const url = pkg.registry === "npm" ? npmUrl(pkg.name) : `https://github.com/orgs/${data.organization}/packages/maven/package/${pkg.name}`;
+      const url = pkg.registry === "npm" ? npmUrl(pkg.name) : mavenUrl(pkg.name);
       return link(img(`${label} ${pkg.latest ?? "unknown"}`, label, pkg.latest ? `v${pkg.latest}` : "unknown", pkg.latest ? BLUE : "lightgrey"), url);
     });
     rows.push(`| **[${row.name}](${row.url})**: ${row.about} | ${badges.join(" ")} |`);
@@ -391,9 +395,10 @@ export function makeReader(fetchImpl = fetch, token = "") {
         return {};
       }
     },
-    async githubMavenLatest(org, pkg) {
-      const versions = await ghJson(`https://api.github.com/orgs/${org}/packages/maven/${pkg}/versions?per_page=100`);
-      return Array.isArray(versions) ? latestStable(versions.map((v) => v.name)) : null;
+    /** The highest stable version of a `com.krizaka` artifact in the public Maven registry, or null. */
+    async mavenLatest(artifact) {
+      const r = await get(`${MAVEN_REGISTRY}/${artifact}/maven-metadata.xml`);
+      return r.status === 200 ? latestStable([...r.text.matchAll(/<version>([^<]+)<\/version>/g)].map((m) => m[1])) : null;
     },
     async health(host, path) {
       const r = await get(`https://${host}${path}`);
@@ -423,7 +428,7 @@ async function readModules(files, ctx) {
     const latest = await ctx.latestOf(d.name);
     if (!latest.missing) out.npm.push({ ...d, latest: latest.version ?? null });
   }
-  for (const d of maven) out.maven.push({ ...d, latest: await ctx.mavenLatestOf(`com.krizaka.${d.name}`) });
+  for (const d of maven) out.maven.push({ ...d, latest: await ctx.mavenLatestOf(d.name) });
   for (const d of rust) out.rust.push({ ...d, latest: d.repo ? await ctx.tagLatestOf(d.repo) : null });
   for (const d of python) {
     const latest = await ctx.pypiLatestOf(d.name);
@@ -458,10 +463,10 @@ async function readBom(def, org, reader) {
   return { used };
 }
 
-async function readStackRow(row, org, reader, latestOf) {
+async function readStackRow(row, reader, latestOf) {
   const packages = [];
   for (const pkg of row.packages) {
-    const latest = pkg.registry === "npm" ? (await latestOf(pkg.name)).version ?? null : await reader.githubMavenLatest(org, pkg.name);
+    const latest = pkg.registry === "npm" ? (await latestOf(pkg.name)).version ?? null : await reader.mavenLatest(pkg.name);
     packages.push({ ...pkg, latest });
   }
   return { ...row, packages };
@@ -483,7 +488,7 @@ export async function readModel(data, reader) {
     const m = new Map();
     return async (k) => (m.has(k) ? m.get(k) : m.set(k, await fn(k)).get(k));
   };
-  const mavenLatestOf = cached((pkg) => reader.githubMavenLatest(org, pkg));
+  const mavenLatestOf = cached((artifact) => reader.mavenLatest(artifact));
   const tagLatestOf = cached((slug) => reader.gitTagLatest(slug));
   const pypiLatestOf = cached((name) => reader.pypiLatest(name));
   const health = async (e) => ({ host: e.host, ...(await reader.health(e.host, data.healthPath)) });
@@ -502,7 +507,7 @@ export async function readModel(data, reader) {
     marks[id] = declaredMarks(declaration, id);
   }
   const stack = [];
-  for (const row of data.stack) stack.push(await readStackRow(row, org, reader, latestOf));
+  for (const row of data.stack) stack.push(await readStackRow(row, reader, latestOf));
   return { products, stack, marks };
 }
 
