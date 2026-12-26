@@ -1,11 +1,12 @@
 # The org profile (profile/README.md) is kept current by CI: every day, on every product release (`product-release`, sent by
-# release-notes.yml), on every brand change (`brand-changed`, sent by krizaka-ui) and on demand, scripts/profile-readme.mjs rewrites the block between `generated:start` and `generated:end`
+# release-notes.yml), on every brand change (`brand-changed`, sent by krizaka-ui) on every merge that changes what the
+# pages are made from, and on demand, scripts/profile-readme.mjs rewrites the block between `generated:start` and `generated:end`
 # and the Krizaka mark at the head of the two profile pages, and scripts/product-readme.mjs the generated blocks of README.md
 # (the products under their commercial names, the @krizaka/* versions each one uses against the latest, the dev and prod
 # environments read from their /api/healthz, the open stack's latest versions). It opens or updates ONE pull request.
 # The pull request is opened with the GitHub App token, never GITHUB_TOKEN: a pull request opened with GITHUB_TOKEN never starts
 # its required checks (krizaka-internal#2158). The App needs Contents, Pull requests and Packages (read) on the org: the Java
-# versions come from GitHub Packages. By hand: `gh workflow run profile.yml -R krizaka/.github`.
+# versions come from the public Maven registry. By hand: `gh workflow run profile.yml -R krizaka/.github`.
 # Pull requests that touch the generator run profile-check.yml, called by ci-gate.yml. Actions are pinned by commit SHA (Dependabot keeps them current).
 name: Org profile
 
@@ -15,6 +16,18 @@ on:
     # export-brand). The org release event of #3922 is not defined yet: add it here when it is (scripts/dispatch-contract.mjs
     # and docs/dispatch-events.json keep this list honest).
     types: [product-release, brand-changed]
+  # A merge that changes what the pages are made from. The regenerated pages are not in the list: their own merge starts nothing.
+  push:
+    branches: [main]
+    paths:
+      - profile/products.json
+      - profile/quality.json
+      - scripts/profile-readme.mjs
+      - scripts/profile-quality.mjs
+      - scripts/product-readme.mjs
+      - scripts/readme-variants.mjs
+      - scripts/conformance-versions.mjs
+      - repos.json
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:

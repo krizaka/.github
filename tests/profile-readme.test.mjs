@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  END, badgeUrl, collectKrizakaDeps, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
+  END, badgeUrl, collectKrizakaDeps, depBadge, envBadge, languageBadge, latestStable, mainLanguages, makeReader, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
 } from "../scripts/profile-readme.mjs";
 import { declaredMarks, statusLabel } from "../scripts/readme-variants.mjs";
 
@@ -31,7 +31,7 @@ const reader = ({ health = {}, npm = {}, java = null } = {}) => ({
   repoLanguages: async () => ({ Java: 5000, CSS: 90000, Shell: 100 }),
   repoFile: async (_o, _r, path) => (path === "tools/brand-marks.json" ? DECLARATION : FILES[path] ?? "<krizaka.version>0.7.1</krizaka.version>"),
   npmLatest: async (n) => npm[n] ?? (n === "@krizaka/own" ? { missing: true } : { version: "3.81.0" }),
-  githubMavenLatest: async () => java ?? "0.8.0",
+  mavenLatest: async () => java ?? "0.8.0",
   gitTagLatest: async () => "0.4.0",
   pypiLatest: async (n) => (n === "krizaka-worker-kit" ? { version: "0.3.0" } : { missing: true }),
   health: async (host) => health[host] ?? { up: false },
@@ -190,6 +190,22 @@ test("a package missing on npm is the repository's own and is left out; an unrea
   const model2 = await readModel(fixtureData, reader({ npm: { "@krizaka/ui": {} } }));
   assert.equal(model2.products[0].components[0].modules.npm[0].latest, null);
   assert.match(renderProduct(fixtureData, model2.products[0]), /-lightgrey\)/);
+});
+
+test("a Java version is the highest stable one of the public Maven registry, and its badge opens the artifact there", async () => {
+  const asked = [];
+  const metadata = "<metadata><versioning><latest>0.14.0-rc.1</latest><versions><version>0.9.0</version><version>0.13.0</version><version>0.14.0-rc.1</version></versions></versioning></metadata>";
+  const { mavenLatest } = makeReader(async (url) => {
+    asked.push(url);
+    return { status: url.includes("/krizaka-bom/") ? 200 : 404, text: async () => metadata };
+  });
+  assert.equal(await mavenLatest("krizaka-bom"), "0.13.0");
+  assert.deepEqual(asked, ["https://repo1.maven.org/maven2/com/krizaka/krizaka-bom/maven-metadata.xml"]);
+  assert.equal(await mavenLatest("krizaka-absent"), null, "an artifact that is not published has no version");
+
+  const block = renderBlock(data, await readModel(data, reader({ java: "0.13.0" })));
+  assert.match(block, /com\.krizaka:krizaka-bom 0\.13\.0\]\([^)]*\)\]\(https:\/\/repo1\.maven\.org\/maven2\/com\/krizaka\/krizaka-bom\/\)/);
+  assert.doesNotMatch(block, /packages\/maven|GitHub Packages/i);
 });
 
 test("replaceBlock rewrites only the marked block and the committed README has its markers", () => {
