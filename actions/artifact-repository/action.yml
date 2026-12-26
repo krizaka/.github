@@ -1,0 +1,37 @@
+# Publishes a release Maven staged in a folder to our artifact repository (krizaka-internal#3345, ADR JAVA-002): signed by the
+# release key, never over an existing version, readable by anyone, announced last. publish.mjs says the order and the refusals.
+# Called by .github/workflows/maven.yml (`registry: artifact-repository`), in a job that runs no Maven: the publish key never
+# meets a build plugin.
+name: artifact-repository
+description: Publish a signed Maven release to our artifact repository; refuse one that is unsigned or already there.
+author: Krizaka
+
+inputs:
+  stage:
+    description: "The folder `mvn deploy` wrote the release into (-DaltDeploymentRepository=<id>::file://<folder>)."
+    required: true
+  version:
+    description: "The version of the release, without the v."
+    required: true
+  url:
+    description: "The public address of the repository: https://<bucket>.<endpoint>/<folder>/."
+    required: true
+  access-key-id:
+    description: "The publish key, limited to the repository's bucket."
+    required: true
+  secret-access-key:
+    description: "Its secret."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        RELEASE_STAGE: ${{ inputs.stage }}
+        RELEASE_VERSION: ${{ inputs.version }}
+        ARTIFACT_REPOSITORY_URL: ${{ inputs.url }}
+        ARTIFACT_REPOSITORY_ACCESS_KEY_ID: ${{ inputs.access-key-id }}
+        ARTIFACT_REPOSITORY_SECRET_ACCESS_KEY: ${{ inputs.secret-access-key }}
+      run: node "$ACTION_PATH/publish.mjs"
