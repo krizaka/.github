@@ -313,7 +313,7 @@ describe("bump --with-latest", () => {
     const root = repoWith({ "package.json": { name: "app", dependencies }, "package-lock.json": lockOf(dependencies) });
     const output = join(mkdtempSync(join(tmpdir(), "bump-")), "output");
     writeFileSync(output, "");
-    const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readFamily: async () => ({ family: null }), ...readers });
+    const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readDates: async () => ({}), readFamily: async () => ({ family: null }), ...readers });
     assert.equal(code, 0);
     const lines = readFileSync(output, "utf8").trim().split("\n");
     const outputs = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
@@ -340,7 +340,66 @@ describe("bump --with-latest", () => {
     assert.equal(breaking.outputs.major, "true");
   });
 
-  it("a major takes its packages out of the open wave: the breaking leg carries them, the wave has nothing left (krizaka-internal#8356)", async () => {
+  describe("behind on a minor of the major in use and on a new major (krizaka-internal#8421)", () => {
+    const listed = { "5.13.0": "2026-12-01", "5.15.0": "2026-12-20", "6.0.0": "2026-12-22" };
+    const input = {
+      dependencies: { "@krizaka/ui": "^5.13.0", "@krizaka/tokens": "^5.13.0" },
+      packages: {},
+      readLatest: async () => "6.0.0",
+      readDates: async () => listed,
+      readFamily: async () => ({ family: "krizaka-ui" }),
+    };
+    const legs = async (more = {}) => {
+      const leg = (scope) => bump({ ...input, ...more, flags: ["--with-latest", `--scope=${scope}`] });
+      return { wave: (await leg("wave")).outputs, breaking: (await leg("breaking")).outputs };
+    };
+
+    it("both pull requests exist at once: the ordinary one to the last version of the major in use, the breaking one to the new major", async () => {
+      const { wave, breaking } = await legs();
+      assert.deepEqual([wave.title, wave.major], ["chore(deps): krizaka-ui 5.15.0", "false"]);
+      assert.equal(wave.details, "@krizaka/tokens ^5.13.0 -> 5.15.0; @krizaka/ui ^5.13.0 -> 5.15.0");
+      assert.deepEqual([breaking.title, breaking.major], ["chore(deps): breaking krizaka-ui 6.0.0", "true"]);
+      const github = fakeRepository([openPr(7, "deps/krizaka-breaking", [{ ...bumpCommit, message: "chore(deps): breaking @krizaka/tokens 6.0.0, @krizaka/ui 6.0.0" }])]);
+      publish(github, { title: wave.title, details: wave.details });
+      assert.deepEqual([github.said("gh pr create").length, github.closed()], [1, []]);
+    });
+    it("when the major lands, the ordinary pull request of that library closes", async () => {
+      const wave = async (dependencies, latest) => (await legs({ dependencies, readLatest: async (name) => latest[name] ?? "6.0.0" })).wave;
+      const landed = { "@krizaka/ui": "^6.0.0", "@krizaka/tokens": "^6.0.0" };
+      const { changed, complete } = await wave(landed, {});
+      assert.deepEqual([changed, complete], ["false", "true"], "the workflow then runs `close`");
+      const standing = openPr(4, "deps/krizaka", [{ ...bumpCommit, message: "chore(deps): krizaka-ui 5.15.0\n\n@krizaka/tokens ^5.13.0 -> 5.15.0\n@krizaka/ui ^5.13.0 -> 5.15.0" }]);
+      const alone = fakeRepository([standing]);
+      close(alone);
+      assert.deepEqual(alone.closed(), [4]);
+      const other = await wave({ ...landed, "@krizaka/fonts": "^1.0.0" }, { "@krizaka/fonts": "1.0.1" });
+      const shared = fakeRepository([standing]);
+      publish(shared, { title: other.title, details: other.details, complete: other.complete === "true" });
+      assert.equal(shared.pushed().length, 1);
+      assert.equal(other.details, "@krizaka/fonts ^1.0.0 -> 1.0.1", "with another library in it, it stays without this one");
+    });
+    it("neither pull request moves a family when npm does not give the versions of one of its packages", async () => {
+      const readDates = async (name) => (name === "@krizaka/tokens" ? null : listed);
+      for (const packages of [{}, { "@krizaka/tokens": "6.0.0", "@krizaka/ui": "6.0.0" }]) {
+        const { wave, breaking } = await legs({ readDates, packages });
+        assert.deepEqual([wave.changed, breaking.changed, wave.complete, breaking.complete], ["false", "false", "false", "false"]);
+      }
+      const { breaking } = await legs({ readDates, readFamily: async () => ({ family: null }) });
+      assert.equal(breaking.details, "@krizaka/ui ^5.13.0 -> 6.0.0", "a package of no family of ours holds itself, and only itself");
+    });
+    it("a fix published on the older major goes to the ordinary one, also before npm lists it", async () => {
+      const { wave, breaking } = await legs({ packages: { "@krizaka/ui": "5.15.1", "@krizaka/tokens": "5.15.1" } });
+      assert.deepEqual([wave.title, breaking.title], ["chore(deps): krizaka-ui 5.15.1", "chore(deps): breaking krizaka-ui 6.0.0"]);
+    });
+    it("asks npm for the list of versions only of a package that a new major awaits", async () => {
+      const asked = [];
+      const readDates = async (name) => asked.push(name) && listed;
+      await legs({ readDates, readLatest: async (name) => (name === "@krizaka/ui" ? "6.0.0" : "5.15.0") });
+      assert.deepEqual(asked, ["@krizaka/ui", "@krizaka/ui"], "once in each leg");
+    });
+  });
+
+  it("without a newer version of the major in use, the breaking leg carries the packages, the wave has nothing left (krizaka-internal#8356)", async () => {
     const input = { dependencies: { "@krizaka/config": "^0.30.0", "@krizaka/org": "^1.14.0" }, packages: {}, readLatest: async () => "2.0.0", readFamily: async () => ({ family: "krizaka-ts" }) };
     const wave = await bump({ ...input, flags: ["--with-latest", "--scope=wave"] });
     assert.deepEqual([wave.outputs.changed, wave.outputs.complete], ["false", "true"], "the workflow then closes the wave's pull request");
@@ -402,7 +461,7 @@ describe("bump --with-latest", () => {
     const silent = new Set();
     t.mock.method(globalThis, "fetch", async (url) => {
       if (!silent.delete(url) && silent.add(url)) throw new DOMException("timed out", "TimeoutError"); // each question once, then the answer
-      return new Response(JSON.stringify({ version: "6.0.0", repository: { url: "git+https://github.com/krizaka/krizaka-ui.git" } }));
+      return new Response(JSON.stringify({ version: "6.0.0", versions: { "6.0.0": {} }, time: { "6.0.0": "2026-12-22" }, repository: { url: "git+https://github.com/krizaka/krizaka-ui.git" } }));
     });
     const dependencies = { "@krizaka/tokens": "^5.13.0", "@krizaka/ui": "^5.13.0" };
     const { after, outputs } = await bump({ dependencies, packages: {}, flags: ["--with-latest", "--scope=breaking"], readFamily: undefined });
@@ -449,7 +508,10 @@ const mergeOfMain = { ...written, parents: 2, message: "Merge branch 'main' into
 const teamCommit = { ...written, parents: 1, message: "chore(perf): footer of @krizaka/ui 5.1.0 +222 B recorded" };
 const openPr = (number, head, commits = [bumpCommit], more = {}) => ({ number, head, sha: `sha${number}`, url: `https://github.com/${OWN}/pull/${number}`, from: OWN, title: `chore(deps): @krizaka/ui 5.${number}.0`, commits, ...more });
 
-/** A repository on GitHub, faked: its open pull requests, and the branches (`orphans`) that no open pull request uses. */
+/**
+ * A repository on GitHub, faked: its open pull requests, and the branches (`orphans`) that no open pull request uses. The job's commit is the tree
+ * `new tree` over the commit `main`; a branch whose head is the same says so with `built`.
+ */
 function fakeRepository(open, orphans = {}) {
   const calls = [];
   const orphaned = Object.entries(orphans);
@@ -464,6 +526,9 @@ function fakeRepository(open, orphans = {}) {
       const rows = pages(open.map(({ commits: _, ...pr }) => pr));
       return [rows.slice(0, 100), rows.slice(100)].filter((page, i) => i === 0 || page.length > 0).map((page) => JSON.stringify(page)).join("\n");
     }
+    if (line.startsWith("git rev-parse")) return "new tree\nmain";
+    const read = /\/commits\/(\w+) /.exec(line)?.[1];
+    if (read) return [...open, ...Object.values(orphans)].find(({ sha }) => sha === read)?.built ?? "old tree\nmain";
     if (line.startsWith("git ls-remote")) return tips.map(([sha, head]) => `${sha}\trefs/heads/${head}`).join("\n");
     const compared = line.split("/compare/main...")[1]?.split(/[? ]/)[0];
     if (compared) return pages(commits[compared]).map((c) => JSON.stringify(c)).join("\n");
@@ -500,6 +565,7 @@ const leasedPush = (branch, expected) => `git push --force-with-lease=${branch}:
 function realRemote() {
   const root = mkdtempSync(join(tmpdir(), "standing-"));
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: "/dev/null" };
+  let clock = 1_800_000_000;
   const at = (dir, ...args) => execFileSync("git", ["-C", join(root, dir), ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
   const edit = (dir, text) => writeFileSync(join(root, dir, "package.json"), text);
   const teamCommits = (branch, message, from = "HEAD") => {
@@ -516,12 +582,15 @@ function realRemote() {
   at("team", "commit", "-q", "--allow-empty", "-m", "feat: start");
   at("team", "push", "-q", "origin", "HEAD:main");
   at("job", "fetch", "-q", "origin", "main");
-  const github = ({ prs, meanwhile = () => {} }) => {
+  const github = ({ prs, meanwhile = () => {}, text = `bumped over ${prs.map((pr) => pr.sha).join(" ")}` }) => {
+    env.GIT_COMMITTER_DATE = `${(clock += 60)} +0000`; // two runs never commit at the same second: the same content is another commit
     at("job", "switch", "-q", "-C", "main", "origin/main");
-    edit("job", `bumped over ${prs.map((pr) => pr.sha).join(" ")}`);
+    edit("job", text);
     const faked = fakeRepository(prs);
     const run = (command, args) => {
       if (args.join(" ").includes("/compare/")) meanwhile();
+      const read = /\/commits\/(\w+)$/.exec(args[1])?.[1];
+      if (read) return at("remote.git", "log", "-1", "--format=%T%n%P", read);
       return command === "git" ? at("job", ...args) : faked.run(command, args);
     };
     return { run, closed: faked.closed };
@@ -583,6 +652,55 @@ describe("one standing pull request per leg", () => {
     const before = pulls("chore(deps): breaking @krizaka/icons 0.12.0, @krizaka/tokens 6.0.0, @krizaka/ui 6.0.0");
     assert.deepEqual([before.moves, before.work], [moves, false]);
     for (const text of [title, `${message}\n${body}`, `${message}\n\n${body}\nand the header`, `feat: krizaka-ui 6.0.0\n\n${body}`]) assert.equal(pulls(text).work, true, text);
+  });
+
+  describe("a release that changes nothing in it (krizaka-internal#8472)", () => {
+    it("pushes nothing: the same tree on the same parent keeps its commit, its checks and its review", () => {
+      const there = { built: "new tree\nmain", title: WAVE_TITLE };
+      const github = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit], there)]);
+      assert.match(publish(github), /::notice::#4 \(deps\/krizaka\) keeps its commit/);
+      assert.deepEqual([github.pushed(), github.said("-X PATCH"), github.said("gh pr create")], [[], [], []]);
+      assert.equal(github.said("gh pr merge").length, 1, "a run that stopped before it armed the merge is finished by the next one");
+      const stopped = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit], { ...there, title: "chore(deps): @krizaka/ui 5.11.0" })]);
+      publish(stopped);
+      assert.deepEqual([stopped.pushed(), stopped.said(`title=${WAVE_TITLE}`).length], [[], 1], "so is one that stopped before it changed the title");
+    });
+    it("on a real remote, the second run leaves the commit of the first, and a move of main rebuilds it", () => {
+      const { at, github, tipOf } = realRemote();
+      const standing = () => [openPr(4, "deps/krizaka", [bumpCommit], { sha: tipOf("deps/krizaka") })];
+      publish(github({ prs: [], text: "bumped" }));
+      const first = tipOf("deps/krizaka");
+      publish(github({ prs: standing(), text: "bumped" }));
+      assert.equal(tipOf("deps/krizaka"), first);
+      at("team", "commit", "-q", "--allow-empty", "-m", "feat: main moves");
+      at("team", "push", "-q", "origin", "HEAD:main");
+      at("job", "fetch", "-q", "origin", "main");
+      publish(github({ prs: standing(), text: "bumped" }));
+      const rebuilt = tipOf("deps/krizaka");
+      assert.notEqual(rebuilt, first, "main moved");
+      publish(github({ prs: standing(), text: "bumped higher" }));
+      assert.notEqual(tipOf("deps/krizaka"), rebuilt, "a version changed");
+    });
+    it("a branch left without a pull request is not pushed again either, and gets its pull request", () => {
+      const github = fakeRepository([], { "deps/krizaka": { sha: "abc", commits: [bumpCommit], built: "new tree\nmain" } });
+      publish(github);
+      assert.deepEqual([github.pushed(), github.said("gh pr create").length], [[], 1]);
+    });
+  });
+
+  it("a pull request in the merge queue is left to land, with a notice; any other refused push is an error", () => {
+    const refused = (queued) => {
+      const github = fakeRepository([openPr(4, "deps/krizaka")]);
+      const run = (command, args) => {
+        if (args[0] === "push") throw new Error("protected branch hook declined");
+        return args[1] === "graphql" ? String(queued) : github.run(command, args);
+      };
+      return { ...github, run };
+    };
+    const landing = refused(true);
+    assert.match(publish(landing), /::notice::#4 \(deps\/krizaka\) is in the merge queue/);
+    assert.deepEqual(landing.said("-X PATCH"), [], "its title says what lands");
+    assert.throws(() => publish(refused(false)), /protected branch hook declined/);
   });
 
   it("the breaking leg is labelled, never auto-merged", () => {
@@ -767,21 +885,13 @@ describe("one standing pull request per leg", () => {
     assert.deepEqual(github.closed(), []);
   });
 
-  it("says that the breaking pull request may wait for the work it holds", () => {
-    const github = fakeRepository([openPr(4, "deps/krizaka"), openPr(7, "deps/krizaka-breaking", [teamCommit])]);
-    assert.match(publish(github, { scope: "breaking", title: BREAKING_TITLE }), /::notice::#7 .*holds work/);
-    assert.deepEqual(github.pushed(), [], "the breaking one does not carry the packages yet");
-    close(github);
-    assert.match(github.said("Nothing left")[0], /it comes in the breaking pull request, once the work that one may hold has landed/);
-  });
-
   it("a leg with nothing left closes its pull requests and says why, never on an incomplete read", () => {
     const open = [openPr(4, "deps/krizaka"), openPr(5, "deps/krizaka-dd9c4f61"), openPr(7, "deps/krizaka-breaking"), openPr(9, "feat/x")];
     const github = fakeRepository(open);
     close(github);
     assert.deepEqual(github.closed(), [4, 5]);
     assert.deepEqual(github.deleted(), ["deps/krizaka", "deps/krizaka-dd9c4f61"]);
-    assert.match(github.said("Nothing left")[0], /main has these versions, or a breaking release replaced them/);
+    assert.match(github.said("Nothing left")[0], /main has these versions, or a newer major/);
     const down = fakeRepository(open);
     close(down, { complete: false });
     assert.deepEqual(down.calls, []);

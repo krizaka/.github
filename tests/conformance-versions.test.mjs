@@ -2,7 +2,7 @@
 // receiver exists. A repository is red when it still pins a family version older than one published more than the grace ago.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareVersions, GRACE_DAYS, isPlainVersion, lateJava, lateSince, mavenPins, renderVersions, versionsVerdict } from "../scripts/conformance-versions.mjs";
+import { compareVersions, GRACE_DAYS, isPlainVersion, lateJava, lateSince, mavenPins, renderVersions, versionsToTake, versionsVerdict } from "../scripts/conformance-versions.mjs";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-11-01T00:00:00Z");
@@ -45,11 +45,31 @@ test("late since the first version after the one in use, overdue once the days o
   assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times: {} }, NOW), { since: null, days: 0, grace: GRACE_DAYS, overdue: false });
 });
 
+test("what a version has to take: the last one that breaks nothing, then the latest when it breaks (krizaka-internal#8421)", () => {
+  const legs = (have, latest, ...versions) => versionsToTake(have, latest, [latest, ...versions]).map((leg) => `${leg.scope} ${leg.latest}`);
+  assert.deepEqual(legs("5.13.0", "6.0.0", "5.13.0", "5.15.0", "5.9.0", "5.14.1", "5.16.0-beta.1"), ["wave 5.15.0", "breaking 6.0.0"]);
+  assert.deepEqual(legs("5.13.0", "7.1.0", "6.0.0", "5.13.0"), ["breaking 7.1.0"], "a major between the two is not a stop");
+  assert.deepEqual(legs("5.13.0", "5.14.0"), ["wave 5.14.0"]);
+  assert.deepEqual(legs("0.4.1", "0.6.0", "0.4.3", "0.5.0"), ["wave 0.4.3", "breaking 0.6.0"], "for a 0.x the minor plays the part of the major");
+  assert.deepEqual(legs("0.4.1", "1.0.0", "0.4.3", "0.5.0"), ["wave 0.4.3", "breaking 1.0.0"]);
+});
+
+test("a package that leaves 0.x has the delay of a new major, since the first version it misses that breaks", () => {
+  const at = (d) => new Date(NOW - d * DAY).toISOString();
+  const times = { "0.4.0": at(30), "0.4.1": at(20), "0.5.0": at(10), "1.0.0": at(1) };
+  assert.deepEqual(lateSince("0.4.0", { version: "1.0.0", times }, NOW), { since: at(10), days: 10, grace: 14, overdue: false });
+  assert.deepEqual(lateSince("0.4.0", { version: "0.4.1", times }, NOW), { since: at(20), days: 20, grace: GRACE_DAYS, overdue: true });
+});
+
 test("the Java pins behind the latest release; none when it was not read", () => {
   const pins = [{ name: "krizaka-bom", have: "0.9.0" }, { name: "krizaka-parent", have: "0.8.0" }];
   const release = { version: "0.9.0", times: { "0.9.0": new Date(NOW - 5 * DAY).toISOString() } };
   assert.deepEqual(lateJava(pins, release, NOW).map((p) => [p.name, p.have, p.latest, p.days, p.overdue]), [["krizaka-parent", "0.8.0", "0.9.0", 5, true]]);
   assert.deepEqual(lateJava(pins, null, NOW), []);
+  const major = { version: "2.0.0", times: { "1.0.0": NOW - 40 * DAY, "1.1.0": NOW - 5 * DAY, "2.0.0": NOW - 5 * DAY } };
+  const times = Object.fromEntries(Object.entries(major.times).map(([version, at]) => [version, new Date(at).toISOString()]));
+  const legs = lateJava([{ name: "krizaka-bom", have: "1.0.0" }], { ...major, times }, NOW);
+  assert.deepEqual(legs.map((p) => [p.latest, p.grace, p.overdue]), [["1.1.0", 3, true], ["2.0.0", 14, false]]);
 });
 
 test("the verdict names what is behind; nothing pinned is green", () => {
@@ -82,6 +102,11 @@ test("a family late as a whole is one move in the table and in the verdict, with
   assert.equal(versionsVerdict(behind).why, "the bump never landed: krizaka-ui 5.13.0 < 6.0.0 in apps/web (published 15 days ago)");
   const mixed = [...behind, { ...behind[0], folder: ".", have: "5.9.0", days: 20 }];
   assert.equal(versionsVerdict(mixed).why, "the bump never landed: krizaka-ui 5.9.0 / 5.13.0 < 6.0.0 in apps/web, . (published 20 days ago)");
+});
+
+test("a family late on a minor and on a major is one row for each", () => {
+  const behind = [...uiFamily({ scope: "wave", latest: "5.15.0", days: 4 }), ...uiFamily({ scope: "breaking" })];
+  assert.match(renderVersions({ a: { pins: [behind[0]], behind } }), /\| krizaka-ui 5\.13\.0 → 5\.15\.0, krizaka-ui 5\.13\.0 → 6\.0\.0 \|$/);
 });
 
 test("packages of one repository that have not the same latest version keep their own line, and so does a package alone", () => {

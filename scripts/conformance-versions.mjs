@@ -49,65 +49,79 @@ export function mavenPins(pom) {
   return [...out].map(([name, have]) => ({ name, have })).sort(byName);
 }
 
-/** The versions published after `have`, up to `version` (`times`, `{ version: ISO date }`). */
-export const missedVersions = (have, { version, times }) => Object.keys(times).filter((v) => isPlainVersion(v) && compareVersions(v, have) > 0 && compareVersions(v, version) <= 0);
+const partsOf = (version) => VERSION.exec(version).slice(1, 4).map(Number);
+
+/** Breaking: a new major, or a 0.x minor (semver's breaking digit below 1.0). It goes to its own pull request (krizaka-internal#3396). */
+export function isBreaking(from, to) {
+  const [[major, minor], [newMajor, newMinor]] = [partsOf(from), partsOf(to)];
+  return newMajor !== major || (major === 0 && newMinor !== minor);
+}
+
+/**
+ * What `have` has to take, one entry per pull request that brings it (krizaka-internal#8421), `[{ scope, latest }]`: the last of `versions` that
+ * breaks nothing (`wave`), then `latest` itself when it breaks (`breaking`). A product stays supported on its major while it prepares the next one.
+ */
+export function versionsToTake(have, latest, versions) {
+  const newer = versions.filter((v) => isPlainVersion(v) && compareVersions(v, have) > 0 && !isBreaking(have, v));
+  const minor = newer.sort(compareVersions).at(-1);
+  return [...(minor ? [{ scope: "wave", latest: minor }] : []), ...(isBreaking(have, latest) ? [{ scope: "breaking", latest }] : [])];
+}
+
+/** The versions published after `have`, up to `version`, that the same pull request brings: those that break, or those that do not (`times`, `{ version: ISO date }`). */
+export const missedVersions = (have, { version, times }) =>
+  Object.keys(times).filter((v) => isPlainVersion(v) && compareVersions(v, have) > 0 && compareVersions(v, version) <= 0 && isBreaking(have, v) === isBreaking(have, version));
 
 /** The first of some ISO dates, null without any. */
 const firstDate = (dates) => dates.filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
 
-const majorOf = (version) => Number(VERSION.exec(version)[1]);
+const majorOf = (version) => partsOf(version)[0];
 
 /** The whole days between an ISO date and `now` (milliseconds). */
 export const daysSince = (date, now) => Math.floor((now - Date.parse(date)) / DAY);
 
-/** Late since the first of these missed versions, which have `grace` days. */
-function lateFor(versions, times, grace, now) {
-  const since = firstDate(versions.map((v) => times[v]));
+/**
+ * Since when `have` is late on `version`, one of its `versionsToTake`: `since` (null when no date is known), the whole `days` since then, the days of
+ * `grace`, those of a new major when `version` is one, and `overdue` once they have passed. Only what the same pull request brings counts: a new major
+ * never shortens the delay of a minor, nor a minor that of a major. `changed(version)`: did that version change anything? One that did not makes nothing late.
+ */
+export function lateSince(have, { version, times, changed = () => true }, now) {
+  const since = firstDate(missedVersions(have, { version, times }).filter(changed).map((v) => times[v]));
   const days = since === null ? 0 : daysSince(since, now);
+  const grace = majorOf(version) > majorOf(have) ? MAJOR_GRACE_DAYS : GRACE_DAYS;
   return { since, days, grace, overdue: days >= grace };
 }
 
-/**
- * Since when `have` is late on `version`: `since` (null when no date is known), the whole `days` since then, the days of `grace` and `overdue` once
- * they have passed. What is missed inside its own major and a newer major have each their delay: the answer is the one nearest its end, or furthest past it.
- * `changed(version)`: did that version change anything? One that did not makes nothing late.
- */
-export function lateSince(have, { version, times, changed = () => true }, now) {
-  const missed = missedVersions(have, { version, times }).filter(changed);
-  const isNewerMajor = (v) => majorOf(v) > majorOf(have);
-  const graceOf = (v) => (isNewerMajor(v) ? MAJOR_GRACE_DAYS : GRACE_DAYS);
-  if (missed.length === 0) return lateFor([], times, graceOf(version), now);
-  const legs = [...Map.groupBy(missed, graceOf)].map(([grace, versions]) => lateFor(versions, times, grace, now));
-  return legs.toSorted((a, b) => b.days - b.grace - (a.days - a.grace))[0];
-}
-
-/** The Java pins behind `release` (latestJava: `{ version, times }`, or null when it was not read). */
+/** The Java pins behind `release` (latestJava: `{ version, times }`, or null when it was not read), each with what it has to take. */
 export function lateJava(pins, release, now) {
   const behind = release ? pins.filter(({ have }) => compareVersions(have, release.version) < 0) : [];
-  return behind.map((pin) => ({ ...pin, latest: release.version, ...lateSince(pin.have, release, now) }));
+  const legsOf = (pin) => versionsToTake(pin.have, release.version, Object.keys(release.times)).map((leg) => ({ ...pin, ...leg }));
+  return behind.flatMap(legsOf).map((pin) => ({ ...pin, ...lateSince(pin.have, { version: pin.latest, times: release.times }, now) }));
 }
 
 const distinct = (values) => [...new Set(values)];
 /** Between the versions one row holds of a family. */
 export const HAVE_SEPARATOR = " / ";
 
-/** One row for late packages said together: `{ name, have, latest, folders, since, days }`. */
+/** One row for late packages said together: `{ name, have, latest, scope, folders, since, days, grace }`. */
 function rowOf(late, name) {
   const have = distinct(late.map((d) => d.have)).sort(compareVersions).join(HAVE_SEPARATOR);
-  return { name, have, latest: late[0].latest, folders: distinct(late.map((d) => d.folder)), since: firstDate(late.map((d) => d.since)), days: Math.max(...late.map((d) => d.days)) };
+  const { latest, scope, grace } = late[0];
+  return { name, have, latest, scope, folders: distinct(late.map((d) => d.folder)), since: firstDate(late.map((d) => d.since)), days: Math.max(...late.map((d) => d.days)), grace };
 }
 
 /**
  * The late packages as a text names them, for the matrix, the tickets and their reasons. The packages of one repository have one version
- * (krizaka-internal#8366): when several are late on the same one, the family is one row under the repository's name. Any other package is a row by itself.
+ * (krizaka-internal#8366): when several are late on the same one, the family is one row under the repository's name, for each pull request that
+ * moves it (krizaka-internal#8421). Any other package is a row by itself.
  */
 export function rowsOf(late) {
   const nameOf = (d) => d.name ?? d.package;
-  const families = Map.groupBy(late.filter((d) => d.family), (d) => d.family);
+  const legOf = ({ family, scope }) => `${family} ${scope}`;
+  const legs = Map.groupBy(late.filter((d) => d.family), legOf);
   const isWhole = (all) => distinct(all.map(nameOf)).length > 1 && distinct(all.map((d) => d.latest)).length === 1;
-  const whole = new Map([...families].filter(([, all]) => isWhole(all)));
-  const groups = Map.groupBy(late, (d) => (whole.has(d.family) ? d.family : d));
-  return [...groups.values()].map((all) => rowOf(all, whole.has(all[0].family) ? all[0].family : nameOf(all[0])));
+  const whole = new Map([...legs].filter(([, all]) => isWhole(all)));
+  const groups = Map.groupBy(late, (d) => (whole.has(legOf(d)) ? legOf(d) : d));
+  return [...groups.values()].map((all) => rowOf(all, whole.has(legOf(all[0])) ? all[0].family : nameOf(all[0])));
 }
 
 /** `name have → latest` of each late package or family, each said once: the same one in many folders is one move. */

@@ -7,7 +7,6 @@ import { dirname } from "node:path/posix";
 import { byCodePoint } from "./conformance-basics.mjs";
 import { compareVersions, daysSince, GRACE_DAYS, HAVE_SEPARATOR, rowsOf } from "./conformance-versions.mjs";
 import { isLockfile } from "./krizaka-late.mjs";
-import { isBreaking } from "./krizaka-release.mjs";
 
 export const markOf = (repo) => `<!-- krizaka-late:${repo} -->`;
 export const endOf = (repo) => `<!-- /krizaka-late:${repo} -->`;
@@ -46,14 +45,12 @@ export function withPart(body, repo, part) {
   return [...lines.slice(0, start), part, ...lines.slice(Math.max(start, end) + 1)].join("\n");
 }
 
-const legOf = ({ have, latest }) => (isBreaking(have, latest) ? "breaking" : "wave");
-
 /** Does the pull request hold work, so the robot leaves it as it is, while a version newer than the one it carries is out? */
 const isHeldBack = ({ work, moves }, { package: name, have, latest }) => work && compareVersions(moves[name] ?? have, latest) < 0;
 
 /** Does a late package wait for a person? Its pull request is held back; or it is overdue, and its pull request is open for the days of grace or it has none. */
 function needsHands(late, pulls, now) {
-  const mine = pulls.filter(({ scope }) => scope === legOf(late));
+  const mine = pulls.filter(({ scope }) => scope === late.scope);
   const isStuck = ({ created }) => late.overdue && daysSince(created, now) >= GRACE_DAYS;
   return mine.length === 0 ? late.overdue : mine.some((pull) => isHeldBack(pull, late) || isStuck(pull));
 }
@@ -96,10 +93,11 @@ export function namesOneOf(body, repo, late) {
 /** The robot's part of the text. It holds no count of days: it changes only when a version or a pull request does. It starts with a heading, so it closes the section above it. */
 export function partOf(repo, state) {
   const placesOf = ({ folders }) => folders.map((folder) => `\`${folder}\``).join(", ");
-  const rows = rowsOf(state.late).map((d) => `| ${placesOf(d)} | ${d.name} | ${d.have} | ${d.latest} | ${d.since?.slice(0, 10) ?? "just out"} |`);
+  const pullOf = (d) => state.pulls.filter(({ scope }) => scope === d.scope).map(({ url }) => url).join(", ") || "none";
+  const rows = rowsOf(state.late).map((d) => `| ${placesOf(d)} | ${d.name} | ${d.have} | ${d.latest} | ${d.since?.slice(0, 10) ?? "just out"} | ${d.grace} | ${pullOf(d)} |`);
   return [
     `${markOf(repo)}\n## What is late today`,
-    ["| Folder | Package | Here | Published | Late since |", "|---|---|---|---|---|", ...rows].join("\n"),
+    ["| Folder | Package | Here | To take | Late since | Days to take it | Pull request |", "|---|---|---|---|---|---|---|", ...rows].join("\n"),
     wayOut(state),
     `This part is written again every day by krizaka/.github (\`scripts/krizaka-late-issues.mjs\`); the rest of the text is left alone. The ticket closes by itself once only moves that the robot lands remain.\n${endOf(repo)}`,
   ].join("\n\n");
@@ -166,7 +164,7 @@ export function labelsOf(repo, products) {
 export function planTicket({ repo, existing, now, excused, ...state }) {
   const { late, unread, pulls, receiver } = state;
   const waits = (d) => needsHands(d, pulls, now);
-  const landsByItself = (d) => receiver !== "none" && legOf(d) === "wave" && !waits(d);
+  const landsByItself = (d) => receiver !== "none" && d.scope === "wave" && !waits(d);
   if (late.every(landsByItself)) return existing && unread.length === 0 ? { action: "close", number: existing.number } : null;
   if (excused) return existing ? { action: "excuse", number: existing.number } : null;
   const part = partOf(repo, state);
