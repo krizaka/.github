@@ -20,3 +20,8 @@ test("post-deploy: the SEO check runs the krizaka-seo-family bin of an exact @kr
 test("post-deploy: the extra arguments still reach the guard", () => {
   assert.match(text, /krizaka-seo-family\s+--base "\$\{SITE\}" --host "\$\{SITE\}" "\$\{extra\[@\]\}"/);
 });
+
+// krizaka-ui forgot the key: its check was red for a month and the step that files the alert could not run (krizaka-internal#8465).
+test("a caller must pass the key that files the alert", () => {
+  assert.match(text, /^ {6}RELEASE_APP_PRIVATE_KEY:\n {8}description: [^\n]+\n {8}required: true$/m);
+});

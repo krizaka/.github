@@ -40,6 +40,14 @@ test("kit-lag ignores a day count (a pin published yesterday still counts) and p
   assert.equal(r.ok, true);
 });
 
+test("kit-lag: a new major is red once its delay has passed, not on the day it comes out", async () => {
+  const at = (days) => new Date(NOW - days * 86_400_000).toISOString();
+  const major = (days) => ({ npm: { latest: async () => "5.0.0", dates: async () => ({ "5.0.0": at(days) }) }, java: async () => null });
+  const judged = (days) => runCheck(KIT, snap({ "package-lock.json": lock({ "@krizaka/ui": "4.7.1" }) }, major(days)));
+  assert.equal((await judged(13)).ok, true);
+  assert.match((await judged(14)).why, /@krizaka\/ui 4\.7\.1 → 5\.0\.0/);
+});
+
 test("kit-lag is not read offline", async () => {
   const r = await runCheck(KIT, snap({ "package-lock.json": lock({ "@krizaka/ui": "4.0.0" }) }, null));
   assert.equal(r.ok, null);

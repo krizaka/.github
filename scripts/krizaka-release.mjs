@@ -13,17 +13,19 @@
 // `<packages json>` is `{ "@krizaka/ui": "3.74.0" }` or the `publishedPackages` of changesets (`[{ name, version }]`).
 // `--scope=wave` moves patches and minors; `--scope=breaking` moves a major or a 0.x minor, for its own pull request (krizaka-internal#3396).
 // `--with-latest` moves what is late, whatever the payload names (krizaka-internal#7905): what krizaka-late.mjs finds behind in the lockfiles
-// goes, in its folder, to the highest of the payload and npm's latest; the output `complete` says whether every latest was read. Without it,
-// only the payload moves.
+// goes, in its folder, to the last version of the major in use in the wave, and to the highest of the payload and npm's latest in the breaking leg when
+// that is another major (krizaka-internal#8421); the output `complete` says whether npm gave every version. Without it, only the payload moves. The packages of one repository are a family (krizaka-internal#8362): npm's manifest names it, the title says it once with its
+// version, and none of it moves, in either leg, when npm does not give the versions of one of them. What moves, package by package, is in the body of
+// the commit, where the robot reads it back.
 // `publish` and `close` read the workflow's environment: GITHUB_REPOSITORY, BASE, COMPLETE, and for `publish` TITLE and DETAILS.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compareVersions } from "./conformance-versions.mjs";
+import { compareVersions, isBreaking, rowsOf } from "./conformance-versions.mjs";
 import { detectPackageManager } from "./detect-package-manager.mjs";
-import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, npmLatest } from "./krizaka-late.mjs";
+import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, namesOf, NPM, readAll } from "./krizaka-late.mjs";
 import { closePullRequest, openPullRequests, publishPinPr } from "./propagate-pins.mjs";
 
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
@@ -62,12 +64,6 @@ export function levelOf(from, to) {
   const [a, b] = [parts(from), parts(to)];
   if (b[0] !== a[0]) return "major";
   return b[1] !== a[1] ? "minor" : "patch";
-}
-
-/** Breaking: a new major, or a 0.x minor (semver's breaking digit below 1.0). It goes to its own pull request (krizaka-internal#3396). */
-export function isBreaking(from, to) {
-  const [a, b] = [parts(from), parts(to)];
-  return b[0] !== a[0] || (a[0] === 0 && b[1] !== a[1]);
 }
 
 /**
@@ -111,12 +107,12 @@ export function applyPlan(text, plan) {
   return JSON.stringify(manifest, null, indent) + newline;
 }
 
-/** The title (conventional commits), the breaking flag, whether anything moves and the details of the pull request. */
-export function summarise(packages, plans, scope = "wave") {
+/** The title (conventional commits), the breaking flag, whether anything moves and the details of the pull request. `families`: `{ name: family }`. */
+export function summarise(packages, plans, scope = "wave", families = {}) {
   const bumped = new Map();
   for (const { name, from, to, level, breaking } of plans.flat()) bumped.set(name, { from, version: to.replace(/^[\^~]/, ""), breaking: breaking ?? level === "major" });
   const list = [...bumped].sort(([a], [b]) => byName(a, b));
-  const names = list.map(([name, { version }]) => name + " " + version);
+  const names = rowsOf(list.map(([name, { version }]) => ({ name, have: version, latest: version, family: families[name] }))).map((row) => `${row.name} ${row.latest}`);
   return {
     title: "chore(deps): " + (scope === "breaking" ? "breaking " : "") + names.join(", "),
     major: list.some(([, { breaking }]) => breaking),
@@ -210,7 +206,7 @@ function manifestPaths(root) {
 
 /**
  * Edits this checkout's manifests (`scope`: `wave`, `breaking` or `all`); returns the plans and the paths of the changed manifests. `packages` goes
- * to every manifest but the workspace's own names; with `late`, each manifest moves exactly what is late in its folder (krizaka-late.mjs).
+ * to every manifest but the workspace's own names; with `late`, each manifest moves exactly what is late in its folder (krizaka-late.mjs), for this leg.
  */
 export function bumpCheckout(root, packages, dryRun, scope = "all", late = null) {
   const paths = manifestPaths(root);
@@ -237,8 +233,21 @@ function dispatchAll(consumers, packages, dryRun) {
   return 0;
 }
 
+/**
+ * The families of what is behind, `{ name: family }`, and what stays because npm did not give the versions of a package of the same family
+ * (`unread`): a family on two versions is worse than a family one day late. The family of an unread package is asked of the version in use, which npm
+ * gave once. One that npm does not name, as for a package withdrawn whole since, may be any of them: it holds them all.
+ */
+async function familiesOf(behind, unread, dependencies, readFamily) {
+  const inUse = Object.fromEntries(dependencies.map((d) => [d.package, d.have]));
+  const read = await readAll([...new Set([...namesOf(behind), ...unread])], (name) => readFamily(name, unread.includes(name) ? inUse[name] : "latest"));
+  const families = Object.fromEntries(Object.entries(read).map(([name, source]) => [name, source?.family]));
+  const mayBeOne = (a, b) => a !== null && b !== null && (a === undefined || b === undefined || a === b);
+  return { families, held: namesOf(behind).filter((name) => unread.some((other) => other === name || mayBeOne(families[name], families[other]))) };
+}
+
 /** The `bump` command: edits the manifests of `root`, writes what moved to `output`. The registry reads are injected. */
-export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = npmLatest } = {}) {
+export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = NPM.latest, readDates = NPM.dates, readFamily = NPM.family } = {}) {
   const dryRun = flags.includes("--dry-run");
   const missing = flags.includes("--no-wait") ? [] : await waitForPublished(packages, { fetchVersion });
   if (missing.length > 0) {
@@ -247,15 +256,20 @@ export async function bumpCommand(packages, flags, { root = process.cwd(), outpu
   }
   const scope = scopeOf(flags);
   const withLatest = flags.includes("--with-latest");
-  const { behind, unread } = withLatest ? await behindLatest(await dependenciesIn(checkout(root)), packages, readLatest) : { behind: null, unread: [] };
-  if (unread.length > 0) console.error(`npm's latest was not read for ${unread.join(", ")}`);
-  const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, behind);
-  const summary = summarise(packages, plans, scope);
+  const dependencies = withLatest ? await dependenciesIn(checkout(root)) : [];
+  const { behind, unread, unlisted } = await behindLatest(dependencies, packages, { latest: readLatest, dates: readDates });
+  const silent = [...unread, ...unlisted];
+  if (silent.length > 0) console.error(`npm's versions were not read for ${silent.join(", ")}`);
+  const { families, held } = await familiesOf(behind, [...unread.filter((name) => !(name in packages)), ...unlisted], dependencies, readFamily);
+  if (held.length > 0) console.error(`::warning::not moved, npm did not give the versions of a package of the same family: ${held.join(", ")}`);
+  const moves = behind.filter((d) => (scope === "all" || d.scope === scope) && !held.includes(d.package));
+  const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, withLatest ? moves : null);
+  const summary = summarise(packages, plans, scope, families);
   console.log(JSON.stringify(summary));
   if (!dryRun) writeFileSync(changedFile, JSON.stringify(paths));
   if (output) {
     appendFileSync(output, `changed=${summary.changed}\nmajor=${summary.major}\ntitle=${summary.title}\ndetails=${summary.details}\n`);
-    if (withLatest) appendFileSync(output, `complete=${unread.length === 0}\n`);
+    if (withLatest) appendFileSync(output, `complete=${silent.length === 0}\n`);
   }
   return 0;
 }
@@ -278,13 +292,28 @@ function legOf(scope) {
   return LEGS[scope];
 }
 
-const BUMP_TITLE = /^chore\(deps\): (?:breaking )?(@krizaka\/.+)$/;
-const MOVE = /^@krizaka\/[a-z0-9-]+ \d+\.\d+\.\d+$/;
+const BUMP_TITLE = /^chore\(deps\): (?:breaking )?(\S.*)$/;
+/** A package, or a family by the name of its repository, and its version. */
+const SAID = /^(?:@krizaka\/)?[a-z0-9-]+ \d+\.\d+\.\d+$/;
+/** One line of the body: « @krizaka/ui ^5.13.0 -> 6.0.0 ». */
+const MOVE = /^(@krizaka\/[a-z0-9-]+) \S+ -> (\d+\.\d+\.\d+)$/;
 
-/** What the whole message of a bump commit moves, `[[name, version]]`; nothing when it is not exactly what `summarise` writes. */
+/** What some lines move, `[[name, version]]`; nothing when one of them is not a move. */
+function movesIn(lines) {
+  const moves = lines.map((line) => MOVE.exec(line)?.slice(1));
+  return moves.every(Boolean) ? moves : [];
+}
+
+/**
+ * What the whole message of a bump commit moves, `[[name, version]]`; nothing when it is not exactly what the robot writes. The body holds the moves,
+ * one per line; a commit older than krizaka-internal#8362 has none, its title holds them all.
+ */
 function movedBy(message) {
-  const moves = BUMP_TITLE.exec(message.trim())?.[1].split(", ") ?? [];
-  return moves.every((move) => MOVE.test(move)) ? moves.map((move) => move.split(" ")) : [];
+  const [title, blank = "", ...body] = message.trim().split("\n");
+  const said = BUMP_TITLE.exec(title)?.[1].split(", ") ?? [];
+  if (blank !== "" || said.length === 0 || !said.every((name) => SAID.test(name))) return [];
+  if (body.length > 0) return movesIn(body);
+  return said.every((name) => name.startsWith("@krizaka/")) ? said.map((move) => move.split(" ")) : [];
 }
 
 /** Is the commit one a rebuild loses nothing of? A merge made by GitHub (« Update branch »), or a bump of the robot never amended since. When in doubt, no. */
@@ -326,13 +355,13 @@ function remoteBranches(run) {
  * Why the standing pull request must stay as it is, or null when a rebuild from the default branch loses nothing of it: no work, no
  * version lower than the one it carries, and no move missing unless npm was read whole (main then has it).
  */
-function standingKept({ held, title, complete }) {
+function standingKept({ held, moves, complete }) {
   if (held.work) return "it holds work that a rebuild would lose";
-  const next = new Map(movedBy(title));
+  const next = new Map(moves);
   const loses = ([name, version]) => (next.has(name) ? compareVersions(next.get(name), version) < 0 : !complete);
   const lost = held.moves.filter(loses).map((move) => move.join(" "));
   if (lost.length === 0) return null;
-  const why = complete ? "" : " (npm's latest was not read)";
+  const why = complete ? "" : " (npm's versions were not read)";
   return `a rebuild would lose ${lost.join(", ")}${why}`;
 }
 
@@ -343,12 +372,35 @@ function setWorkAside({ repo, branch, tip, remote, run, log }) {
   log(`::notice::${branch} held work and no open pull request: its commits are on ${kept}`);
 }
 
-/** Commits the bump on the leg's branch and replaces the remote one, only while it still is at `tip` (empty: no such branch). */
-function pushBranch({ branch, title, tip, run }) {
+/** Commits the bump on the leg's branch, here only. */
+function commitBump({ branch, title, body, run }) {
   run("git", ["switch", "-C", branch]);
   run("git", ["add", "-A", "--", ":!.krizaka-org"]);
-  run("git", ["commit", "-m", title]);
-  run("git", ["push", `--force-with-lease=${branch}:${tip}`, "origin", branch]);
+  run("git", ["commit", "-m", title, "-m", body]);
+}
+
+/** Does the remote branch, at `tip`, already hold the commit made here: the same tree on the same parent? A push would only lose its checks and its review. */
+function alreadyThere({ repo, tip, run }) {
+  if (!tip) return false;
+  const there = run("gh", ["api", `repos/krizaka/${repo}/commits/${tip}`, "--jq", '.commit.tree.sha,([.parents[].sha]|join(" "))']);
+  return there === run("git", ["rev-parse", "HEAD^{tree}", "HEAD^"]);
+}
+
+const IN_QUEUE = "query($repo:String!,$number:Int!){repository(owner:\"krizaka\",name:$repo){pullRequest(number:$number){isInMergeQueue}}}";
+
+/**
+ * Replaces the remote branch, only while it still is at `tip` (empty: no such branch). False when its pull request is in the merge queue, where GitHub
+ * refuses every push: it is about to land. Any other refusal is an error.
+ */
+function replaceBranch({ repo, branch, tip, standing, run }) {
+  try {
+    run("git", ["push", `--force-with-lease=${branch}:${tip}`, "origin", branch]);
+    return true;
+  } catch (error) {
+    const queued = standing && run("gh", ["api", "graphql", "-f", `query=${IN_QUEUE}`, "-f", `repo=${repo}`, "-F", `number=${standing.number}`, "--jq", ".data.repository.pullRequest.isInMergeQueue"]);
+    if (queued === "true") return false;
+    throw error;
+  }
 }
 
 const TITLE_LIMIT = 256; // GitHub refuses a longer title
@@ -373,28 +425,40 @@ const FINISH = {
 };
 
 const BODY = {
-  wave: (details) => `The @krizaka packages behind npm (patches and minors), after a release (krizaka/.github#388). It moves: ${details}. CI decides; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
+  wave: (details) => `The @krizaka packages behind the last version of the major they use, after a release (krizaka/.github#388). It moves: ${details}. CI decides; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
   breaking: (details) => `The breaking @krizaka releases (a major, or a 0.x minor) this repository has not taken (krizaka/.github#388). It moves: ${details}. Not auto-merged: migrate what breaks, then merge. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
 };
 
 /**
  * Pushes the bump of this checkout on the leg's standing branch and opens its pull request, or updates the open one in place, then
- * closes the older hash-named ones. A standing pull request that would lose something is left as it is, with a notice.
+ * closes the older hash-named ones. A standing pull request that would lose something, that has nothing to change (krizaka-internal#8472) or that is
+ * in the merge queue keeps its commit, with a notice.
  */
 export function publishLeg({ repo, scope, title, details, base, complete, run = runProgram, log = console.log }) {
   const { branch, hashed } = legOf(scope);
+  const lines = details.split("; ");
   const open = ownPullRequests({ repo, run });
   const standing = open.find((pr) => pr.head === branch);
   const remote = remoteBranches(run);
   const tip = remote[branch] ?? "";
   const held = tip ? contentOf({ repo, base, sha: tip, run }) : { work: false, moves: [] };
-  const kept = standing && standingKept({ held, title, complete });
+  const kept = standing && standingKept({ held, moves: movesIn(lines), complete });
   if (kept) {
     log(`::notice::#${standing.number} (${branch}) is left as it is: ${kept}. Held back: ${details}`);
     return;
   }
   if (held.work) setWorkAside({ repo, branch, tip, remote, run, log });
-  pushBranch({ branch, title, tip, run });
+  commitBump({ branch, title, body: lines.join("\n"), run });
+  const same = alreadyThere({ repo, tip, run });
+  if (same && standing?.title === pullRequestTitle(title)) {
+    log(`::notice::#${standing.number} (${branch}) keeps its commit: this release changes nothing in it`);
+    FINISH[scope]({ repo, url: standing.url, run }); // a run that stopped after its push is finished by this one
+    return;
+  }
+  if (!same && !replaceBranch({ repo, branch, tip, standing, run })) {
+    log(`::notice::#${standing.number} (${branch}) is in the merge queue: it is left to land, the next run sees main with it. Held back: ${details}`);
+    return;
+  }
   const url = publishPinPr({
     repo, branch, title: pullRequestTitle(title), body: BODY[scope](details), run, open, log,
     older: (pr) => complete && hashed.test(pr.head),
@@ -404,14 +468,14 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
   log(url);
 }
 
-/** Closes the leg's pull requests: main has every version. A branch that holds work stays. Nothing on an incomplete read of npm. */
+/** Closes the leg's pull requests: main has every version, those of a major that landed included. A branch that holds work stays. Nothing on an incomplete read of npm. */
 export function closeLeg({ repo, scope, base, complete, run = runProgram, log = console.log }) {
   const { branch, hashed } = legOf(scope);
   if (!complete) {
-    log(`${branch}: npm's latest was not read for every package, nothing closed`);
+    log(`${branch}: npm's versions were not read for every package, nothing closed`);
     return;
   }
-  const comment = "main already has these versions: nothing left to bump (krizaka-internal#3396).";
+  const comment = "Nothing left to bump here: main has these versions, or a newer major.";
   for (const pr of ownPullRequests({ repo, run }).filter(({ head }) => head === branch || hashed.test(head))) {
     closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run, log });
     log(`${branch}: #${pr.number} is now closed`);

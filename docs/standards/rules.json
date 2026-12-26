@@ -270,7 +270,7 @@
     },
     {
       "id": "release-propagation",
-      "title": "A @krizaka release reaches the consumer: the bump workflow exists, or the list says why not, and the bump landed (no @krizaka/* package of a lockfile, root or nested, behind a version out for 3 days)",
+      "title": "A @krizaka release reaches the consumer: the bump workflow exists, or the list says why not, and the bump landed (no @krizaka/* package of a lockfile, root or nested, behind a version out for 3 days, 14 for a new major)",
       "issue": "krizaka/.github#388",
       "everyRepo": true,
       "applies": {
@@ -329,7 +329,7 @@
     },
     {
       "id": "maven-family-current",
-      "title": "The Java family is current: krizaka-parent and krizaka-bom are not behind a krizaka-java release out for 3 days",
+      "title": "The Java family is current: krizaka-parent and krizaka-bom are not behind a krizaka-java release out for 3 days, 14 for a new major",
       "issue": "krizaka/.github#388",
       "applies": {
         "kinds": [

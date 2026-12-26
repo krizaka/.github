@@ -35,3 +35,8 @@ test("a merge that only changes the regenerated pages does not run it again", ()
   for (const page of pages) assert.ok(!paths.includes(page), page);
   assert.ok(paths.every((path) => !path.includes("*")), "no pattern that could take a page in");
 });
+
+test("a deployment or a release of a product regenerates nothing: the only event followed is the brand's (krizaka-internal#8326)", () => {
+  const types = /^ {2}repository_dispatch:\n {4}types: \[(.+)\]$/m.exec(workflow)[1];
+  assert.deepEqual(types.split(", "), ["brand-changed"]);
+});

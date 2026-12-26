@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // WHY   A warning nobody acts on is useless (krizaka-internal#8172): a @krizaka update that nothing will land by itself gets a ticket.
 // WHAT  Each day, for each repository of release-consumers.json, at most one open ticket in krizaka-internal, on the board in Next. It opens
-//       when a late package waits for a person: overdue with no pull request, a pull request open for the days of grace, or one that holds work
+//       when a late package waits for a person: overdue with no pull request or one open for the days of grace, or one that holds work
 //       and misses a newer version. It names every late package with both versions, is refreshed in place, and closes when only moves that the
 //       robot lands by itself remain. Closed while a package it names still waits, at the same version, the same ticket opens again; for any other
 //       work a new one opens: a ticket that a merged pull request cites is never taken again (krizaka-internal#8184). A second ticket is
@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { INTERNAL } from "./conformance-issues.mjs";
 import { liveSnapshot } from "./conformance-live.mjs";
 import { readJson } from "./conformance-registry.mjs";
+import { movesOf } from "./conformance-versions.mjs";
 import { dependenciesIn, lateDependencies, NPM, onceByName } from "./krizaka-late.mjs";
 import { labelsOf, marksIn, namesOneOf, planTicket, repoMarkedIn, touchesOf, withPart } from "./krizaka-late-ticket.mjs";
 import { bumpPullRequests } from "./krizaka-release.mjs";
@@ -136,8 +137,7 @@ function endOfUnlisted(repo, { number }, write) {
 
 /** What stays said of a repository the list excuses: its late packages, and the reason. */
 function excuseOf(late, excused) {
-  const moves = new Set(late.map((d) => `${d.package} ${d.have} → ${d.latest}`));
-  return { says: `late, excused from a ticket: ${[...moves].join(", ")}. ${excused}` };
+  return { says: `late, excused from a ticket: ${movesOf(late)}. ${excused}` };
 }
 
 /** The steps of one repository, `[{ says, does? }]`: its second tickets first, then its own. One without `does` only says something. */
@@ -197,7 +197,7 @@ async function main(argv) {
     reasons: withoutReceiver,
     excused: withoutTicket,
     read: (name) => liveSnapshot({ name }),
-    npm: { latest: onceByName(NPM.latest), dates: onceByName(NPM.dates) },
+    npm: { latest: onceByName(NPM.latest), dates: onceByName(NPM.dates), source: onceByName(NPM.source) },
     run: ghWith(process.env.GH_TOKEN),
     write: ghWith(process.env.TICKETS_TOKEN),
     apply: argv.includes("--apply"),

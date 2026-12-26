@@ -397,6 +397,7 @@ const CHECKS = {
   },
   // A site stays on the kit (krizaka-internal#3783): no pin of the kit packages more than `maxMinors` minors behind the latest. Minors, not days:
   // in 0.x one minor is the breaking line, so the same count. It reuses `familyVersions` (no grace: every package behind), then measures the distance.
+  // Any major is too far, once its delay has passed (krizaka-internal#8367).
   "kit-lag": async (check, snap) => {
     if (!snap.versions) return unread("the published versions");
     const kit = new Set(check.packages);
@@ -405,7 +406,7 @@ const CHECKS = {
     const late = behind
       .filter((p) => kit.has(p.name))
       .map((p) => ({ ...p, minors: minorsBehind(p.have, p.latest) }))
-      .filter((p) => p.minors > max);
+      .filter((p) => p.minors > max && (p.minors !== Infinity || p.overdue));
     const named = late.map((p) => `${p.name} ${p.have} → ${p.latest}`).join(", ");
     if (late.length === 0 && silent.some((name) => kit.has(name))) return unread(npmSilence(silent));
     return verdict(late.length === 0, `more than ${max} minor(s) behind the kit: ${named}`);

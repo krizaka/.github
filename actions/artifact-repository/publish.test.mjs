@@ -1,12 +1,13 @@
 // The upload of a release to our artifact repository (krizaka-internal#3345, #8329): the order of the writes, and each refusal
 // before the first of them. The store and the download are in memory; the signatures are made by gpg with a throwaway key.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { after, before } from "node:test";
+import { fileURLToPath } from "node:url";
 import { mergedMetadata, publishedVersions } from "./metadata.mjs";
 import { awsStore, targetOf } from "./object-store.mjs";
 import { anonymousDownload, publish } from "./publish.mjs";
@@ -110,6 +111,14 @@ test("the versions already announced stay in the metadata", async () => {
   const store = memoryStore({ [`${BOM}/0.19.9/krizaka-bom-0.19.9.pom`]: "old", [`${BOM}/maven-metadata.xml`]: metadataOf("0.19.8", "0.19.9") });
   await release(staged(), store);
   assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.19.8", "0.19.9", VERSION]);
+});
+
+test("an older version published late takes its place in the list, and the latest stays the highest", async () => {
+  const store = memoryStore({ [`${BOM}/maven-metadata.xml`]: metadataOf("0.19.9", "0.20.10") });
+  await release(staged(), store);
+  const metadata = store.kept.get(`${BOM}/maven-metadata.xml`).toString();
+  assert.deepEqual(publishedVersions(metadata), ["0.19.9", VERSION, "0.20.10"]);
+  assert.match(metadata, /<latest>0\.20\.10<\/latest>\s*<release>0\.20\.10<\/release>/);
 });
 
 test("a version one module already has is never written over, and no module is uploaded", async () => {
@@ -219,6 +228,30 @@ test("after a release that stopped halfway, the next patch version is published;
   assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.20.1"]);
 });
 
+test("a release whose very first upload is refused has written nothing: it says to run it again, not that the version is used up", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async () => { throw new Error("AccessDenied"); };
+  await assert.rejects(release(staged(), store), (error) => {
+    assert.match(error.message, /AccessDenied\nnothing was uploaded: fix the cause, then run 0\.20\.0 again/);
+    assert.doesNotMatch(error.message, /used up/);
+    return true;
+  });
+  store.upload = upload;
+  await release(staged(), store);
+});
+
+test("a release with one file up when another is refused is used up", async () => {
+  const store = memoryStore();
+  const upload = store.upload;
+  store.upload = async (dir, files) => {
+    if (files[0].endsWith(".pom")) throw new Error("AccessDenied");
+    await new Promise((done) => { setImmediate(done); });
+    return upload(dir, files);
+  };
+  await assert.rejects(release(staged(), store), /AccessDenied\n0\.20\.0 is used up/);
+});
+
 test("after an announcement that failed for one module, the next patch version is announced for every module", async () => {
   const store = memoryStore();
   const upload = store.upload;
@@ -309,6 +342,17 @@ test("the store uploads with public read, and a key is never an argument", async
   assert.equal(args[args.indexOf("--endpoint-url") + 1], "https://region.example.com");
   assert.equal(env.AWS_ACCESS_KEY_ID, "id-of-the-test");
   assert.ok(!args.some((arg) => arg.includes("of-the-test")));
+});
+
+test("a missing publish key says where it lives and what to do next (krizaka-internal#8429)", () => {
+  const run = (env) => spawnSync(process.execPath, [fileURLToPath(new URL("./publish.mjs", import.meta.url))], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  const set = { ARTIFACT_REPOSITORY_URL: "https://example.test/maven/", RELEASE_STAGE: "stage", RELEASE_VERSION: "1.2.3" };
+  const noKey = run(set);
+  assert.equal(noKey.status, 1);
+  assert.match(noKey.stderr, /not set: ARTIFACT_REPOSITORY_ACCESS_KEY_ID, ARTIFACT_REPOSITORY_SECRET_ACCESS_KEY\./);
+  assert.match(noKey.stderr, /environment « release » of the repository that publishes.*maven-key-to-java\.yml of krizaka-infra.*« Re-run failed jobs »/);
+  const noStage = run({ ...set, RELEASE_STAGE: "", ARTIFACT_REPOSITORY_ACCESS_KEY_ID: "x", ARTIFACT_REPOSITORY_SECRET_ACCESS_KEY: "x" });
+  assert.match(noStage.stderr, /not set: RELEASE_STAGE$/m);
 });
 
 test("the release key of the action is the one that signed our releases on Maven Central", () => {

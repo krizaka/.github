@@ -90,7 +90,7 @@ export function orgSecretsOf(org = "krizaka") {
 }
 
 /** npm, asked once per package for the whole run. */
-const npm = { latest: onceByName(NPM.latest), dates: onceByName(NPM.dates) };
+const npm = { latest: onceByName(NPM.latest), dates: onceByName(NPM.dates), source: onceByName(NPM.source) };
 
 /** The live snapshot of one repository (default branch). */
 export async function liveSnapshot({ name, kind }, org = "krizaka") {
