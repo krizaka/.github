@@ -4,9 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderVersions } from "../scripts/conformance-versions.mjs";
 import { birdLiteralHits, guardOf, minorsBehind, rawColourHits, runCheck, versionsReport } from "../scripts/conformance-checks.mjs";
-import { appliesTo, doorsOf, readJson, scopeOf, snapshotOf, validateRules, loadRules } from "../scripts/conformance-registry.mjs";
+import { appliesTo, doorsOf, FAMILY_SITES, readJson, scopeOf, snapshotOf, validateRules, loadRules } from "../scripts/conformance-registry.mjs";
 import { evaluate } from "../scripts/conformance.mjs";
-import { sitesOf } from "../scripts/gen-sites.mjs";
 
 const NOW = Date.parse("2026-11-15T00:00:00Z");
 const snap = (files, latest, name = "krizaka-x") =>
@@ -130,24 +129,13 @@ test("bird-literal: a content bird in an allowed data file passes, elsewhere it 
   assert.match(red.why, /Home\.tsx:1/);
 });
 
-test("sites: the repos of the company and open-source family, a coming-soon app adds none", () => {
-  const org = `const FAMILY_ROWS: FamilyRow[] = [
-  ["krizaka", "Krizaka", "Krizaka", "krizaka", "released", "https://www.krizaka.com", gh("krizaka-com")],
-  ["sovkora", "Sovkora", "Sovkora", "products", "development", "https://www.sovkora.com", gh("sovkora")],
-  ["ts", "Krizaka TypeScript", "TypeScript", "open-source", "development", "https://ts.krizaka.com", gh("krizaka-ts")],
-  ["github", "GitHub", "GitHub", "github", "released", GITHUB, null],
-];`;
-  assert.deepEqual(sitesOf(org), ["krizaka-com", "krizaka-ts"]);
-  assert.throws(() => sitesOf("nothing"), /FAMILY_ROWS/);
-});
-
 test("the three site rules are in the registry and valid", () => {
   const rules = loadRules();
   assert.deepEqual(validateRules(rules), []);
   for (const id of ["site-kit-current", "site-no-raw-colour", "site-bird-from-org"]) {
     const rule = rules.find((r) => r.id === id);
     assert.ok(rule, id);
-    assert.deepEqual(rule.applies.when, [{ inList: "orchestration/sites.json" }]);
+    assert.deepEqual(rule.applies.when, [{ inList: FAMILY_SITES }]);
   }
 });
 

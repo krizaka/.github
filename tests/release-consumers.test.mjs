@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { liveSnapshot } from "../scripts/conformance-live.mjs";
-import { MIN_REASON } from "../scripts/conformance-registry.mjs";
+import { FAMILY_SITES, MIN_REASON, readJson, siteRepositories } from "../scripts/conformance-registry.mjs";
 import { consumersIn, driftOf, listOf, repositoriesToRead } from "../scripts/gen-release-consumers.mjs";
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -68,6 +68,6 @@ describe("the list of consumers", () => {
   });
   it("has every site of the organisation", () => {
     const { repos } = json("../orchestration/release-consumers.json");
-    for (const site of json("../orchestration/sites.json").repos) assert.ok(site in repos, site);
+    for (const site of siteRepositories(readJson(FAMILY_SITES))) assert.ok(site in repos, site);
   });
 });
