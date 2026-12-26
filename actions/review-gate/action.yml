@@ -1,0 +1,21 @@
+# The review gate in a merge queue: red unless every pull request of the group holds the `review-gate` success of the agents' app on its head.
+# A composite action, not a reusable workflow: a job that calls a workflow reports as « caller / job », and a ruleset waits for the exact name
+# `review-gate`. The caller to copy, with its triggers and rights: docs/standards/ci-and-deploy.md, « The review gate in the merge queue ».
+# Logic and tests: scripts/review-gate-queue.mjs, tests/review-gate-queue.test.mjs. Needs only Node (on every runner) and no checkout.
+name: review-gate
+description: Fail a merge group that holds a pull request whose head did not pass the review gate, or that cannot be read.
+author: Krizaka
+
+inputs:
+  github-token:
+    description: "Reads the group: contents, pull-requests and statuses, read."
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Every pull request of the group passed the review on its head
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/../../scripts/review-gate-queue.mjs"
