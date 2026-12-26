@@ -39,10 +39,10 @@ test("maven pins: krizaka-parent, the BOM through its property, and the family p
 test("late since the first version after the one in use, overdue once the days of grace have passed", () => {
   const at = (d) => new Date(NOW - d * DAY).toISOString();
   const times = { "0.17.0": at(9), "0.18.0": at(8), "0.19.0": at(4), "0.20.0": at(1), "0.21.0-beta.1": at(9), "0.22.0": at(9), created: at(99) };
-  assert.deepEqual(lateSince("0.17.0", { version: "0.20.0", times }, NOW), { since: at(8), days: 8, overdue: true });
-  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times }, NOW), { since: at(1), days: 1, overdue: false });
+  assert.deepEqual(lateSince("0.17.0", { version: "0.20.0", times }, NOW), { since: at(8), days: 8, grace: GRACE_DAYS, overdue: true });
+  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times }, NOW), { since: at(1), days: 1, grace: GRACE_DAYS, overdue: false });
   assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times: { "0.20.0": at(GRACE_DAYS) } }, NOW).overdue, true);
-  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times: {} }, NOW), { since: null, days: 0, overdue: false });
+  assert.deepEqual(lateSince("0.19.0", { version: "0.20.0", times: {} }, NOW), { since: null, days: 0, grace: GRACE_DAYS, overdue: false });
 });
 
 test("the Java pins behind the latest release; none when it was not read", () => {
@@ -71,4 +71,22 @@ test("the versions table: one row per repository, current or behind", () => {
   const md = renderVersions({ a: { pins: [{ name: "@krizaka/ui", have: "3.75.0" }], behind: [] }, b: { pins: [{ name: "krizaka-parent", have: "0.3.3" }], behind: [{ name: "krizaka-parent", have: "0.3.3", latest: "0.6.0", days: 9 }] } });
   assert.match(md, /\| a \| @krizaka\/ui 3\.75\.0 \| current \|/);
   assert.match(md, /\| b \| krizaka-parent 0\.3\.3 \| krizaka-parent 0\.3\.3 → 0\.6\.0 \|/);
+});
+
+const uiFamily = (more = {}) =>
+  ["ui", "tokens", "tailwind"].map((name) => ({ name: `@krizaka/${name}`, family: "krizaka-ui", folder: "apps/web", have: "5.13.0", latest: "6.0.0", days: 15, ...more }));
+
+test("a family late as a whole is one move in the table and in the verdict, with both versions", () => {
+  const behind = uiFamily();
+  assert.match(renderVersions({ a: { pins: [behind[0]], behind } }), /\| krizaka-ui 5\.13\.0 → 6\.0\.0 \|$/);
+  assert.equal(versionsVerdict(behind).why, "the bump never landed: krizaka-ui 5.13.0 < 6.0.0 in apps/web (published 15 days ago)");
+  const mixed = [...behind, { ...behind[0], folder: ".", have: "5.9.0", days: 20 }];
+  assert.equal(versionsVerdict(mixed).why, "the bump never landed: krizaka-ui 5.9.0 / 5.13.0 < 6.0.0 in apps/web, . (published 20 days ago)");
+});
+
+test("packages of one repository that have not the same latest version keep their own line, and so does a package alone", () => {
+  const [ui, tokens] = uiFamily();
+  const own = versionsVerdict([ui, { ...tokens, latest: "0.31.0", have: "0.30.0" }]).why;
+  assert.match(own, /@krizaka\/ui 5\.13\.0 < 6\.0\.0 .*@krizaka\/tokens 0\.30\.0 < 0\.31\.0/);
+  assert.match(versionsVerdict([ui, { ...ui, folder: "site" }]).why, /@krizaka\/ui .* in apps\/web .*@krizaka\/ui .* in site /);
 });

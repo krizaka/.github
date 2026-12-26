@@ -423,7 +423,7 @@ One function answers, `scripts/krizaka-late.mjs`; the robot, the daily rule `rel
 None has its own comparison, delay or list. Another repository or language runs the command and reads its JSON:
 
 ```bash
-node scripts/krizaka-late.mjs <checkout>   # { "graceDays": 3, "late": [{ folder, package, range, have, latest, since, days, overdue }], "unread": [], "skipped": [] }
+node scripts/krizaka-late.mjs <checkout>   # { "graceDays": 3, "late": [{ folder, package, range, have, latest, family, since, days, grace, overdue }], "unread": [], "skipped": [] }
 ```
 
 Exit 0; 10 when something is `overdue`; 2, with the reason and no JSON, when the checkout or a lockfile cannot be read. Any other code is a crash
@@ -432,7 +432,14 @@ names a `@krizaka/*` package and gives no dependency it can read is an error, ne
 
 - **What counts**: a direct dependency from outside the workspace, with a range the robot moves (`^x.y.z`, `~x.y.z`, `x.y.z`). A peer does not
   count (its user installs it). Another range (`>=`, a tag, a pre-release) is listed under `skipped`: a rule is never red on what nothing moves.
-- **Since when**: the first version published after the one in use. A 0.x minor and a major count like the rest. Three days of grace.
+- **What it misses** (krizaka-internal#8367): the packages of a library repository have one version, so a package gets a new number when only its
+  neighbours changed. It is late only when a version it misses changed it: under the others, its CHANGELOG in the repository its npm manifest names
+  (`family`) says « No changes in this release. ». A changelog that cannot be read makes it late, like one that names no such version. The robot
+  still moves it, so a repository keeps one version per family.
+- **Since when**: the first missed version that changed it. Three days of grace (`GRACE_DAYS`), a 0.x minor included; fourteen for a new major
+  (`MAJOR_GRACE_DAYS`), from its first version. A minor missed inside the major in use keeps its three days: `since`, `days` and `grace` are those of the delay that ends first.
+- **How it is named**: when several packages of one family are late on the same version, the matrix and the ticket say the family once,
+  « krizaka-ui 5.13.0 → 6.0.0 » (`rowsOf`).
 - **npm does not answer**: the package is under `unread`, neither late nor current; the caller says so and blocks nothing.
 
 **The list of consumers** (`orchestration/release-consumers.json`) is generated from the lockfiles of every repository of `repos.json`, the paused
@@ -444,8 +451,8 @@ no ticket. These two maps are the part of the file written by hand; the generato
 **An update nobody can land by itself gets one ticket** (`scripts/krizaka-late-issues.mjs`, daily) in krizaka-internal, in Next, under the product
 that owns the repository.
 
-- **It opens** when a late package waits for a person: it is overdue and has no pull request; its pull request has been open for three days (one that
-  may break, or patches that never landed); or its pull request holds work and misses a newer version.
+- **It opens** when a late package waits for a person: it is overdue and has no pull request; it is overdue and its pull request has been open for three
+  days (one that may break, or patches that never landed); or its pull request holds work and misses a newer version.
 - **It closes** when only moves that the robot lands by itself remain: patches and minors, in a repository that has the receiver, neither stuck nor held back.
 - **It opens again** only for the same work: one of the packages that wait for a person is written in the closed ticket at the version still installed.
   The next pass then puts it back in Next with its own text. Otherwise a new ticket opens: a new release after the catch-up is new work, and a ticket that
