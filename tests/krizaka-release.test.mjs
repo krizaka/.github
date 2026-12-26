@@ -10,6 +10,7 @@ import {
   applyPlan,
   bumpCheckout,
   bumpCommand,
+  bumpPullRequests,
   bumpRange,
   closeLeg,
   consumersOf,
@@ -110,6 +111,13 @@ describe("the pull request", () => {
     const minor = summarise({}, [[{ name: "@krizaka/ui", from: "^3.73.0", to: "^3.74.0", level: "minor" }], [{ name: "@krizaka/auth", from: "^0.11.0", to: "^0.12.0", level: "minor" }]]);
     assert.deepEqual(minor, { title: "chore(deps): @krizaka/auth 0.12.0, @krizaka/ui 3.74.0", major: false, changed: true, details: "@krizaka/auth ^0.11.0 -> 0.12.0; @krizaka/ui ^3.73.0 -> 3.74.0" });
     assert.equal(summarise({}, [[{ name: "@krizaka/ui", to: "^4.0.0", level: "major" }]]).major, true);
+  });
+  it("names a family once with its version, and a package of no family as itself (krizaka-internal#8362)", () => {
+    const families = { "@krizaka/ui": "krizaka-ui", "@krizaka/tokens": "krizaka-ui", "@krizaka/auth": "krizaka-ts", "@krizaka/org": "krizaka-ts", "@krizaka/ui-builder": "folioviv", "@krizaka/alone": null };
+    const plan = Object.entries({ "@krizaka/ui": "6.0.0", "@krizaka/tokens": "6.0.0", "@krizaka/auth": "2.0.1", "@krizaka/org": "2.0.1", "@krizaka/ui-builder": "1.0.0", "@krizaka/alone": "3.0.0" }).map(([name, version]) => ({ name, from: "^0.1.0", to: `^${version}`, level: "major", breaking: true }));
+    const { title, details } = summarise({}, [plan], "breaking", families);
+    assert.equal(title, "chore(deps): breaking @krizaka/alone 3.0.0, krizaka-ts 2.0.1, krizaka-ui 6.0.0, @krizaka/ui-builder 1.0.0");
+    for (const { name, to } of plan) assert.ok(details.includes(`${name} ^0.1.0 -> ${to.slice(1)}`), name);
   });
   it("says nothing changed when nothing is planned", () => {
     assert.equal(summarise({}, [[], []]).changed, false);
@@ -301,11 +309,11 @@ describe("bump --with-latest", () => {
     return latest[name];
   };
   /** Runs the `bump` command on a checkout; returns its dependencies after it and what it wrote to GITHUB_OUTPUT. */
-  const bump = async ({ dependencies, packages, flags, readLatest }) => {
+  const bump = async ({ dependencies, packages, flags, readLatest, readFamily = async () => ({ family: null }) }) => {
     const root = repoWith({ "package.json": { name: "app", dependencies }, "package-lock.json": lockOf(dependencies) });
     const output = join(mkdtempSync(join(tmpdir(), "bump-")), "output");
     writeFileSync(output, "");
-    const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readLatest });
+    const code = await bumpCommand(packages, flags, { root, output, changedFile: `${output}.json`, fetchVersion: async () => true, readLatest, readFamily });
     assert.equal(code, 0);
     const lines = readFileSync(output, "utf8").trim().split("\n");
     const outputs = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
@@ -332,6 +340,15 @@ describe("bump --with-latest", () => {
     assert.equal(breaking.outputs.major, "true");
   });
 
+  it("a major takes its packages out of the open wave: the breaking leg carries them, the wave has nothing left (krizaka-internal#8356)", async () => {
+    const input = { dependencies: { "@krizaka/config": "^0.30.0", "@krizaka/org": "^1.14.0" }, packages: {}, readLatest: async () => "2.0.0", readFamily: async () => ({ family: "krizaka-ts" }) };
+    const wave = await bump({ ...input, flags: ["--with-latest", "--scope=wave"] });
+    assert.deepEqual([wave.outputs.changed, wave.outputs.complete], ["false", "true"], "the workflow then closes the wave's pull request");
+    const breaking = await bump({ ...input, flags: ["--with-latest", "--scope=breaking"] });
+    assert.equal(breaking.outputs.title, "chore(deps): breaking krizaka-ts 2.0.0");
+    assert.equal(breaking.outputs.details, "@krizaka/config ^0.30.0 -> 2.0.0; @krizaka/org ^1.14.0 -> 2.0.0");
+  });
+
   it("with latest, an unreadable latest keeps the payload's version and marks the run incomplete", async () => {
     const input = {
       dependencies: { "@krizaka/ui": "^5.10.0", "@krizaka/query": "^1.1.0", "@krizaka/auth": "^0.15.0" },
@@ -345,6 +362,40 @@ describe("bump --with-latest", () => {
     assert.equal(notServed.outputs.complete, "false");
     const whole = await bump({ ...input, readLatest: served({ "@krizaka/ui": "5.11.1", "@krizaka/query": "1.2.0", "@krizaka/auth": "0.15.0" }) });
     assert.equal(whole.outputs.complete, "true");
+  });
+
+  describe("a family moves whole or not at all (krizaka-internal#8362)", () => {
+    const from = { "@krizaka/ui": "krizaka-ui", "@krizaka/tokens": "krizaka-ui", "@krizaka/auth": "krizaka-ts", "@krizaka/alone": null };
+    const input = {
+      dependencies: { "@krizaka/ui": "^5.13.0", "@krizaka/tokens": "^5.13.0", "@krizaka/auth": "^1.0.0", "@krizaka/alone": "^1.0.0" },
+      packages: {},
+      flags: ["--with-latest", "--scope=breaking"],
+      readFamily: async (name) => ({ family: from[name] }),
+    };
+    const latest = { "@krizaka/ui": "6.0.0", "@krizaka/auth": "2.0.1", "@krizaka/alone": "2.0.0" };
+
+    it("moves every package of it, under its name", async () => {
+      const { after, outputs } = await bump({ ...input, readLatest: served({ ...latest, "@krizaka/tokens": "6.0.0" }) });
+      assert.deepEqual(after, { "@krizaka/ui": "^6.0.0", "@krizaka/tokens": "^6.0.0", "@krizaka/auth": "^2.0.1", "@krizaka/alone": "^2.0.0" });
+      assert.equal(outputs.title, "chore(deps): breaking @krizaka/alone 2.0.0, @krizaka/auth 2.0.1, krizaka-ui 6.0.0");
+    });
+    it("moves none of it when npm does not answer for one, the other families go on", async () => {
+      const asked = [];
+      const readFamily = async (name, version) => asked.push(`${name} ${version}`) && { family: from[name] };
+      const { after, outputs } = await bump({ ...input, readLatest: served(latest), readFamily });
+      assert.deepEqual(after, { ...input.dependencies, "@krizaka/auth": "^2.0.1", "@krizaka/alone": "^2.0.0" });
+      assert.equal(outputs.complete, "false");
+      assert.ok(asked.includes("@krizaka/tokens 5.13.0"), "its family is read from the version in use");
+    });
+    it("moves no family at all when npm does not say either whose package it is", async () => {
+      const readFamily = async (name) => (name === "@krizaka/tokens" ? null : { family: from[name] });
+      const { after } = await bump({ ...input, readLatest: served(latest), readFamily });
+      assert.deepEqual(after, { ...input.dependencies, "@krizaka/alone": "^2.0.0" });
+    });
+    it("moves it when the release itself gives the version npm did not", async () => {
+      const { after } = await bump({ ...input, packages: { "@krizaka/tokens": "6.0.0" }, readLatest: served(latest) });
+      assert.deepEqual([after["@krizaka/ui"], after["@krizaka/tokens"]], ["^6.0.0", "^6.0.0"]);
+    });
   });
 
   it("without the flag, bump moves only what the payload names", async () => {
@@ -493,12 +544,29 @@ describe("one standing pull request per leg", () => {
   it("a catch-up of many packages keeps its title under GitHub's limit, its commit and its description name every move", () => {
     const moves = Array.from({ length: 20 }, (_, i) => `@krizaka/package-${i} 1.${i}.0`);
     const github = fakeRepository([openPr(4, "deps/krizaka")]);
-    publish(github, { title: `chore(deps): ${moves.join(", ")}`, details: moves.join("; ") });
+    publish(github, { title: `chore(deps): ${moves.join(", ")}`, details: moves.map((move) => move.replace(" ", " ^1.0.0 -> ")).join("; ") });
     const [, title, body] = /-f title=(.*) -f body=(.*)$/s.exec(github.said("-X PATCH")[0]);
     assert.ok(title.length <= 256 && title.length > 200, `${title.length} characters`);
     assert.match(title, /^chore\(deps\): @krizaka\/package-0 1\.0\.0, .*, and \d+ more$/);
     assert.equal(title.split(", ").length - 1 + Number(/and (\d+) more/.exec(title)[1]), moves.length);
-    for (const move of moves) assert.ok(github.said("git commit")[0].includes(move) && body.includes(move), move);
+    for (const move of moves) {
+      assert.ok(github.said("git commit")[0].includes(move), move);
+      assert.ok(body.includes(move.replace(" ", " ^1.0.0 -> ")), move);
+    }
+  });
+
+  it("the robot reads back every package its own commit moves, written with families or as before (krizaka-internal#8362)", () => {
+    const title = "chore(deps): breaking krizaka-ui 6.0.0, @krizaka/icons 0.12.0";
+    const details = "@krizaka/icons ^0.11.0 -> 0.12.0; @krizaka/tokens ^5.13.0 -> 6.0.0; @krizaka/ui ^5.13.0 -> 6.0.0";
+    const github = fakeRepository([]);
+    publish(github, { scope: "breaking", title, details });
+    const [, message, body] = /^git commit -m (.*) -m (.*)$/s.exec(github.said("git commit")[0]);
+    const pulls = (text) => bumpPullRequests({ repo: "app", base: "main", run: fakeRepository([openPr(7, "deps/krizaka-breaking", [{ ...bumpCommit, message: text }])]).run })[0];
+    const moves = { "@krizaka/icons": "0.12.0", "@krizaka/tokens": "6.0.0", "@krizaka/ui": "6.0.0" };
+    assert.deepEqual([pulls(`${message}\n\n${body}`).moves, pulls(`${message}\n\n${body}`).work], [moves, false]);
+    const before = pulls("chore(deps): breaking @krizaka/icons 0.12.0, @krizaka/tokens 6.0.0, @krizaka/ui 6.0.0");
+    assert.deepEqual([before.moves, before.work], [moves, false]);
+    for (const text of [title, `${message}\n${body}`, `${message}\n\n${body}\nand the header`, `feat: krizaka-ui 6.0.0\n\n${body}`]) assert.equal(pulls(text).work, true, text);
   });
 
   it("the breaking leg is labelled, never auto-merged", () => {
@@ -628,10 +696,10 @@ describe("one standing pull request per leg", () => {
     const standing = openPr(4, "deps/krizaka", [{ ...bumpCommit, message: "chore(deps): @krizaka/ui 5.11.1" }]);
     for (const complete of [false, true]) {
       const github = fakeRepository([standing]);
-      assert.match(publish(github, { complete, title: "chore(deps): @krizaka/ui 5.11.0" }), /::notice::#4 .*@krizaka\/ui 5\.11\.1/);
+      assert.match(publish(github, { complete, title: "chore(deps): @krizaka/ui 5.11.0", details: "@krizaka/ui ^5.10.0 -> 5.11.0" }), /::notice::#4 .*@krizaka\/ui 5\.11\.1/);
       assert.deepEqual(github.pushed(), []);
       const same = fakeRepository([standing]);
-      publish(same, { complete, title: "chore(deps): @krizaka/ui 5.11.1" });
+      publish(same, { complete, title: "chore(deps): @krizaka/ui 5.11.1", details: "@krizaka/ui ^5.10.0 -> 5.11.1" });
       assert.equal(same.pushed().length, 1);
     }
   });
@@ -672,12 +740,13 @@ describe("one standing pull request per leg", () => {
     assert.deepEqual(github.closed(), []);
   });
 
-  it("a leg main has caught up with closes its pull requests, never on an incomplete read", () => {
+  it("a leg with nothing left closes its pull requests and says why, never on an incomplete read", () => {
     const open = [openPr(4, "deps/krizaka"), openPr(5, "deps/krizaka-dd9c4f61"), openPr(7, "deps/krizaka-breaking"), openPr(9, "feat/x")];
     const github = fakeRepository(open);
     close(github);
     assert.deepEqual(github.closed(), [4, 5]);
     assert.deepEqual(github.deleted(), ["deps/krizaka", "deps/krizaka-dd9c4f61"]);
+    assert.match(github.said("breaking pull request")[0], /main has these versions, or a breaking release replaced them/);
     const down = fakeRepository(open);
     close(down, { complete: false });
     assert.deepEqual(down.calls, []);
