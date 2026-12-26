@@ -1,6 +1,7 @@
 # A fix in a reusable workflow or composite action reaches every consumer without hand edits: once a day,
 # at most one pull request per repository moves the `krizaka/.github/...@<sha> # main` pins to the new commit
-# (scripts/propagate-pins.mjs).
+# (scripts/propagate-pins.mjs). No pull request when nothing a consumer runs changed since its pins (profile/README.md alone):
+# an open one that became useless is closed.
 # This repository is not one of them (the script leaves its source out): the pins of .github on itself, the actions and
 # the changes gate its reusable workflows call, are moved by Dependabot's monthly github-actions pull request
 # (.github/dependabot.yml). A fix in an action that a reusable workflow calls reaches the consumers once that pull request

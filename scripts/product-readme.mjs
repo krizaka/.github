@@ -12,13 +12,18 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { MARKS_CDN, statusLabel } from "./profile-readme.mjs";
 import {
   FSL_LINE,
   LICENCE_SPECS,
+  MARKS_DECLARATION,
+  declaredMarks,
   detectRepoInfo,
   findRepository,
+  markPicture,
+  parseMarksDeclaration,
   resolveVariant,
+  statusLabel,
+  withoutMarkVersions,
 } from "./readme-variants.mjs";
 
 const DEFAULT_COLOUR = "3e76a8";
@@ -28,6 +33,8 @@ const DEFAULT_REGISTRY = fileURLToPath(new URL("../profile/products.json", impor
 const DEFAULT_REPOS = fileURLToPath(new URL("../repos.json", import.meta.url));
 const DEFAULT_README = "README.md";
 const DEFAULT_SCHEMA = "docs/architecture/c1.mmd";
+const MARK_WIDTH = 48;
+const FETCH_TIMEOUT_MS = 15000;
 
 export { FSL_LINE } from "./readme-variants.mjs";
 export const SECTIONS = ["Quick start", "Details"];
@@ -79,20 +86,16 @@ export function renderSchema(path, text) {
   return `![Architecture (C1)](${path})`;
 }
 
-function renderMark(brandId, alt) {
-  return [
-    "<picture>",
-    `  <source media="(prefers-color-scheme: dark)" srcset="${MARKS_CDN}/${brandId}/mark-dark.svg">`,
-    `  <img src="${MARKS_CDN}/${brandId}/mark-light.svg" alt="${alt}" width="48">`,
-    "</picture>",
-  ].join("\n");
+/** Without a declaration (`--check`, the conformance rule) the address has no version: neither compares it. */
+function renderMark(brandId, alt, declaration) {
+  return markPicture(brandId, { alt, width: MARK_WIDTH, marks: declaration && declaredMarks(declaration, brandId) });
 }
 
-function renderProductHead(data, id, product, schemaBlock) {
+function renderProductHead(data, id, product, { schemaBlock, declaration }) {
   const colour = String(product.colour || DEFAULT_COLOUR).replace(/^#/, "");
   const label = statusLabel(data, product);
   const body = [
-    renderMark(id, product.name),
+    renderMark(id, product.name, declaration),
     "",
     `# ${product.name}`,
     "",
@@ -105,12 +108,12 @@ function renderProductHead(data, id, product, schemaBlock) {
   return wrapBlock("head", body);
 }
 
-function renderRepositoryHead(entry, variant) {
+function renderRepositoryHead(entry, variant, declaration) {
   const visibility = entry.visibility === "private" ? "private" : "public";
   const colour = visibility === "private" ? PRIVATE_COLOUR : DEFAULT_COLOUR;
   const role = (entry.role ?? "").trim() || `${entry.name} repository`;
   const body = [
-    renderMark(variant.mark, entry.name),
+    renderMark(variant.mark, entry.name, declaration),
     "",
     `# ${entry.name}`,
     "",
@@ -169,7 +172,7 @@ function defaultRepoInfoFor(variant) {
 }
 
 /** Renders the three managed blocks for any repository entry from repos.json. */
-export function renderRepoBlocks(entry, productsData, { schema, schemaPath, repoInfo } = {}) {
+export function renderRepoBlocks(entry, productsData, { schema, schemaPath, repoInfo, declaration } = {}) {
   const variant = resolveVariant(entry, productsData);
   const org = productsData?.organization ?? DEFAULT_ORG;
   const info = repoInfo ?? defaultRepoInfoFor(variant);
@@ -180,13 +183,13 @@ export function renderRepoBlocks(entry, productsData, { schema, schemaPath, repo
     const schemaBlock = renderSchema(schemaPath || DEFAULT_SCHEMA, schema);
     const repo = product.repo ?? entry.name;
     return {
-      head: renderProductHead(productsData, entry.name, product, schemaBlock),
+      head: renderProductHead(productsData, entry.name, product, { schemaBlock, declaration }),
       badges: renderBadges(org, repo, info),
       footer: renderFooter(org, variant, { isPublic, licence: info.licence, priorApache: product.priorApache }),
     };
   }
   return {
-    head: renderRepositoryHead(entry, variant),
+    head: renderRepositoryHead(entry, variant, declaration),
     badges: renderBadges(org, entry.name, info),
     footer: renderFooter(org, variant, { isPublic, licence: info.licence, priorApache: null }),
   };
@@ -261,7 +264,7 @@ function blockProblems(readme, blocks, spans) {
   const problems = [];
   for (const name of BLOCKS) {
     if (!spans[name]) problems.push(`${name} block is missing`);
-    else if (readme.slice(spans[name].from, spans[name].to) !== blocks[name]) problems.push(`${name} block is stale: run node scripts/product-readme.mjs`);
+    else if (withoutMarkVersions(readme.slice(spans[name].from, spans[name].to)) !== withoutMarkVersions(blocks[name])) problems.push(`${name} block is stale: run node scripts/product-readme.mjs`);
   }
   return problems;
 }
@@ -403,7 +406,8 @@ function detectDiskRepoInfo(cwd, variant) {
   return detected;
 }
 
-function blocksFor(opts, cwd) {
+function blocksFor(opts, cwd, declaration) {
+  if (!opts.check && !declaration) parseMarksDeclaration(null); // refused: a head is never written without its version
   const reposData = JSON.parse(readFileSync(opts.repos, "utf8"));
   const productsData = JSON.parse(readFileSync(opts.registry, "utf8"));
   const entry = findRepository(reposData, opts.target);
@@ -412,19 +416,21 @@ function blocksFor(opts, cwd) {
   if (variant.schema === "required") {
     const schemaInput = loadSchemaInput(opts.schema, opts.schemaFile);
     if (schemaInput.error) throw new Error(schemaInput.error);
-    return renderRepoBlocks(entry, productsData, { ...schemaInput, repoInfo });
+    return renderRepoBlocks(entry, productsData, { ...schemaInput, repoInfo, declaration });
   }
-  return renderRepoBlocks(entry, productsData, { repoInfo });
+  return renderRepoBlocks(entry, productsData, { repoInfo, declaration });
 }
 
-/** Runs the command line and returns the exit code; the working folder and the two streams are passed in. */
-export function main(argv, { cwd = process.cwd(), stdout = (t) => process.stdout.write(t), stderr = (t) => process.stderr.write(t) } = {}) {
+const toStderr = (text) => process.stderr.write(text);
+
+/** Runs the command line and returns the exit code; the working folder, the marks' declaration and the two streams are passed in. */
+export function main(argv, { cwd = process.cwd(), declaration, stdout = (t) => process.stdout.write(t), stderr = toStderr } = {}) {
   const io = { stdout, stderr };
   let opts;
   let blocks;
   try {
     opts = confinedOptions(parseCliArgs(argv), cwd);
-    blocks = blocksFor(opts, cwd);
+    blocks = blocksFor(opts, cwd, declaration);
   } catch (error) {
     stderr(`${argv.includes("--check") ? "::error::" : "product-readme: "}${error.message}\n`);
     return 1;
@@ -437,6 +443,27 @@ export function main(argv, { cwd = process.cwd(), stdout = (t) => process.stdout
   return opts.check ? runCheck(opts.readme, blocks, io) : runRewrite(opts.readme, blocks, io);
 }
 
+/** krizaka-ui's declaration of the marks, as main holds it. */
+export async function fetchDeclaration() {
+  const { repo, path } = MARKS_DECLARATION;
+  const response = await fetch(`https://raw.githubusercontent.com/${DEFAULT_ORG}/${repo}/main/${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  return parseMarksDeclaration(response.ok ? await response.text() : null);
+}
+
+/** `main` with the marks' declaration read first. `--check` never reads it: it runs in every repository's CI, where neither a new
+ *  mark nor the network may turn a pull request red (krizaka-internal#8219). */
+export async function run(argv, { readDeclaration = fetchDeclaration, ...io } = {}) {
+  if (argv.includes("--check")) return main(argv, io);
+  let declaration;
+  try {
+    declaration = await readDeclaration();
+  } catch (error) {
+    (io.stderr ?? toStderr)(`product-readme: the marks' declaration cannot be read, nothing is written: ${error.message}\n`);
+    return 1;
+  }
+  return main(argv, { ...io, declaration });
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await run(process.argv.slice(2));
 }

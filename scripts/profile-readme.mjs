@@ -6,7 +6,7 @@
 // Dependency-free, like check-seo-family.mjs.
 //
 // Everything is read when it runs, nothing is typed: the components' repositories (package.json, pom.xml, Cargo.toml, requirements,
-// the Java BOM property) and their languages through the GitHub API, the latest versions from npm, GitHub Packages, the git tags of
+// the Java BOM property) and their languages through the GitHub API, the latest versions from npm, the public Maven registry, the git tags of
 // the Rust kit and PyPI, the component list and hosts from profile/products.json, the health of each
 // host from its /api/healthz. A prod host that does not answer is « not open yet » (no link) until it does; then the link
 // appears by itself. Nothing else of the README is touched.
@@ -15,14 +15,24 @@
 //   node scripts/profile-readme.mjs --check    # exit 1 when the block is out of date (reads the same sources)
 //   node scripts/profile-readme.mjs --print    # print the block, write nothing
 //
-// GH_TOKEN (the GitHub App token in CI; it needs Packages: read for the Java versions) is read from the environment.
+// GH_TOKEN (the GitHub App token in CI) is read from the environment.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { compareVersions } from "./conformance-versions.mjs";
+import { MARKS_DECLARATION, declaredMarks, markPicture, parseMarksDeclaration, statusLabel } from "./readme-variants.mjs";
 
 export const START = "<!-- generated:start — scripts/profile-readme.mjs reads this from the registries and the health checks; do not edit -->";
 export const END = "<!-- generated:end -->";
-export const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
+const MARK_START = "<!-- mark:start — scripts/profile-readme.mjs writes the Krizaka mark here; do not edit -->";
+const MARK_END = "<!-- mark:end -->";
+const COMPANY = { id: "krizaka", name: "Krizaka" };
+
+/** The pages whose head shows the Krizaka mark, and its width there. */
+export const PROFILE_PAGES = Object.freeze([
+  { file: "profile/README.md", width: 112 },
+  { file: "profile/MEMBER_README.md", width: 96 },
+]);
 const BLUE = "3e76a8";
 
 // ---------------------------------------------------------------------------------------------------------------- versions
@@ -33,21 +43,6 @@ const VERSION = /(\d{1,9})\.(\d{1,9})\.(\d{1,9})([\w.+-]*)/;
 export function versionOf(spec) {
   const m = /^[^\d]{0,4}(\d{1,9}\.\d{1,9}\.\d{1,9}[\w.+-]*)$/.exec(String(spec ?? "").split("||")[0].trim().split(/\s+/)[0] ?? "");
   return m ? m[1] : null;
-}
-
-export function compareVersions(a, b) {
-  const pa = VERSION.exec(a);
-  const pb = VERSION.exec(b);
-  for (let i = 1; i <= 3; i++) if (Number(pa[i]) !== Number(pb[i])) return Number(pa[i]) - Number(pb[i]);
-  return comparePreRelease(pa[4], pb[4]);
-}
-
-/** A release outranks any pre-release tag; two tags compare as text. */
-function comparePreRelease(a, b) {
-  if (a === b) return 0;
-  if (a === "") return 1;
-  if (b === "") return -1;
-  return a < b ? -1 : 1;
 }
 
 /** The highest stable version of a list (no `-SNAPSHOT`, no pre-release tag), or null. */
@@ -194,13 +189,11 @@ export function badgeUrl(label, message, color) {
 const img = (alt, label, message, color) => `![${alt}](${badgeUrl(label, message, color)})`;
 const link = (inner, url) => (url ? `[${inner}](${url})` : inner);
 
-export function statusLabel(data, product) {
-  const label = data.statuses[product.status];
-  if (!label) throw new Error(`${product.name}: status « ${product.status} » is not in profile/products.json statuses (an opened product is a decision, not a default)`);
-  return label;
-}
-
 const npmUrl = (name) => `https://www.npmjs.com/package/${name}`;
+
+/** Where the published `com.krizaka` artifacts are read. One place to change when our own repository serves them (krizaka-internal#3345). */
+const MAVEN_REGISTRY = "https://repo1.maven.org/maven2/com/krizaka";
+const mavenUrl = (artifact) => `${MAVEN_REGISTRY}/${artifact}/`;
 
 /** One module: the version used, green when it is the latest, orange when behind, grey when the latest is unknown. */
 export function depBadge({ name, used, latest }, { label, url } = {}) {
@@ -232,14 +225,9 @@ export function envBadge(kind, env) {
   return link(img(`${name}: up ${env.version}`, kind, label, "brightgreen"), `https://${env.host}`);
 }
 
-const markUrl = (id, theme, v) => {
-  const query = v ? `?v=${v}` : "";
-  return `${MARKS_CDN}/${id}/mark-${theme}.svg${query}`;
-};
-
 const ECOSYSTEMS = [
   { id: "npm", label: "npm", url: (org, m) => npmUrl(m.name), shown: (m) => m.name.replace("@krizaka/", "") },
-  { id: "maven", label: "Maven", url: (org, m) => `https://github.com/orgs/${org}/packages/maven/package/com.krizaka.${m.name}`, shown: (m) => m.name },
+  { id: "maven", label: "Maven", url: (org, m) => mavenUrl(m.name), shown: (m) => m.name },
   { id: "rust", label: "Rust", url: (org, m) => (m.repo ? `https://github.com/${m.repo}` : undefined), shown: (m) => m.name },
   { id: "python", label: "Python", url: (org, m) => `https://pypi.org/project/${m.name}/`, shown: (m) => m.name },
 ];
@@ -277,7 +265,7 @@ export function renderComponents(data, components) {
 }
 
 export function renderProduct(data, p, { marks = {} } = {}) {
-  const mark = `<picture><source media="(prefers-color-scheme: dark)" srcset="${markUrl(p.id, "dark", marks.dark)}"><img src="${markUrl(p.id, "light", marks.light)}" alt="${p.name}" width="48"></picture>`;
+  const mark = markPicture(p.id, { alt: p.name, width: 48, marks }).replaceAll(/\n */g, "");
   const links = [`[Repository](https://github.com/${data.organization}/${p.repo})`, envBadge("dev", p.dev), envBadge("prod", p.prod)];
   const lines = [`**${p.name}** · ${p.knowhow} &nbsp;<sup>${statusLabel(data, p)}</sup> · <sup>sign-up closed</sup><br>${p.proof}<br>${links.join(" · ")}`];
   if (p.components?.length) lines.push(renderComponents(data, p.components));
@@ -289,7 +277,7 @@ export function renderStack(data, stack) {
   for (const row of stack) {
     const badges = row.packages.map((pkg) => {
       const label = pkg.label ?? pkg.name;
-      const url = pkg.registry === "npm" ? npmUrl(pkg.name) : `https://github.com/orgs/${data.organization}/packages/maven/package/${pkg.name}`;
+      const url = pkg.registry === "npm" ? npmUrl(pkg.name) : mavenUrl(pkg.name);
       return link(img(`${label} ${pkg.latest ?? "unknown"}`, label, pkg.latest ? `v${pkg.latest}` : "unknown", pkg.latest ? BLUE : "lightgrey"), url);
     });
     rows.push(`| **[${row.name}](${row.url})**: ${row.about} | ${badges.join(" ")} |`);
@@ -312,11 +300,24 @@ export function renderBlock(data, model) {
   ].join("\n");
 }
 
-export function replaceBlock(readme, block) {
-  const a = readme.indexOf("<!-- generated:start");
-  const b = readme.indexOf(END);
-  if (a < 0 || b < 0 || b < a) throw new Error("profile/README.md has no generated:start / generated:end markers");
-  return readme.slice(0, a) + block + readme.slice(b + END.length);
+function replaceMarked(text, block, { name, file }) {
+  const end = `<!-- ${name}:end -->`;
+  const a = text.indexOf(`<!-- ${name}:start`);
+  const b = text.indexOf(end);
+  if (a < 0 || b < 0 || b < a) throw new Error(`${file} has no ${name}:start / ${name}:end markers`);
+  return text.slice(0, a) + block + text.slice(b + end.length);
+}
+
+export const replaceBlock = (readme, block) => replaceMarked(readme, block, { name: "generated", file: PROFILE_PAGES[0].file });
+
+/** The two profile pages as they are and as they should be: the head's mark on both, the generated block on the public one. */
+export function profilePages(data, model, readPage) {
+  return PROFILE_PAGES.map(({ file, width }, index) => {
+    const current = readPage(file);
+    const picture = markPicture(COMPANY.id, { alt: COMPANY.name, width, marks: model.marks[COMPANY.id] });
+    const marked = replaceMarked(current, `${MARK_START}\n\n${picture}\n\n${MARK_END}`, { name: "mark", file });
+    return { file, current, next: index === 0 ? replaceBlock(marked, renderBlock(data, model)) : marked };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------- reading
@@ -394,9 +395,10 @@ export function makeReader(fetchImpl = fetch, token = "") {
         return {};
       }
     },
-    async githubMavenLatest(org, pkg) {
-      const versions = await ghJson(`https://api.github.com/orgs/${org}/packages/maven/${pkg}/versions?per_page=100`);
-      return Array.isArray(versions) ? latestStable(versions.map((v) => v.name)) : null;
+    /** The highest stable version of a `com.krizaka` artifact in the public Maven registry, or null. */
+    async mavenLatest(artifact) {
+      const r = await get(`${MAVEN_REGISTRY}/${artifact}/maven-metadata.xml`);
+      return r.status === 200 ? latestStable([...r.text.matchAll(/<version>([^<]+)<\/version>/g)].map((m) => m[1])) : null;
     },
     async health(host, path) {
       const r = await get(`https://${host}${path}`);
@@ -426,7 +428,7 @@ async function readModules(files, ctx) {
     const latest = await ctx.latestOf(d.name);
     if (!latest.missing) out.npm.push({ ...d, latest: latest.version ?? null });
   }
-  for (const d of maven) out.maven.push({ ...d, latest: await ctx.mavenLatestOf(`com.krizaka.${d.name}`) });
+  for (const d of maven) out.maven.push({ ...d, latest: await ctx.mavenLatestOf(d.name) });
   for (const d of rust) out.rust.push({ ...d, latest: d.repo ? await ctx.tagLatestOf(d.repo) : null });
   for (const d of python) {
     const latest = await ctx.pypiLatestOf(d.name);
@@ -461,28 +463,17 @@ async function readBom(def, org, reader) {
   return { used };
 }
 
-async function readStackRow(row, org, reader, latestOf) {
+async function readStackRow(row, reader, latestOf) {
   const packages = [];
   for (const pkg of row.packages) {
-    const latest = pkg.registry === "npm" ? (await latestOf(pkg.name)).version ?? null : await reader.githubMavenLatest(org, pkg.name);
+    const latest = pkg.registry === "npm" ? (await latestOf(pkg.name)).version ?? null : await reader.mavenLatest(pkg.name);
     packages.push({ ...pkg, latest });
   }
   return { ...row, packages };
 }
 
-/** The ?v= of a brand's two marks, from the declaration of krizaka-ui (tools/brand-marks.json), never from what a CDN edge answers
- *  (krizaka-internal#4592: an edge served another brand's file, and a failed fetch kept a stale hash). */
-export function declaredMarks(declaration, id) {
-  const mark = declaration?.marks?.[id];
-  if (!mark) throw new Error(`${id} has no declared marks in krizaka-ui tools/brand-marks.json`);
-  if (!mark.light || !mark.dark) throw new Error(`${id}: the declaration needs a light and dark hash`);
-  return { light: mark.light, dark: mark.dark };
-}
-
 async function readDeclaration(org, reader) {
-  const text = await reader.repoFile(org, "krizaka-ui", "tools/brand-marks.json");
-  if (!text) throw new Error("krizaka-ui tools/brand-marks.json cannot be read: the profile will not guess the marks' ?v=");
-  return JSON.parse(text);
+  return parseMarksDeclaration(await reader.repoFile(org, MARKS_DECLARATION.repo, MARKS_DECLARATION.path));
 }
 
 /** Reads everything the block shows. */
@@ -497,13 +488,13 @@ export async function readModel(data, reader) {
     const m = new Map();
     return async (k) => (m.has(k) ? m.get(k) : m.set(k, await fn(k)).get(k));
   };
-  const mavenLatestOf = cached((pkg) => reader.githubMavenLatest(org, pkg));
+  const mavenLatestOf = cached((artifact) => reader.mavenLatest(artifact));
   const tagLatestOf = cached((slug) => reader.gitTagLatest(slug));
   const pypiLatestOf = cached((name) => reader.pypiLatest(name));
   const health = async (e) => ({ host: e.host, ...(await reader.health(e.host, data.healthPath)) });
   const products = [];
-  const marks = {};
   const declaration = await readDeclaration(org, reader);
+  const marks = { [COMPANY.id]: declaredMarks(declaration, COMPANY.id) };
   for (const id of data.order) {
     const def = data.products[id];
     const bom = await readBom(def, org, reader);
@@ -516,7 +507,7 @@ export async function readModel(data, reader) {
     marks[id] = declaredMarks(declaration, id);
   }
   const stack = [];
-  for (const row of data.stack) stack.push(await readStackRow(row, org, reader, latestOf));
+  for (const row of data.stack) stack.push(await readStackRow(row, reader, latestOf));
   return { products, stack, marks };
 }
 
@@ -524,20 +515,15 @@ async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const data = JSON.parse(readFileSync(resolve(root, "profile/products.json"), "utf8"));
   const model = await readModel(data, makeReader(fetch, process.env.GH_TOKEN ?? ""));
-  const block = renderBlock(data, model);
-  if (process.argv.includes("--print")) return console.log(block);
-  const file = resolve(root, "profile/README.md");
-  const current = readFileSync(file, "utf8");
-  const next = replaceBlock(current, block);
+  if (process.argv.includes("--print")) return console.log(renderBlock(data, model));
+  const stale = profilePages(data, model, (file) => readFileSync(resolve(root, file), "utf8")).filter((page) => page.next !== page.current);
   if (process.argv.includes("--check")) {
-    if (next !== current) {
-      console.error("profile/README.md is out of date: run `node scripts/profile-readme.mjs`");
-      process.exit(1);
-    }
+    for (const { file } of stale) console.error(`${file} is out of date: run \`node scripts/profile-readme.mjs\``);
+    if (stale.length) process.exit(1);
     return;
   }
-  if (next !== current) writeFileSync(file, next);
-  console.log(next === current ? "profile/README.md already up to date" : `profile/README.md updated (${model.products.length} products)`);
+  for (const { file, next } of stale) writeFileSync(resolve(root, file), next);
+  console.log(stale.length ? `updated: ${stale.map((page) => page.file).join(", ")} (${model.products.length} products)` : "the profile pages are already up to date");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

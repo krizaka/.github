@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  END, badgeUrl, collectKrizakaDeps, compareVersions, declaredMarks, depBadge, envBadge, languageBadge, latestStable, mainLanguages, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, statusLabel, treeLanguageBytes, versionOf,
+  END, badgeUrl, collectKrizakaDeps, depBadge, envBadge, languageBadge, latestStable, mainLanguages, makeReader, manifestPaths, parseCargoDeps, parseMavenDeps, parsePythonDeps, pomProperty, readHealth, readModel, renderBlock, renderComponents, renderProduct, replaceBlock, treeLanguageBytes, versionOf,
 } from "../scripts/profile-readme.mjs";
+import { declaredMarks, statusLabel } from "../scripts/readme-variants.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../profile/products.json", import.meta.url), "utf8"));
 const readme = readFileSync(new URL("../profile/README.md", import.meta.url), "utf8");
@@ -24,13 +25,13 @@ const FILES = {
   "apps/web/package.json": JSON.stringify({ name: "web", dependencies: { "@krizaka/ui": "^3.80.0", "@krizaka/own": "1.0.0" } }),
   "apps/desktop/src-tauri/Cargo.toml": CARGO, "svc/pom.xml": POM, "worker/requirements.txt": "krizaka-worker-kit==0.2.0\nnumpy==2.0.0\n",
 };
-const DECLARATION = JSON.stringify({ marks: { sovkora: { light: "1111111111", dark: "2222222222" }, verikora: { light: "3333333333", dark: "3333333333" }, folioviv: { light: "4444444444", dark: "4444444444" }, kridoc: { light: "aaaaaaaaaa", dark: "aaaaaaaaaa" } } });
+const DECLARATION = JSON.stringify({ marks: { krizaka: { light: "5555555555", dark: "6666666666" }, sovkora: { light: "1111111111", dark: "2222222222" }, verikora: { light: "3333333333", dark: "3333333333" }, folioviv: { light: "4444444444", dark: "4444444444" }, kridoc: { light: "aaaaaaaaaa", dark: "aaaaaaaaaa" } } });
 const reader = ({ health = {}, npm = {}, java = null } = {}) => ({
   repoTree: async () => TREE,
   repoLanguages: async () => ({ Java: 5000, CSS: 90000, Shell: 100 }),
   repoFile: async (_o, _r, path) => (path === "tools/brand-marks.json" ? DECLARATION : FILES[path] ?? "<krizaka.version>0.7.1</krizaka.version>"),
   npmLatest: async (n) => npm[n] ?? (n === "@krizaka/own" ? { missing: true } : { version: "3.81.0" }),
-  githubMavenLatest: async () => java ?? "0.8.0",
+  mavenLatest: async () => java ?? "0.8.0",
   gitTagLatest: async () => "0.4.0",
   pypiLatest: async (n) => (n === "krizaka-worker-kit" ? { version: "0.3.0" } : { missing: true }),
   health: async (host) => health[host] ?? { up: false },
@@ -39,7 +40,7 @@ const fixtureData = {
   ...data,
   tiers: [{ id: "client-web", label: "Clients: web" }, { id: "client-mac", label: "Clients: Mac" }, { id: "bff", label: "BFF" }, { id: "service", label: "Services" }, { id: "worker", label: "Workers" }],
   order: ["sovkora"],
-  products: { sovkora: { ...data.products.sovkora, bom: { repo: "b", file: "pom.xml", property: "krizaka.version", package: "com.krizaka.krizaka-bom" }, components: [
+  products: { sovkora: { ...data.products.sovkora, bom: { repo: "b", file: "pom.xml", property: "krizaka.version" }, components: [
     { label: "Web", tier: "client-web", repo: "r", path: "apps/web" }, { label: "API", tier: "bff", repo: "r", path: "apps/web/app/api" }, { label: "Mac", tier: "client-mac", repo: "r", path: "apps/desktop" },
     { label: "Core", tier: "service", repo: "r", path: "svc" }, { label: "Media", tier: "worker", repo: "r", path: "worker" },
   ] } },
@@ -53,9 +54,9 @@ test("versionOf reads the first version of a range and refuses non-semver specs"
   assert.equal(versionOf("catalog:"), null);
 });
 
-test("versions compare numerically; the latest stable skips SNAPSHOTs and tags", () => {
-  assert.ok(compareVersions("0.10.0", "0.9.9") > 0);
+test("the latest stable is the highest by number, without SNAPSHOTs and tags", () => {
   assert.equal(latestStable(["0.8.0", "0.8.1-SNAPSHOT", "0.7.1", "0.10.0-rc.1"]), "0.8.0");
+  assert.equal(latestStable(["0.9.9", "0.10.0"]), "0.10.0");
   assert.equal(latestStable([]), null);
 });
 
@@ -189,6 +190,22 @@ test("a package missing on npm is the repository's own and is left out; an unrea
   const model2 = await readModel(fixtureData, reader({ npm: { "@krizaka/ui": {} } }));
   assert.equal(model2.products[0].components[0].modules.npm[0].latest, null);
   assert.match(renderProduct(fixtureData, model2.products[0]), /-lightgrey\)/);
+});
+
+test("a Java version is the highest stable one of the public Maven registry, and its badge opens the artifact there", async () => {
+  const asked = [];
+  const metadata = "<metadata><versioning><latest>0.14.0-rc.1</latest><versions><version>0.9.0</version><version>0.13.0</version><version>0.14.0-rc.1</version></versions></versioning></metadata>";
+  const { mavenLatest } = makeReader(async (url) => {
+    asked.push(url);
+    return { status: url.includes("/krizaka-bom/") ? 200 : 404, text: async () => metadata };
+  });
+  assert.equal(await mavenLatest("krizaka-bom"), "0.13.0");
+  assert.deepEqual(asked, ["https://repo1.maven.org/maven2/com/krizaka/krizaka-bom/maven-metadata.xml"]);
+  assert.equal(await mavenLatest("krizaka-absent"), null, "an artifact that is not published has no version");
+
+  const block = renderBlock(data, await readModel(data, reader({ java: "0.13.0" })));
+  assert.match(block, /com\.krizaka:krizaka-bom 0\.13\.0\]\([^)]*\)\]\(https:\/\/repo1\.maven\.org\/maven2\/com\/krizaka\/krizaka-bom\/\)/);
+  assert.doesNotMatch(block, /packages\/maven|GitHub Packages/i);
 });
 
 test("replaceBlock rewrites only the marked block and the committed README has its markers", () => {

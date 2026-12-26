@@ -3,10 +3,58 @@
  *
  * Adding a new repository kind is one edit to KIND_VARIANTS below; adding a
  * new variant is one entry in README_VARIANTS. Both scripts/product-readme.mjs
- * and scripts/conformance-checks.mjs read from here.
+ * and scripts/conformance-checks.mjs read from here, and what the product and the
+ * profile README both show. product-readme.yml checks this file out alone: it
+ * imports nothing.
  */
 
 export const FSL_LINE = "FSL-1.1-ALv2: source-available, each release becomes Apache-2.0 two years later";
+
+/** Where the brand marks are served from. */
+const MARKS_CDN = "https://krizaka-assets.b-cdn.net/brand";
+
+/** The file of krizaka-ui that declares the ?v= of each mark: read there, never from what a CDN edge answers
+ *  (krizaka-internal#4592: an edge served another brand's file, and a failed fetch kept a stale hash). */
+export const MARKS_DECLARATION = Object.freeze({ repo: "krizaka-ui", path: "tools/brand-marks.json" });
+
+/** The declaration as data; refuses an unread one, so that no address is written with a guessed version. */
+export function parseMarksDeclaration(text) {
+  if (!text) throw new Error(`${MARKS_DECLARATION.repo} ${MARKS_DECLARATION.path} cannot be read: the marks' ?v= is never guessed`);
+  return JSON.parse(text);
+}
+
+/** The ?v= of a brand's two marks. */
+export function declaredMarks(declaration, id) {
+  const mark = declaration?.marks?.[id];
+  if (!mark) throw new Error(`${id} has no declared marks in ${MARKS_DECLARATION.repo} ${MARKS_DECLARATION.path}`);
+  if (!mark.light || !mark.dark) throw new Error(`${id}: the declaration needs a light and dark hash`);
+  return { light: mark.light, dark: mark.dark };
+}
+
+function markUrl(id, theme, version) {
+  const query = version ? `?v=${version}` : "";
+  return `${MARKS_CDN}/${id}/mark-${theme}.svg${query}`;
+}
+
+/** The light and dark mark of a brand. The version is in the address, because GitHub's image proxy keeps its copy of an
+ *  address that does not change (krizaka-internal#8219). */
+export function markPicture(id, { alt, width, marks = {} }) {
+  return [
+    "<picture>",
+    `  <source media="(prefers-color-scheme: dark)" srcset="${markUrl(id, "dark", marks.dark)}">`,
+    `  <img src="${markUrl(id, "light", marks.light)}" alt="${alt}" width="${width}">`,
+    "</picture>",
+  ].join("\n");
+}
+
+const MARK_ADDRESS = /(\/brand\/([a-z-]+)\/mark-(light|dark)\.svg)(?:\?v=[0-9a-f]+)?/g;
+
+/** The same text with the marks' versions left out: a new mark is not a drift of the README that shows it. */
+export const withoutMarkVersions = (text) => text.replaceAll(MARK_ADDRESS, "$1");
+
+/** The same text with the declared version in every mark's address, in a generated head or a hand-written one. */
+export const withMarkVersions = (text, declaration) =>
+  text.replaceAll(MARK_ADDRESS, (_, address, brand, theme) => `${address}?v=${declaredMarks(declaration, brand)[theme]}`);
 
 export const README_VARIANTS = Object.freeze({
   product: Object.freeze({
@@ -136,4 +184,11 @@ export function detectRepoInfo(hasFile, readText, defaultLicence) {
   const text = readText(licenceFile) ?? "";
   const id = licenceIdFromText(text, defaultLicence);
   return { hasCi, hasSecurity, licence: { id, file: licenceFile, hasApachePrior: hasFile("LICENSE-APACHE") } };
+}
+
+/** The words a README shows for a product's status. */
+export function statusLabel(data, product) {
+  const label = data.statuses[product.status];
+  if (!label) throw new Error(`${product.name}: status « ${product.status} » is not in profile/products.json statuses (an opened product is a decision, not a default)`);
+  return label;
 }

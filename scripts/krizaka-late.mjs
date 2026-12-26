@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+// WHY   Is a @krizaka package late, by which versions and since when? One answer for every tool (krizaka-internal#8172): the robot
+//       (krizaka-release.mjs), the daily rule (`versions-current`), the tickets (krizaka-late-issues.mjs), the list of consumers
+//       (gen-release-consumers.mjs), the precheck and the template's own check. None of them compares a version by itself.
+// WHAT  `dependenciesIn` reads the @krizaka packages a repository depends on from its lockfiles, root and nested; `lateDependencies`
+//       compares them with npm. The version comes from npm's /latest, which is never cached; the dates from the full document, read only
+//       for a package that is behind.
+// HOW   node scripts/krizaka-late.mjs [<checkout>]      one JSON on stdout, `late` empty when all is current:
+//         { "graceDays": 3, "late": [{ "folder", "package", "range", "have", "latest", "since", "days", "overdue" }], "unread": [], "skipped": [] }
+//       `overdue` is « out for the days of grace or more ». `unread` names what npm did not answer: neither late nor current. `skipped` holds
+//       the ranges nothing moves by itself (>=, a tag, a pre-release). Exit 0; 10 when something is overdue; 2 with the reason and no JSON when
+//       the checkout or a lockfile is not readable. Any other code is a crash (node answers 1), never « overdue ».
+// OWNER krizaka/.github (lane platform). Tests: tests/krizaka-late.test.mjs.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path/posix";
+import { pathToFileURL } from "node:url";
+import { byCodePoint } from "./conformance-basics.mjs";
+import { compareVersions, GRACE_DAYS, isPlainVersion, lateSince } from "./conformance-versions.mjs";
+
+const SCOPE = "@krizaka/";
+/** What a repository installs for itself. A peer is its user's to install: it is never late here. */
+const INSTALLED_FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
+const PEERS = "peerDependencies";
+/** The ranges the robot moves (`^x.y.z`, `~x.y.z`, `x.y.z`): the only ones that count as late, or a rule would be red with nothing to fix it. */
+export const MOVABLE_RANGE = /^([\^~]?)(\d+)\.(\d+)\.(\d+)$/;
+
+/** A lockfile this module reads, in any folder of the repository. */
+export const isLockfile = (path) => /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/.test(path) && !path.includes("node_modules");
+
+const PNPM_LINE = /^( +)'?([^\s':]+)'?:(?: (.*))?$/;
+
+/** The text of every `importers:` of a pnpm lockfile. pnpm 12 writes two YAML documents: the package manager's own dependencies, then the project's. */
+const importersOf = (text) => text.split(/^importers:$/m).slice(1).map((after) => after.split(/^(?=\S)/m)[0]);
+
+/** Every direct dependency of the `importers` of a pnpm lockfile: `[{ folder, package, range, have, counts }]`; one of the workspace does not count. */
+function pnpmDependencies(text) {
+  const out = [];
+  const at = { folder: ".", field: "", package: "", range: "" };
+  for (const line of importersOf(text).flatMap((importers) => importers.split("\n"))) {
+    const [, indent = "", key, value = ""] = PNPM_LINE.exec(line) ?? [];
+    if (indent.length === 2) at.folder = key;
+    if (indent.length === 4) at.field = key;
+    if (indent.length === 6) at.package = key;
+    if (indent.length !== 8 || !INSTALLED_FIELDS.includes(at.field)) continue;
+    if (key === "specifier") at.range = value.replace(/^'(.*)'$/, "$1");
+    if (key === "version") out.push({ folder: at.folder, package: at.package, range: at.range, have: value.split("(")[0], counts: !value.startsWith("link:") });
+  }
+  return out;
+}
+
+/** What `name` resolves to from a folder of a npm lockfile: the nearest `node_modules`, going up. */
+function resolvedFrom(packages, folder, name) {
+  const segments = folder === "" ? [] : folder.split("/");
+  for (let depth = segments.length; depth >= 0; depth--) {
+    const found = packages[[...segments.slice(0, depth), "node_modules", name].join("/")];
+    if (found) return found;
+  }
+  return {};
+}
+
+/** Every direct dependency of a npm lockfile, one per folder and field: `[{ folder, package, range, have, counts }]`; one of the workspace, or a peer, does not count. */
+function npmDependencies(text) {
+  const { packages = {} } = JSON.parse(text);
+  return Object.keys(packages)
+    .filter((folder) => !folder.includes("node_modules"))
+    .flatMap((folder) =>
+      [...INSTALLED_FIELDS, PEERS].flatMap((field) =>
+        Object.entries(packages[folder][field] ?? {}).map(([name, range]) => {
+          const { version = "", link = false } = resolvedFrom(packages, folder, name);
+          return { folder: folder || ".", package: name, range, have: version, counts: !link && field !== PEERS };
+        }),
+      ),
+    );
+}
+
+function dependenciesOf(path, text) {
+  try {
+    return path.endsWith(".yaml") ? pnpmDependencies(text) : npmDependencies(text);
+  } catch (error) {
+    throw new Error(`${path}: ${error.message}`);
+  }
+}
+
+/**
+ * The @krizaka packages one lockfile locks for the folders it serves, without the workspace's own: `[{ folder, package, range, have }]`, `folder`
+ * from the repository's root. A lockfile that names one and gives no dependency at all has a shape this module does not know: an error, never « up to date ».
+ */
+export function lockedPackages(path, text) {
+  if (!text.includes(SCOPE)) return [];
+  const all = dependenciesOf(path, text);
+  if (all.length === 0) throw new Error(`${path}: it names a ${SCOPE}* package and no dependency could be read in it: a shape of lockfile this script does not know`);
+  return all.filter((d) => d.package.startsWith(SCOPE) && d.counts).map(({ counts: _counts, ...d }) => ({ ...d, folder: join(path, "..", d.folder) }));
+}
+
+/** Is it only a peer in the manifest of its folder? pnpm locks a peer (`autoInstallPeers`) like any other dependency. */
+async function isPeerOnly({ folder, package: name }, read) {
+  const manifest = JSON.parse((await read(join(folder, "package.json"))) ?? "{}");
+  return name in (manifest[PEERS] ?? {}) && !INSTALLED_FIELDS.some((field) => name in (manifest[field] ?? {}));
+}
+
+/**
+ * Every @krizaka package a repository depends on, from all its lockfiles: `[{ folder, package, range, have }]`.
+ * `paths` are its files and `read(path)` gives the text of one, or null: a checkout (`checkout`) or a snapshot of the matrix.
+ */
+export async function dependenciesIn({ paths, read }) {
+  const found = [];
+  for (const path of paths.filter(isLockfile)) {
+    const text = await read(path);
+    if (text === null) throw new Error(`${path}: could not be read`);
+    for (const dependency of lockedPackages(path, text)) {
+      if (!(await isPeerOnly(dependency, read))) found.push(dependency);
+    }
+  }
+  return found;
+}
+
+/** A local checkout as `dependenciesIn` reads it: the lockfiles git tracks. */
+export function checkout(root) {
+  const tracked = execFileSync("/usr/bin/git", ["ls-files", "--", ":(glob)**/pnpm-lock.yaml", ":(glob)**/package-lock.json"], { cwd: root, encoding: "utf8" }); // absolute (Sonar S4036)
+  const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null);
+  return { paths: tracked.split("\n").filter((path) => path && existsSync(join(root, path))), read };
+}
+
+const registry = (name) => `https://registry.npmjs.org/${name.replaceAll("/", "%2F")}`;
+const patience = () => ({ signal: AbortSignal.timeout(30_000) });
+
+/** npm's `latest` of a package, or null when npm does not answer 200. This address is never cached, unlike the full document (5 minutes). */
+export async function npmLatest(name, get = fetch) {
+  const response = await get(`${registry(name)}/latest`, patience());
+  return response.ok ? (await response.json()).version : null;
+}
+
+/** When each version of a package was published, `{ version: ISO date }`, or null when npm does not answer 200. */
+export async function npmDates(name, get = fetch) {
+  const response = await get(registry(name), patience());
+  return response.ok ? ((await response.json()).time ?? null) : null;
+}
+
+/** `read(name)`, asked once per name: a run over every repository asks npm once per package. */
+export function onceByName(read) {
+  const answers = new Map();
+  return (name) => {
+    if (!answers.has(name)) answers.set(name, read(name));
+    return answers.get(name);
+  };
+}
+
+export const NPM = { latest: npmLatest, dates: npmDates };
+
+/** `{ name: what read(name) gives }`; a read that throws is null. */
+async function readAll(names, read) {
+  const one = async (name) => {
+    try {
+      return [name, await read(name)];
+    } catch {
+      return [name, null];
+    }
+  };
+  return Object.fromEntries(await Promise.all(names.map(one)));
+}
+
+const namesOf = (dependencies) => [...new Set(dependencies.map((d) => d.package))].sort(byCodePoint);
+
+/**
+ * The dependencies older than the highest of npm's latest and the version a release announces (`released`, `{ name: version }`), each with its
+ * `latest`; `unread`: the names npm did not answer for; `skipped`: those whose range or version is not a plain one. No date: the robot moves at once.
+ */
+export async function behindLatest(dependencies, released, readLatest = npmLatest) {
+  const counts = ({ range, have }) => MOVABLE_RANGE.test(range) && isPlainVersion(have);
+  const counted = dependencies.filter(counts);
+  const read = await readAll(namesOf(counted), readLatest);
+  const highest = (name) => [read[name], released[name]].filter(isPlainVersion).sort(compareVersions).at(-1);
+  const behind = counted.map((d) => ({ ...d, latest: highest(d.package) })).filter(({ have, latest }) => latest && compareVersions(have, latest) < 0);
+  return { behind, unread: Object.keys(read).filter((name) => !isPlainVersion(read[name])), skipped: dependencies.filter((d) => !counts(d)) };
+}
+
+/**
+ * What is late on npm: `{ late, unread, skipped }`. A late dependency has its `latest`, `since` (when the first version after its own came
+ * out, null when npm does not say), the whole `days` since then and `overdue`: the days of grace have passed.
+ */
+export async function lateDependencies(dependencies, { npm = NPM, now = Date.now() } = {}) {
+  const { behind, unread, skipped } = await behindLatest(dependencies, {}, npm.latest);
+  const dates = await readAll(namesOf(behind), npm.dates);
+  const late = behind.map((d) => ({ ...d, ...lateSince(d.have, { version: d.latest, times: dates[d.package] ?? {} }, now) }));
+  const undated = Object.keys(dates).filter((name) => dates[name] === null);
+  return { late, unread: [...unread, ...undated].sort(byCodePoint), skipped };
+}
+
+/** What the command prints for a checkout. */
+export async function report(root, options) {
+  return { graceDays: GRACE_DAYS, ...(await lateDependencies(await dependenciesIn(checkout(root)), options)) };
+}
+
+/** The exit code of « something is overdue »: not 1, which node gives for any crash. */
+export const OVERDUE = 10;
+
+/** `OVERDUE` when something is: a check needs no JSON. What npm did not answer for never fails it. */
+export const exitCodeOf = ({ late }) => (late.some(({ overdue }) => overdue) ? OVERDUE : 0);
+
+async function main([root = "."]) {
+  try {
+    const answer = await report(root);
+    console.log(JSON.stringify(answer, null, 2));
+    return exitCodeOf(answer);
+  } catch (error) {
+    console.error(error.message);
+    return 2;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(await main(process.argv.slice(2)));

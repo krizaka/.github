@@ -4,22 +4,29 @@
 //
 //   node scripts/krizaka-release.mjs consumers '<packages json>'        the repositories to tell (release-consumers.json)
 //   node scripts/krizaka-release.mjs dispatch  '<packages json>' [--dry-run]   send the event (needs GH_TOKEN)
-//   node scripts/krizaka-release.mjs bump '<packages json>' [--scope=wave|breaking] [--dry-run] [--no-wait]   edit the package.json files of this checkout
+//   node scripts/krizaka-release.mjs bump '<packages json>' [--scope=wave|breaking] [--with-latest] [--dry-run] [--no-wait]   edit the package.json files of this checkout
 //   node scripts/krizaka-release.mjs lock                                regenerate every lockfile of the manifests `bump` changed
 //   node scripts/krizaka-release.mjs postbump                            run the repo's root `krizaka:postbump` script, when it has one (krizaka-internal#3721)
-//   node scripts/krizaka-release.mjs check <clones folder>               release-consumers.json against the real dependencies
+//   node scripts/krizaka-release.mjs publish [--scope=wave|breaking]     push the leg's standing branch, open or update its one pull request, close the older ones
+//   node scripts/krizaka-release.mjs close [--scope=wave|breaking]       close the leg's pull requests: main already has every version
 //
 // `<packages json>` is `{ "@krizaka/ui": "3.74.0" }` or the `publishedPackages` of changesets (`[{ name, version }]`).
 // `--scope=wave` moves patches and minors; `--scope=breaking` moves a major or a 0.x minor, for its own pull request (krizaka-internal#3396).
+// `--with-latest` moves what is late, whatever the payload names (krizaka-internal#7905): what krizaka-late.mjs finds behind in the lockfiles
+// goes, in its folder, to the highest of the payload and npm's latest; the output `complete` says whether every latest was read. Without it,
+// only the payload moves.
+// `publish` and `close` read the workflow's environment: GITHUB_REPOSITORY, BASE, COMPLETE, and for `publish` TITLE and DETAILS.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { compareVersions } from "./conformance-versions.mjs";
 import { detectPackageManager } from "./detect-package-manager.mjs";
+import { behindLatest, checkout, dependenciesIn, MOVABLE_RANGE, npmLatest } from "./krizaka-late.mjs";
+import { closePullRequest, openPullRequests, publishPinPr } from "./propagate-pins.mjs";
 
 const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-const SIMPLE_RANGE = /^([\^~]?)(\d+)\.(\d+)\.(\d+)$/;
 /** The manifests `bump` changed, handed to `lock` (the runner's temp folder, never the checkout). */
 const CHANGED_FILE = join(process.env.RUNNER_TEMP ?? tmpdir(), "krizaka-bump-changed.json");
 export const CONSUMERS_FILE = new URL("../orchestration/release-consumers.json", import.meta.url);
@@ -50,13 +57,6 @@ function parts(version) {
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
-/** -1, 0 or 1. */
-export function compareVersions(a, b) {
-  const [pa, pb] = [parts(a), parts(b)];
-  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
-  return 0;
-}
-
 /** What a bump is: `major`, `minor` or `patch` (the digit that moved). */
 export function levelOf(from, to) {
   const [a, b] = [parts(from), parts(to)];
@@ -65,7 +65,7 @@ export function levelOf(from, to) {
 }
 
 /** Breaking: a new major, or a 0.x minor (semver's breaking digit below 1.0). It goes to its own pull request (krizaka-internal#3396). */
-function isBreaking(from, to) {
+export function isBreaking(from, to) {
   const [a, b] = [parts(from), parts(to)];
   return b[0] !== a[0] || (a[0] === 0 && b[1] !== a[1]);
 }
@@ -75,7 +75,7 @@ function isBreaking(from, to) {
  * @returns {{ range: string, level: string, breaking: boolean } | { skip: string }}
  */
 export function bumpRange(range, version) {
-  const match = SIMPLE_RANGE.exec(range);
+  const match = MOVABLE_RANGE.exec(range);
   if (!match) return { skip: `range ${range} is not plain` };
   const current = `${match[2]}.${match[3]}.${match[4]}`;
   if (compareVersions(version, current) <= 0) return { skip: "already at or above" };
@@ -144,12 +144,24 @@ const LOCK_COMMANDS = {
   npm: ["npm", ["install", "--package-lock-only", "--ignore-scripts"]],
 };
 
-/** Regenerates each lockfile with its own folder's manager; `run(command, args, cwd)` is injected. */
+/**
+ * Removes the lockfiles git does not know: the robot moves those a repository has, it never adds one. In a workspace with one lockfile per app
+ * (`sharedWorkspaceLockfile: false`) pnpm also writes an empty one at the root. Its `recursive-install=false` is no way out: a shared lockfile
+ * then misses the change of a package below it (krizaka-internal#8197).
+ */
+function removeNewLockfiles(root) {
+  const lockfiles = [":(top,glob)**/pnpm-lock.yaml", ":(top,glob)**/package-lock.json"];
+  const found = execFileSync(GIT, ["ls-files", "--others", "--exclude-standard", "--", ...lockfiles], { cwd: root, encoding: "utf8" });
+  for (const path of found.split("\n").filter(Boolean)) rmSync(join(root, path));
+}
+
+/** Regenerates each lockfile with its own folder's manager, and adds none; `run(command, args, cwd)` is injected. */
 export function regenerateLockfiles(root, targets, run = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: "inherit" })) {
   for (const { dir, manager } of targets) {
     const [command, args] = LOCK_COMMANDS[manager];
     run(command, args, join(root, dir));
   }
+  if (targets.length > 0) removeNewLockfiles(root);
 }
 
 const POSTBUMP_SCRIPT = "krizaka:postbump";
@@ -196,41 +208,16 @@ function manifestPaths(root) {
   return files.split("\n").filter(Boolean);
 }
 
-/** The `@krizaka/*` names a checkout depends on (own workspace packages excluded). */
-export function readDependencies(root) {
-  const manifests = manifestPaths(root).map((p) => JSON.parse(readFileSync(join(root, p), "utf8")));
-  const own = workspaceNames(manifests);
-  const names = new Set();
-  for (const m of manifests) for (const f of DEP_FIELDS) for (const n of Object.keys(m[f] ?? {})) if (n.startsWith("@krizaka/") && !own.has(n)) names.add(n);
-  return [...names].sort(byName);
-}
-
-/** Drift between release-consumers.json and the clones of a folder: `[ "repo: +added -removed" ]`. */
-export function driftOf(consumers, clones) {
-  const drift = [];
-  for (const [repo, listed] of Object.entries(consumers)) {
-    const dir = join(clones, repo);
-    if (!existsSync(dir)) continue;
-    const real = readDependencies(dir);
-    const added = real.filter((n) => !listed.includes(n));
-    const removed = listed.filter((n) => !real.includes(n));
-    const changes = added.map((n) => "+" + n).concat(removed.map((n) => "-" + n));
-    if (changes.length > 0) drift.push(repo + ": " + changes.join(" "));
-  }
-  return drift;
-}
-
-/** The site repositories (orchestration/sites.json) that release-consumers.json does not list: no release would ever reach them. */
-export function missingSites(consumers, sites) {
-  return sites.filter((repo) => !(repo in consumers)).map((repo) => `${repo}: a site with no entry in release-consumers.json`);
-}
-
-/** Edits this checkout's manifests (`scope`: `wave`, `breaking` or `all`); returns the plans and the paths of the changed manifests. */
-export function bumpCheckout(root, packages, dryRun, scope = "all") {
+/**
+ * Edits this checkout's manifests (`scope`: `wave`, `breaking` or `all`); returns the plans and the paths of the changed manifests. `packages` goes
+ * to every manifest but the workspace's own names; with `late`, each manifest moves exactly what is late in its folder (krizaka-late.mjs).
+ */
+export function bumpCheckout(root, packages, dryRun, scope = "all", late = null) {
   const paths = manifestPaths(root);
   const texts = paths.map((p) => readFileSync(join(root, p), "utf8"));
-  const own = workspaceNames(texts.map((t) => JSON.parse(t)));
-  const plans = texts.map((t) => planManifest(JSON.parse(t), packages, own, scope));
+  const own = late ? new Set() : workspaceNames(texts.map((t) => JSON.parse(t)));
+  const movesOf = (path) => (late ? Object.fromEntries(late.filter((d) => d.folder === dirname(path)).map((d) => [d.package, d.latest])) : packages);
+  const plans = texts.map((t, i) => planManifest(JSON.parse(t), movesOf(paths[i]), own, scope));
   const changed = paths.filter((_, i) => plans[i].length > 0);
   if (!dryRun) {
     plans.forEach((plan, i) => {
@@ -250,21 +237,185 @@ function dispatchAll(consumers, packages, dryRun) {
   return 0;
 }
 
-async function bumpCommand(packages, flags, dryRun) {
-  const missing = flags.includes("--no-wait") ? [] : await waitForPublished(packages, { fetchVersion: npmServes });
+/** The `bump` command: edits the manifests of `root`, writes what moved to `output`. The registry reads are injected. */
+export async function bumpCommand(packages, flags, { root = process.cwd(), output = process.env.GITHUB_OUTPUT, changedFile = CHANGED_FILE, fetchVersion = npmServes, readLatest = npmLatest } = {}) {
+  const dryRun = flags.includes("--dry-run");
+  const missing = flags.includes("--no-wait") ? [] : await waitForPublished(packages, { fetchVersion });
   if (missing.length > 0) {
     console.error(`npm does not serve ${missing.join(", ")} yet`);
     return 1;
   }
-  const scope = flags.find((f) => f.startsWith("--scope="))?.slice("--scope=".length) ?? "wave";
-  const { plans, paths } = bumpCheckout(process.cwd(), packages, dryRun, scope);
+  const scope = scopeOf(flags);
+  const withLatest = flags.includes("--with-latest");
+  const { behind, unread } = withLatest ? await behindLatest(await dependenciesIn(checkout(root)), packages, readLatest) : { behind: null, unread: [] };
+  if (unread.length > 0) console.error(`npm's latest was not read for ${unread.join(", ")}`);
+  const { plans, paths } = bumpCheckout(root, packages, dryRun, scope, behind);
   const summary = summarise(packages, plans, scope);
   console.log(JSON.stringify(summary));
-  if (!dryRun) writeFileSync(CHANGED_FILE, JSON.stringify(paths));
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `changed=${summary.changed}\nmajor=${summary.major}\ntitle=${summary.title}\ndetails=${summary.details}\n`);
+  if (!dryRun) writeFileSync(changedFile, JSON.stringify(paths));
+  if (output) {
+    appendFileSync(output, `changed=${summary.changed}\nmajor=${summary.major}\ntitle=${summary.title}\ndetails=${summary.details}\n`);
+    if (withLatest) appendFileSync(output, `complete=${unread.length === 0}\n`);
   }
   return 0;
+}
+
+/** The leg a command works on (`--scope=wave|breaking`), the wave by default. */
+function scopeOf(flags) {
+  return flags.find((f) => f.startsWith("--scope="))?.slice("--scope=".length) ?? "wave";
+}
+
+/** One standing branch per leg (krizaka-internal#5050), and the hash-named ones the older workflow file opened, which it supersedes. */
+const LEGS = {
+  wave: { branch: "deps/krizaka", hashed: /^deps\/krizaka-[0-9a-f]{8}$/ },
+  breaking: { branch: "deps/krizaka-breaking", hashed: /^deps\/krizaka-breaking-[0-9a-f]{8}$/ },
+};
+const PROGRAMS = { git: GIT, gh: GH };
+const runProgram = (command, args) => execFileSync(PROGRAMS[command], args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+
+function legOf(scope) {
+  if (!Object.hasOwn(LEGS, scope)) throw new Error(`unknown leg ${scope}: --scope=wave or --scope=breaking`);
+  return LEGS[scope];
+}
+
+const BUMP_TITLE = /^chore\(deps\): (?:breaking )?(@krizaka\/.+)$/;
+const MOVE = /^@krizaka\/[a-z0-9-]+ \d+\.\d+\.\d+$/;
+
+/** What the whole message of a bump commit moves, `[[name, version]]`; nothing when it is not exactly what `summarise` writes. */
+function movedBy(message) {
+  const moves = BUMP_TITLE.exec(message.trim())?.[1].split(", ") ?? [];
+  return moves.every((move) => MOVE.test(move)) ? moves.map((move) => move.split(" ")) : [];
+}
+
+/** Is the commit one a rebuild loses nothing of? A merge made by GitHub (« Update branch »), or a bump of the robot never amended since. When in doubt, no. */
+function isRebuilt({ parents, message, authored, committed, by, verified }) {
+  if (parents > 1) return by === "web-flow" && verified;
+  return authored === committed && movedBy(message).length > 0;
+}
+
+/** What the branch at `sha` holds over the default branch: `work`, a commit that a rebuild would lose (isRebuilt), and what its bumps move. */
+function contentOf({ repo, base, sha, run }) {
+  const jq = ".commits[]|{parents:(.parents|length),message:.commit.message,authored:.commit.author.date,committed:.commit.committer.date,by:.committer.login,verified:.commit.verification.verified}";
+  const lines = run("gh", ["api", "--paginate", `repos/krizaka/${repo}/compare/${base}...${sha}?per_page=100`, "--jq", jq]);
+  const commits = lines.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  return { work: !commits.every(isRebuilt), moves: commits.flatMap(({ message }) => movedBy(message)) };
+}
+
+/** The repository's own open pull requests: anyone can name a branch `deps/krizaka` in a fork. */
+function ownPullRequests({ repo, run }) {
+  return openPullRequests({ repo, run }).filter((pr) => pr.from === `krizaka/${repo}`);
+}
+
+/** The open bump pull requests of a repository, of the standing branches and of the older ones: `[{ number, url, scope, created, work, moves }]`. */
+export function bumpPullRequests({ repo, base, run = runProgram }) {
+  return ownPullRequests({ repo, run }).flatMap(({ number, url, head, sha, created }) => {
+    const scope = Object.keys(LEGS).find((leg) => LEGS[leg].branch === head || LEGS[leg].hashed.test(head));
+    if (!scope) return [];
+    const { work, moves } = contentOf({ repo, base, sha, run });
+    return [{ number, url, scope, created, work, moves: Object.fromEntries(moves) }];
+  });
+}
+
+/** The bump branches of the remote: `{ branch: sha }`. */
+function remoteBranches(run) {
+  const lines = run("git", ["ls-remote", "origin", `refs/heads/${LEGS.wave.branch}*`]);
+  return Object.fromEntries(lines.split("\n").filter(Boolean).map((line) => line.split("\t")).map(([sha, ref]) => [ref.replace("refs/heads/", ""), sha]));
+}
+
+/**
+ * Why the standing pull request must stay as it is, or null when a rebuild from the default branch loses nothing of it: no work, no
+ * version lower than the one it carries, and no move missing unless npm was read whole (main then has it).
+ */
+function standingKept({ held, title, complete }) {
+  if (held.work) return "it holds work that a rebuild would lose";
+  const next = new Map(movedBy(title));
+  const loses = ([name, version]) => (next.has(name) ? compareVersions(next.get(name), version) < 0 : !complete);
+  const lost = held.moves.filter(loses).map((move) => move.join(" "));
+  if (lost.length === 0) return null;
+  const why = complete ? "" : " (npm's latest was not read)";
+  return `a rebuild would lose ${lost.join(", ")}${why}`;
+}
+
+/** Keeps the work of a branch that no open pull request uses any more under a name of its own, so the branch can be used again. */
+function setWorkAside({ repo, branch, tip, remote, run, log }) {
+  const kept = `${branch}-kept-${tip.slice(0, 8)}`;
+  if (!(kept in remote)) run("gh", ["api", "-X", "POST", `repos/krizaka/${repo}/git/refs`, "-f", `ref=refs/heads/${kept}`, "-f", `sha=${tip}`]);
+  log(`::notice::${branch} held work and no open pull request: its commits are on ${kept}`);
+}
+
+/** Commits the bump on the leg's branch and replaces the remote one, only while it still is at `tip` (empty: no such branch). */
+function pushBranch({ branch, title, tip, run }) {
+  run("git", ["switch", "-C", branch]);
+  run("git", ["add", "-A", "--", ":!.krizaka-org"]);
+  run("git", ["commit", "-m", title]);
+  run("git", ["push", `--force-with-lease=${branch}:${tip}`, "origin", branch]);
+}
+
+const TITLE_LIMIT = 256; // GitHub refuses a longer title
+
+/** The title of the pull request: the bump's, its last moves counted instead of named when it is too long. */
+function pullRequestTitle(title) {
+  if (title.length <= TITLE_LIMIT) return title;
+  const moves = title.split(", ");
+  const cut = (kept) => `${moves.slice(0, kept).join(", ")}, and ${moves.length - kept} more`;
+  let kept = moves.length - 1;
+  while (cut(kept).length > TITLE_LIMIT) kept -= 1;
+  return cut(kept);
+}
+
+/** The wave arms auto-merge (CI decides); a breaking release is labelled and waits for its migration. */
+const FINISH = {
+  wave: ({ url, run }) => run("gh", ["pr", "merge", url, "--auto", "--squash"]),
+  breaking: ({ repo, url, run }) => {
+    run("gh", ["label", "create", "breaking", "-R", `krizaka/${repo}`, "--force", "--description", "A major or a 0.x release: migrate before merging", "--color", "B60205"]);
+    run("gh", ["pr", "edit", url, "--add-label", "breaking"]);
+  },
+};
+
+const BODY = {
+  wave: (details) => `The @krizaka packages behind npm (patches and minors), after a release (krizaka/.github#388). It moves: ${details}. CI decides; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
+  breaking: (details) => `The breaking @krizaka releases (a major, or a 0.x minor) this repository has not taken (krizaka/.github#388). It moves: ${details}. Not auto-merged: migrate what breaks, then merge. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
+};
+
+/**
+ * Pushes the bump of this checkout on the leg's standing branch and opens its pull request, or updates the open one in place, then
+ * closes the older hash-named ones. A standing pull request that would lose something is left as it is, with a notice.
+ */
+export function publishLeg({ repo, scope, title, details, base, complete, run = runProgram, log = console.log }) {
+  const { branch, hashed } = legOf(scope);
+  const open = ownPullRequests({ repo, run });
+  const standing = open.find((pr) => pr.head === branch);
+  const remote = remoteBranches(run);
+  const tip = remote[branch] ?? "";
+  const held = tip ? contentOf({ repo, base, sha: tip, run }) : { work: false, moves: [] };
+  const kept = standing && standingKept({ held, title, complete });
+  if (kept) {
+    log(`::notice::#${standing.number} (${branch}) is left as it is: ${kept}. Held back: ${details}`);
+    return;
+  }
+  if (held.work) setWorkAside({ repo, branch, tip, remote, run, log });
+  pushBranch({ branch, title, tip, run });
+  const url = publishPinPr({
+    repo, branch, title: pullRequestTitle(title), body: BODY[scope](details), run, open, log,
+    older: (pr) => complete && hashed.test(pr.head),
+    deleteBranch: (pr) => !contentOf({ repo, base, sha: pr.sha, run }).work,
+  });
+  FINISH[scope]({ repo, url, run });
+  log(url);
+}
+
+/** Closes the leg's pull requests: main has every version. A branch that holds work stays. Nothing on an incomplete read of npm. */
+export function closeLeg({ repo, scope, base, complete, run = runProgram, log = console.log }) {
+  const { branch, hashed } = legOf(scope);
+  if (!complete) {
+    log(`${branch}: npm's latest was not read for every package, nothing closed`);
+    return;
+  }
+  const comment = "main already has these versions: nothing left to bump (krizaka-internal#3396).";
+  for (const pr of ownPullRequests({ repo, run }).filter(({ head }) => head === branch || hashed.test(head))) {
+    closePullRequest({ repo, pr, comment, deleteBranch: !contentOf({ repo, base, sha: pr.sha, run }).work, run, log });
+    log(`${branch}: #${pr.number} is now closed`);
+  }
 }
 
 /** Regenerates the lockfiles of the manifests the last `bump` changed. */
@@ -279,15 +430,19 @@ function postbumpCommand() {
   return 0;
 }
 
-async function main([command, argument, ...flags]) {
+/** The leg `publish` and `close` work on, from their flags and the workflow's environment. */
+function legFrom(flags, env = process.env) {
+  return { repo: env.GITHUB_REPOSITORY.split("/")[1], scope: scopeOf(flags), title: env.TITLE, details: env.DETAILS, base: env.BASE, complete: env.COMPLETE === "true" };
+}
+
+async function main([command, ...rest]) {
+  if (command === "publish" || command === "close") {
+    (command === "publish" ? publishLeg : closeLeg)(legFrom(rest));
+    return 0;
+  }
+  const [argument, ...flags] = rest;
   const consumers = JSON.parse(readFileSync(CONSUMERS_FILE, "utf8")).repos;
   const dryRun = flags.includes("--dry-run");
-  if (command === "check") {
-    const sites = JSON.parse(readFileSync(new URL("../orchestration/sites.json", import.meta.url), "utf8")).repos;
-    const drift = [...missingSites(consumers, sites), ...driftOf(consumers, argument)];
-    drift.forEach((line) => console.error(line));
-    return drift.length > 0 ? 1 : 0;
-  }
   // An empty argument is « nothing published » (the publisher passes PACKAGES="" then): nobody to tell, not an error.
   const packages = normalisePackages(JSON.parse(argument?.trim() || "{}"));
   if (command === "consumers") {
@@ -295,10 +450,10 @@ async function main([command, argument, ...flags]) {
     return 0;
   }
   if (command === "dispatch") return dispatchAll(consumers, packages, dryRun);
-  if (command === "bump") return bumpCommand(packages, flags, dryRun);
+  if (command === "bump") return bumpCommand(packages, flags);
   if (command === "lock") return lockCommand();
   if (command === "postbump") return postbumpCommand();
-  console.error("Usage: krizaka-release.mjs <consumers|dispatch|bump|lock|postbump|check> …");
+  console.error("Usage: krizaka-release.mjs <consumers|dispatch|bump|lock|postbump|publish|close> …");
   return 2;
 }
 
