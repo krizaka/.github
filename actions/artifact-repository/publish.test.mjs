@@ -1,12 +1,13 @@
 // The upload of a release to our artifact repository (krizaka-internal#3345, #8329): the order of the writes, and each refusal
 // before the first of them. The store and the download are in memory; the signatures are made by gpg with a throwaway key.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { after, before } from "node:test";
+import { fileURLToPath } from "node:url";
 import { mergedMetadata, publishedVersions } from "./metadata.mjs";
 import { awsStore, targetOf } from "./object-store.mjs";
 import { anonymousDownload, publish } from "./publish.mjs";
@@ -341,6 +342,17 @@ test("the store uploads with public read, and a key is never an argument", async
   assert.equal(args[args.indexOf("--endpoint-url") + 1], "https://region.example.com");
   assert.equal(env.AWS_ACCESS_KEY_ID, "id-of-the-test");
   assert.ok(!args.some((arg) => arg.includes("of-the-test")));
+});
+
+test("a missing publish key says where it lives and what to do next (krizaka-internal#8429)", () => {
+  const run = (env) => spawnSync(process.execPath, [fileURLToPath(new URL("./publish.mjs", import.meta.url))], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  const set = { ARTIFACT_REPOSITORY_URL: "https://example.test/maven/", RELEASE_STAGE: "stage", RELEASE_VERSION: "1.2.3" };
+  const noKey = run(set);
+  assert.equal(noKey.status, 1);
+  assert.match(noKey.stderr, /not set: ARTIFACT_REPOSITORY_ACCESS_KEY_ID, ARTIFACT_REPOSITORY_SECRET_ACCESS_KEY\./);
+  assert.match(noKey.stderr, /environment « release » of the repository that publishes.*maven-key-to-java\.yml of krizaka-infra.*« Re-run failed jobs »/);
+  const noStage = run({ ...set, RELEASE_STAGE: "", ARTIFACT_REPOSITORY_ACCESS_KEY_ID: "x", ARTIFACT_REPOSITORY_SECRET_ACCESS_KEY: "x" });
+  assert.match(noStage.stderr, /not set: RELEASE_STAGE$/m);
 });
 
 test("the release key of the action is the one that signed our releases on Maven Central", () => {

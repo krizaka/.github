@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Publishes the release Maven staged in a local folder to our artifact repository (krizaka-internal#3345, ADR JAVA-003).
+// Publishes the release Maven staged in a local folder to our artifact repository (krizaka-internal#3345, ADR JAVA-004).
 // Called by action.yml. In this order, each step stopping the next:
 //   1. every staged file is of com.krizaka, of this version (its POM says it too), and signed by the release key;
 //   2. no module has this version in the repository: a version is never written over, a fix is a new version;
@@ -117,9 +117,13 @@ export async function anonymousDownload(url, { get = fetch, pause = sleep } = {}
   }
 }
 
+const KEY_HELP =
+  "The publish key lives in the environment « release » of the repository that publishes: run maven-key-to-java.yml of krizaka-infra, then « Re-run failed jobs ».";
+
 async function main(env) {
   const names = ["ARTIFACT_REPOSITORY_URL", "ARTIFACT_REPOSITORY_ACCESS_KEY_ID", "ARTIFACT_REPOSITORY_SECRET_ACCESS_KEY", "RELEASE_STAGE", "RELEASE_VERSION"];
   const missing = names.filter((name) => !env[name]);
+  if (missing.some((name) => name.includes("_KEY"))) throw new Error(`not set: ${missing.join(", ")}. ${KEY_HELP}`);
   if (missing.length > 0) throw new Error(`not set: ${missing.join(", ")}`);
   const base = env.ARTIFACT_REPOSITORY_URL.replace(/\/?$/, "/");
   await publish({

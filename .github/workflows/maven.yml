@@ -8,21 +8,16 @@
 #       with:
 #         upstreams: "krizaka-java"   # repositories built first, in order
 #         rewrite: true               # OpenRewrite dry run must find nothing to change
-#         registry: none              # the default; `artifact-repository` or `central` where a release is published
-#       secrets: { SONAR_TOKEN: "${{ secrets.SONAR_TOKEN }}" }   # by name; the Central and signing secrets too with `registry: central`
+#         registry: none              # the default; `artifact-repository` where a release is published
+#       secrets: { SONAR_TOKEN: "${{ secrets.SONAR_TOKEN }}" }   # by name; the signing and publish secrets too with `artifact-repository`
 #
 # verify — on every push and pull request: the upstream Krizaka repositories are built from their
 #   default branch, then this one is verified with the `release` profile and no signature: tests,
-#   integration tests, formatting, AND the sources and javadoc jars Central requires. A javadoc
+#   integration tests, formatting, AND the sources and javadoc jars of a release. A javadoc
 #   error is found the day it is written, not on release day.
 #
-# release — on a v* tag only, and only with `registry: central` (the default `none` builds, verifies and deploys nothing,
-#   and the step summary says so; krizaka-internal#3554). The version is taken from the tag (v0.1.0 → 0.1.0) for this
-#   repository and for its Krizaka parent. Every artifact is signed (OpenPGP, Bouncy Castle — no gpg
-#   binary) and uploaded to the Central Portal. The parent POM keeps autoPublish=false, so the
-#   deployment is validated and then WAITS in central.sonatype.com for a human to press Publish: a
-#   release on Central can never be deleted. Central validates a POM against its parent ON CENTRAL:
-#   tag krizaka-java first and publish it before tagging the repositories that inherit krizaka-parent.
+# No release goes to Maven Central (ADR JAVA-004), and a v* tag run with `registry: none`, the default, deploys nothing: the step
+#   summary says so (krizaka-internal#3554).
 #
 # artifact repository — with `registry: artifact-repository` and `release-tag: v1.2.3`, called from the caller's release run on
 #   main (krizaka-internal#3345, #8322). The tag's commit must be on main: anyone who may push can push a tag. It is verified,
@@ -32,7 +27,6 @@
 #   environment's value wins over the empty one it passes.
 #
 # Organisation secrets it reads (never stored in a repository):
-#   MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD   Central Portal user token (server id `central`)
 #   MAVEN_GPG_KEY                                     ASCII-armoured private signing key
 #   MAVEN_GPG_PASSPHRASE                              its passphrase
 # Secrets of the caller's environment `release`:
@@ -100,7 +94,7 @@ on:
         type: string
 
       registry:
-        description: "Where a v* tag publishes: none (the default: build and verify, deploy nothing), artifact-repository (our own Maven repository, for the `release-tag` given) or central (Maven Central, ADR-021, only when the caller asks for it explicitly). Passing 'github' is an error (GitHub Packages removed, see krizaka-internal#2701)."
+        description: "Where a v* tag publishes: none (the default: build and verify, deploy nothing) or artifact-repository (our own Maven repository, for the `release-tag` given). Passing 'central' (ADR JAVA-004) or 'github' (krizaka-internal#2701) is an error."
         required: false
         default: "none"
         type: string
@@ -118,12 +112,6 @@ on:
     secrets:
       SONAR_TOKEN:
         description: "SonarCloud token (the org secret). Required when `sonar` is true; never printed."
-        required: false
-      MAVEN_CENTRAL_USERNAME:
-        description: "Central Portal user token (release only)."
-        required: false
-      MAVEN_CENTRAL_PASSWORD:
-        description: "Central Portal user token password (release only)."
         required: false
       MAVEN_GPG_KEY:
         description: "ASCII-armoured signing key (release only)."
@@ -144,7 +132,6 @@ on:
 
 # A reusable workflow: callers set the grant. The workflow level grants nothing (OpenSSF Scorecard Token-Permissions,
 # krizaka-internal#4204); every job states its own (`contents: read`, or `{}` for registry and gate), so this caps no job.
-# release-central uses the maven-central environment.
 permissions: {}
 
 jobs:
@@ -186,24 +173,20 @@ jobs:
         id: registry
         env:
           REGISTRY: ${{ inputs.registry }}
-          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           # registry-parse:begin
           registry="$(printf '%s' "$REGISTRY" | tr ',' ' ' | xargs)"
-          central=false
           artifact_repository=false
-          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default), artifact-repository or central"; exit 1; }
+          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default) or artifact-repository"; exit 1; }
           for name in $registry; do
             case "$name" in
-              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none', 'artifact-repository' or 'central'"; exit 1 ;;
+              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none' or 'artifact-repository'"; exit 1 ;;
               none) [ "$registry" = none ] || { echo "::error::registry none cannot be combined with another registry: $registry"; exit 1; } ;;
-              central) central=true ;;
+              central) echo "::error::registry 'central' is no longer supported (no release goes to Maven Central, ADR JAVA-004): use 'none' or 'artifact-repository'"; exit 1 ;;
               artifact-repository) [ "$registry" = artifact-repository ] || { echo "::error::registry artifact-repository cannot be combined with another registry: $registry"; exit 1; }; artifact_repository=true ;;
-              *) echo "::error::unknown registry: $name (known: none, artifact-repository, central)"; exit 1 ;;
+              *) echo "::error::unknown registry: $name (known: none, artifact-repository)"; exit 1 ;;
             esac
           done
-          [ "$central" = false ] || [ -z "$RELEASE_TAG" ] || { echo "::error::registry central publishes from a v* tag run, never a release-tag: it would upload nothing"; exit 1; }
-          echo "central=$central" >> "$GITHUB_OUTPUT"
           echo "artifact-repository=$artifact_repository" >> "$GITHUB_OUTPUT"
                     # registry-parse:end
 
@@ -484,35 +467,29 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     outputs:
-      central: ${{ steps.parse.outputs.central }}
       artifact-repository: ${{ steps.parse.outputs.artifact-repository }}
     steps:
       - id: parse
         env:
           REGISTRY: ${{ inputs.registry }}
-          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           # registry-parse:copy-begin
           registry="$(printf '%s' "$REGISTRY" | tr ',' ' ' | xargs)"
-          central=false
           artifact_repository=false
-          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default), artifact-repository or central"; exit 1; }
+          [ -n "$registry" ] || { echo "::error::registry is empty: use none (the default) or artifact-repository"; exit 1; }
           for name in $registry; do
             case "$name" in
-              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none', 'artifact-repository' or 'central'"; exit 1 ;;
+              github) echo "::error::registry 'github' is no longer supported (GitHub Packages removed, krizaka-internal#2701): use 'none' or 'artifact-repository'"; exit 1 ;;
               none) [ "$registry" = none ] || { echo "::error::registry none cannot be combined with another registry: $registry"; exit 1; } ;;
-              central) central=true ;;
+              central) echo "::error::registry 'central' is no longer supported (no release goes to Maven Central, ADR JAVA-004): use 'none' or 'artifact-repository'"; exit 1 ;;
               artifact-repository) [ "$registry" = artifact-repository ] || { echo "::error::registry artifact-repository cannot be combined with another registry: $registry"; exit 1; }; artifact_repository=true ;;
-              *) echo "::error::unknown registry: $name (known: none, artifact-repository, central)"; exit 1 ;;
+              *) echo "::error::unknown registry: $name (known: none, artifact-repository)"; exit 1 ;;
             esac
           done
-          [ "$central" = false ] || [ -z "$RELEASE_TAG" ] || { echo "::error::registry central publishes from a v* tag run, never a release-tag: it would upload nothing"; exit 1; }
-          echo "central=$central" >> "$GITHUB_OUTPUT"
           echo "artifact-repository=$artifact_repository" >> "$GITHUB_OUTPUT"
                     # registry-parse:copy-end
       - name: Say where the release goes
         env:
-          CENTRAL: ${{ steps.parse.outputs.central }}
           ARTIFACT_REPOSITORY: ${{ steps.parse.outputs.artifact-repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
           TAG: ${{ inputs.release-tag || github.ref_name }}
@@ -520,58 +497,11 @@ jobs:
           if [ "$ARTIFACT_REPOSITORY" = true ] && [ -z "$RELEASE_TAG" ]; then
             echo "::error::registry artifact-repository publishes the tag given as release-tag, from the release run on main; this run has none"; exit 1
           fi
-          if [ "$CENTRAL" = true ]; then
-            echo "### Release $TAG: registry central, the artifacts are signed and uploaded to the Central Portal." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$ARTIFACT_REPOSITORY" = true ]; then
+          if [ "$ARTIFACT_REPOSITORY" = true ]; then
             echo "### Release $TAG: registry artifact-repository, the artifacts are signed and published to our own Maven repository." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Release $TAG: registry none, built and verified, this run deploys nothing (not published: no registry, krizaka-internal#3345)." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-  release-central:
-    name: Sign and upload to Maven Central
-    needs: registry
-    permissions:
-      contents: read
-    if: needs.registry.outputs.central == 'true' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment: maven-central
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: ${{ inputs.java-version }}
-          cache: maven
-          server-id: central
-          server-username: MAVEN_CENTRAL_USERNAME
-          server-password: MAVEN_CENTRAL_PASSWORD
-
-      - name: Version from the tag
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          snapshot="$(./mvnw -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)"
-          # Every Krizaka JVM artifact is released at one version (krizaka-bom): the repository's own
-          # modules and the krizaka-parent it inherits all carry the same SNAPSHOT, so one literal
-          # substitution sets both. versions:set cannot: krizaka-java's root inherits its version
-          # from one of its own modules and the plugin refuses it.
-          find . -name pom.xml -not -path '*/target/*' -exec \
-            sed -i "s|<version>${snapshot}</version>|<version>${version}</version>|g" {} +
-          if grep -rq --include=pom.xml -e '-SNAPSHOT</version>' .; then
-            echo "::error::a SNAPSHOT version is left after setting ${version}"; exit 1
-          fi
-
-      - name: Sign and upload
-        env:
-          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: ./mvnw -B -ntp deploy -Prelease,registry-central -DskipTests -DskipITs
 
   sign-release:
     name: Build and sign the release
