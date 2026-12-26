@@ -72,12 +72,17 @@ test("central with a release tag is refused: that job runs on a tag, so nothing 
   assert.equal(workflow.split("RELEASE_TAG: ${{ inputs.release-tag }}\n        run: |\n          # registry-parse:").length, 3, "both parsers read the tag");
 });
 
-test("the published stage is the very artifact that was signed, by its id: a job that takes its name changes nothing", () => {
+test("the published stage is the very artifact that was signed, by its id: when a job replaces it, the publication fails", () => {
   assert.match(job("sign-release"), /\n {6}stage: \$\{\{ steps\.stage\.outputs\.artifact-id \}\}\n/);
   assert.match(job("sign-release"), /- id: stage\n {8}uses: actions\/upload-artifact@/);
   const download = job("publish-release").split("actions/download-artifact@")[1].split("- name:")[0];
   assert.match(download, /artifact-ids: \$\{\{ needs\.sign-release\.outputs\.stage \}\}/);
   assert.doesNotMatch(download, /\n {10}(name|pattern):/);
+});
+
+test("the upload action is the corrected one: an older version published late is not announced as the latest (krizaka-internal#8387)", () => {
+  // c1b8c93 is the action as #1047 merged it, before that correction. A pin moves forward only.
+  assert.doesNotMatch(job("publish-release"), /artifact-repository@c1b8c93/);
 });
 
 test("the commit that is signed is the one that was verified, checked out by its own id", () => {
