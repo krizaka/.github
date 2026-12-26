@@ -48,8 +48,8 @@ repository; by hand, `node scripts/pin-supply-chain.mjs --refresh` does it in on
   (parsers, the pack catalogue), and Scorecard only recognises OSS-Fuzz, ClusterFuzzLite, Go native fuzzing, fast-check and similar.
 - **Signed-Releases** and **Packaging** (-1 = not applicable) appear when a repository publishes releases / packages through a workflow Scorecard
   recognises. npm: see below. Maven: `maven.yml` can sign every artifact with OpenPGP and publish it to our own repository, refusing an unsigned file
-  and a version already there (`actions/artifact-repository`); it does so once a repository asks for it (`registry: artifact-repository`),
-  and none does yet. No release goes to Maven Central for now (ADR JAVA-003).
+  and a version already there (`actions/artifact-repository`); it does so for a repository that asks for it (`registry: artifact-repository`):
+  krizaka-java. No release goes to Maven Central (ADR JAVA-004).
 
 ## npm provenance and trusted publishing (steps for Oussama)
 
