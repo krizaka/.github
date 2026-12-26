@@ -372,12 +372,35 @@ function setWorkAside({ repo, branch, tip, remote, run, log }) {
   log(`::notice::${branch} held work and no open pull request: its commits are on ${kept}`);
 }
 
-/** Commits the bump on the leg's branch and replaces the remote one, only while it still is at `tip` (empty: no such branch). */
-function pushBranch({ branch, title, body, tip, run }) {
+/** Commits the bump on the leg's branch, here only. */
+function commitBump({ branch, title, body, run }) {
   run("git", ["switch", "-C", branch]);
   run("git", ["add", "-A", "--", ":!.krizaka-org"]);
   run("git", ["commit", "-m", title, "-m", body]);
-  run("git", ["push", `--force-with-lease=${branch}:${tip}`, "origin", branch]);
+}
+
+/** Does the remote branch, at `tip`, already hold the commit made here: the same tree on the same parent? A push would only lose its checks and its review. */
+function alreadyThere({ repo, tip, run }) {
+  if (!tip) return false;
+  const there = run("gh", ["api", `repos/krizaka/${repo}/commits/${tip}`, "--jq", '.commit.tree.sha,([.parents[].sha]|join(" "))']);
+  return there === run("git", ["rev-parse", "HEAD^{tree}", "HEAD^"]);
+}
+
+const IN_QUEUE = "query($repo:String!,$number:Int!){repository(owner:\"krizaka\",name:$repo){pullRequest(number:$number){isInMergeQueue}}}";
+
+/**
+ * Replaces the remote branch, only while it still is at `tip` (empty: no such branch). False when its pull request is in the merge queue, where GitHub
+ * refuses every push: it is about to land. Any other refusal is an error.
+ */
+function replaceBranch({ repo, branch, tip, standing, run }) {
+  try {
+    run("git", ["push", `--force-with-lease=${branch}:${tip}`, "origin", branch]);
+    return true;
+  } catch (error) {
+    const queued = standing && run("gh", ["api", "graphql", "-f", `query=${IN_QUEUE}`, "-f", `repo=${repo}`, "-F", `number=${standing.number}`, "--jq", ".data.repository.pullRequest.isInMergeQueue"]);
+    if (queued === "true") return false;
+    throw error;
+  }
 }
 
 const TITLE_LIMIT = 256; // GitHub refuses a longer title
@@ -408,7 +431,8 @@ const BODY = {
 
 /**
  * Pushes the bump of this checkout on the leg's standing branch and opens its pull request, or updates the open one in place, then
- * closes the older hash-named ones. A standing pull request that would lose something is left as it is, with a notice.
+ * closes the older hash-named ones. A standing pull request that would lose something, that has nothing to change (krizaka-internal#8472) or that is
+ * in the merge queue keeps its commit, with a notice.
  */
 export function publishLeg({ repo, scope, title, details, base, complete, run = runProgram, log = console.log }) {
   const { branch, hashed } = legOf(scope);
@@ -424,7 +448,17 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
     return;
   }
   if (held.work) setWorkAside({ repo, branch, tip, remote, run, log });
-  pushBranch({ branch, title, body: lines.join("\n"), tip, run });
+  commitBump({ branch, title, body: lines.join("\n"), run });
+  const same = alreadyThere({ repo, tip, run });
+  if (same && standing?.title === pullRequestTitle(title)) {
+    log(`::notice::#${standing.number} (${branch}) keeps its commit: this release changes nothing in it`);
+    FINISH[scope]({ repo, url: standing.url, run }); // a run that stopped after its push is finished by this one
+    return;
+  }
+  if (!same && !replaceBranch({ repo, branch, tip, standing, run })) {
+    log(`::notice::#${standing.number} (${branch}) is in the merge queue: it is left to land, the next run sees main with it. Held back: ${details}`);
+    return;
+  }
   const url = publishPinPr({
     repo, branch, title: pullRequestTitle(title), body: BODY[scope](details), run, open, log,
     older: (pr) => complete && hashed.test(pr.head),
