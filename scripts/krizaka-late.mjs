@@ -142,14 +142,20 @@ export async function npmDates(name, get = fetch) {
 const OUR_REPOSITORY = /^(?:git\+)?https:\/\/github\.com\/krizaka\/([\w-][\w.-]*?)(?:\.git)?$/;
 
 /**
- * Where a package comes from: `{ family, changelog }`, the repository of ours that its npm manifest names and the text of its CHANGELOG there, on main
- * (null when GitHub does not answer 200). Null when npm does not answer, or names another repository.
+ * The repository of ours that a version of a package names in its npm manifest, its family: `{ family, directory }`, `family` null when it names
+ * another one or none. Null when npm does not answer 200.
  */
+export async function npmFamily(name, version = "latest", get = fetch) {
+  const manifest = await get(`${registry(name)}/${version}`, patience());
+  if (!manifest.ok) return null;
+  const { url = "", directory = "" } = (await manifest.json()).repository ?? {};
+  return { family: OUR_REPOSITORY.exec(url)?.[1] ?? null, directory };
+}
+
+/** Where a package comes from: `{ family, changelog }`, with the text of its CHANGELOG on main (null when GitHub does not answer 200). Null without a family. */
 export async function npmSource(name, get = fetch) {
-  const manifest = await get(`${registry(name)}/latest`, patience());
-  const { url = "", directory = "" } = (manifest.ok ? (await manifest.json()).repository : null) ?? {};
-  const family = OUR_REPOSITORY.exec(url)?.[1];
-  if (!family) return null;
+  const { family = null, directory } = (await npmFamily(name, "latest", get)) ?? {};
+  if (family === null) return null;
   const response = await get(`https://raw.githubusercontent.com/krizaka/${family}/main/${join(directory, "CHANGELOG.md")}`, patience());
   return { family, changelog: response.ok ? await response.text() : null };
 }
@@ -178,7 +184,7 @@ export function onceByName(read) {
 export const NPM = { latest: npmLatest, dates: npmDates, source: npmSource };
 
 /** `{ name: what read(name) gives }`; a read that throws is null. */
-async function readAll(names, read) {
+export async function readAll(names, read) {
   const one = async (name) => {
     try {
       return [name, await read(name)];
@@ -189,7 +195,8 @@ async function readAll(names, read) {
   return Object.fromEntries(await Promise.all(names.map(one)));
 }
 
-const namesOf = (dependencies) => [...new Set(dependencies.map((d) => d.package))].sort(byCodePoint);
+/** The names of some dependencies, each once. */
+export const namesOf = (dependencies) => [...new Set(dependencies.map((d) => d.package))].sort(byCodePoint);
 
 /**
  * The dependencies older than the highest of npm's latest and the version a release announces (`released`, `{ name: version }`), each with its
