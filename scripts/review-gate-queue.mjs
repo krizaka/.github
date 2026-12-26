@@ -89,7 +89,8 @@ async function main(env) {
   const read = githubReader({ url: env.GITHUB_API_URL, token: env.GH_TOKEN });
   const { numbers, problems } = await groupVerdict({ repo: env.GITHUB_REPOSITORY, group, read });
   if (problems.length > 0) throw new Error(problems.join("; "));
-  console.log(`${CONTEXT}: ${numbers.map((n) => `#${n}`).join(", ")} passed the review on their heads`);
+  const pulls = numbers.map((number) => `#${number}`).join(", ");
+  console.log(`${CONTEXT}: ${pulls} passed the review on their heads`);
 }
 
 // The real path: a script reached through a link has to start, or its silence would read as a green.
