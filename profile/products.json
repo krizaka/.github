@@ -24,8 +24,7 @@
       "bom": {
         "repo": "sovkora",
         "file": "build/sovkora-parent/pom.xml",
-        "property": "krizaka.version",
-        "package": "com.krizaka.krizaka-bom"
+        "property": "krizaka.version"
       },
       "components": [
         {

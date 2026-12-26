@@ -1,5 +1,6 @@
 // A merge that changes what the org profile is made from regenerates it; the merge of the regenerated pages starts nothing
-// (krizaka-internal#8319). The list of paths is compared with what the generators really import and read.
+// (krizaka-internal#8319). The list of paths is compared with
+// the modules the generators really import, and with the data files named below (a new data file is added in both places).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";

@@ -40,7 +40,7 @@ const fixtureData = {
   ...data,
   tiers: [{ id: "client-web", label: "Clients: web" }, { id: "client-mac", label: "Clients: Mac" }, { id: "bff", label: "BFF" }, { id: "service", label: "Services" }, { id: "worker", label: "Workers" }],
   order: ["sovkora"],
-  products: { sovkora: { ...data.products.sovkora, bom: { repo: "b", file: "pom.xml", property: "krizaka.version", package: "com.krizaka.krizaka-bom" }, components: [
+  products: { sovkora: { ...data.products.sovkora, bom: { repo: "b", file: "pom.xml", property: "krizaka.version" }, components: [
     { label: "Web", tier: "client-web", repo: "r", path: "apps/web" }, { label: "API", tier: "bff", repo: "r", path: "apps/web/app/api" }, { label: "Mac", tier: "client-mac", repo: "r", path: "apps/desktop" },
     { label: "Core", tier: "service", repo: "r", path: "svc" }, { label: "Media", tier: "worker", repo: "r", path: "worker" },
   ] } },
