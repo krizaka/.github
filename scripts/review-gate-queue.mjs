@@ -9,6 +9,8 @@ import { readFileSync, realpathSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+import { oneLine } from "./sonar-gate.mjs";
+
 export const CONTEXT = "review-gate";
 const REVIEWER = "krizaka-agents[bot]";
 const { bots } = JSON.parse(readFileSync(new URL("commit-identities.json", import.meta.url), "utf8"));
@@ -90,7 +92,7 @@ async function main(env) {
   const { numbers, problems } = await groupVerdict({ repo: env.GITHUB_REPOSITORY, group, read });
   if (problems.length > 0) throw new Error(problems.join("; "));
   const pulls = numbers.map((number) => `#${number}`).join(", ");
-  console.log(`${CONTEXT}: ${pulls} passed the review on their heads`);
+  console.log(`${CONTEXT}: ${oneLine(pulls)} passed the review on their heads`);
 }
 
 // The real path: a script reached through a link has to start, or its silence would read as a green.
@@ -98,7 +100,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   try {
     await main(process.env);
   } catch (err) {
-    console.log(`::error title=${CONTEXT}::${err.message}`);
+    console.log(`::error title=${CONTEXT}::${oneLine(err.message)}`);
     process.exitCode = 1;
   }
 }

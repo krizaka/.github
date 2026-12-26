@@ -147,6 +147,13 @@ test("the job is red and says why when the group cannot be read, and on any othe
   assert.match(other.out, /::error title=review-gate::.*not a merge group/);
 });
 
+test("what GitHub answered never starts a line of the log, where it would be a command of the runner", async () => {
+  const commits = [{ sha: "\n::debug", commit: { message: "no number" } }];
+  const { code, out } = await job({ merge_group: GROUP }, answers({ [COMPARE]: { total_commits: 1, commits } }));
+  assert.equal(code, 1);
+  assert.equal(out.trimEnd().split("\n").length, 1, out);
+});
+
 test("the job reads the group from a folder that is a link too: a script that does not start is no green", async () => {
   const link = join(mkdtempSync(join(tmpdir(), "review-gate-")), "actions");
   symlinkSync(process.cwd(), link);
