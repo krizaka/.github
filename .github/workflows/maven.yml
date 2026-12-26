@@ -624,7 +624,7 @@ jobs:
           ./mvnw -B -ntp deploy -Prelease -DskipTests -DskipITs "-DaltDeploymentRepository=stage::file://$STAGE"
           tar -C "$STAGE" -cf "$STAGE.tar" .
 
-      # publish-release takes this artifact by its id: another job of the run may take the name, never the id.
+      # publish-release takes this artifact by its id: when another job of the run replaces it, the id is gone and the publication fails.
       - id: stage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -657,7 +657,7 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/release
         run: mkdir "$STAGE" && tar -C "$STAGE" -xf "$STAGE.tar"
-      - uses: krizaka/.github/actions/artifact-repository@c1b8c9325fccc160d7b540b65ce9719e261e1d59 # main
+      - uses: krizaka/.github/actions/artifact-repository@0cf6c98897f6ddcfdc3d635a14e06acdc5ec4cd2 # main
         with:
           stage: ${{ runner.temp }}/release
           version: ${{ needs.sign-release.outputs.version }}
