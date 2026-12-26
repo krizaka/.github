@@ -9,18 +9,17 @@ import test from "node:test";
 const workflow = readFileSync(new URL("../.github/workflows/maven.yml", import.meta.url), "utf8");
 const step = workflow.split("# registry-parse:begin\n")[1].split("          # registry-parse:end")[0];
 
-function parse(registry, releaseTag = "") {
+function parse(registry) {
   const out = join(mkdtempSync(join(tmpdir(), "reg-")), "output");
-  const run = spawnSync("bash", ["-c", step], { env: { ...process.env, REGISTRY: registry, RELEASE_TAG: releaseTag, GITHUB_OUTPUT: out }, encoding: "utf8" });
+  const run = spawnSync("bash", ["-c", step], { env: { ...process.env, REGISTRY: registry, GITHUB_OUTPUT: out }, encoding: "utf8" });
   const text = run.status === 0 ? readFileSync(out, "utf8") : "";
   return { status: run.status, stdout: run.stdout, outputs: Object.fromEntries(text.split("\n").filter(Boolean).map((l) => l.split("="))) };
 }
 
-test("none is the default of the input and publishes nowhere; central only when the caller passes it (krizaka-internal#3554)", () => {
+test("none is the default of the input and publishes nowhere (krizaka-internal#3554)", () => {
   assert.match(workflow, /registry:\n {8}description: [^\n]*\n {8}required: false\n {8}default: "none"/);
-  assert.deepEqual(parse("none").outputs, { central: "false", "artifact-repository": "false" });
-  assert.deepEqual(parse("central").outputs, { central: "true", "artifact-repository": "false" });
-  const mixed = parse("none central");
+  assert.deepEqual(parse("none").outputs, { "artifact-repository": "false" });
+  const mixed = parse("none artifact-repository");
   assert.equal(mixed.status, 1);
   assert.match(mixed.stdout, /none cannot be combined/);
 });
@@ -31,12 +30,19 @@ test("the tag-run copy of the parser is the verify copy, and a none tag run says
   assert.match(workflow, /deploys nothing/);
 });
 
-test("central parses correctly; github is an error (GitHub Packages removed, krizaka-internal#2701)", () => {
-  assert.equal(parse("central").outputs.central, "true");
+test("central is refused before any build, and nothing of it is left: no release goes to Maven Central (krizaka-internal#8429)", () => {
+  const central = parse("central");
+  assert.equal(central.status, 1);
+  assert.match(central.stdout, /registry 'central' is no longer supported \(no release goes to Maven Central, ADR JAVA-004\): use 'none' or 'artifact-repository'/);
+  assert.ok(job("verify").indexOf("# registry-parse:begin") < job("verify").indexOf("mvnw"), "read before any build");
+  assert.doesNotMatch(workflow, /release-central|registry-central|MAVEN_CENTRAL_|environment: maven-central/);
+});
+
+test("github is an error (GitHub Packages removed, krizaka-internal#2701)", () => {
   const github = parse("github");
   assert.equal(github.status, 1);
   assert.match(github.stdout, /no longer supported/);
-  assert.equal(parse("github,central").status, 1);
+  assert.equal(parse("github,artifact-repository").status, 1);
 });
 
 test("an empty or unknown registry fails, never publishes nowhere", () => {
@@ -46,30 +52,17 @@ test("an empty or unknown registry fails, never publishes nowhere", () => {
   assert.match(bad.stdout, /unknown registry: nexus/);
 });
 
-test("one release job for central; release-central requires the maven-central environment", () => {
-  assert.doesNotMatch(workflow, /release-github:/, "release-github job removed");
-  assert.match(workflow.split("  release-central:")[1], /environment: maven-central/);
-});
-
 // --- registry: artifact-repository (krizaka-internal#3345, #8322): from main, for the release tag the caller has just created.
 
 /** The text of one job of the workflow, from its id to the next one. */
 const job = (id) => workflow.split(`\n  ${id}:\n`)[1].split(/\n {2}[a-z][a-z-]*:\n/)[0];
 
 test("artifact-repository is a registry of its own, never mixed with another", () => {
-  assert.deepEqual(parse("artifact-repository").outputs, { central: "false", "artifact-repository": "true" });
-  for (const mixed of ["artifact-repository central", "none artifact-repository"]) {
+  assert.deepEqual(parse("artifact-repository").outputs, { "artifact-repository": "true" });
+  for (const mixed of ["artifact-repository none", "none artifact-repository"]) {
     assert.equal(parse(mixed).status, 1, mixed);
     assert.match(parse(mixed).stdout, /cannot be combined/);
   }
-});
-
-test("central with a release tag is refused: that job runs on a tag, so nothing would be uploaded", () => {
-  const refused = parse("central", "v1.2.3");
-  assert.equal(refused.status, 1);
-  assert.match(refused.stdout, /registry central publishes from a v\* tag run, never a release-tag/);
-  assert.equal(parse("artifact-repository", "v1.2.3").status, 0);
-  assert.equal(workflow.split("RELEASE_TAG: ${{ inputs.release-tag }}\n        run: |\n          # registry-parse:").length, 3, "both parsers read the tag");
 });
 
 test("the published stage is the very artifact that was signed, by its id: when a job replaces it, the publication fails", () => {
@@ -102,7 +95,6 @@ test("a tag moved after its verification is never signed", () => {
 test("a caller that gives no release tag gets the release jobs of a v* tag only, as before", () => {
   assert.match(workflow, /\n {6}release-tag:\n {8}description: [^\n]*\n {8}required: false\n {8}default: ""/);
   assert.match(job("registry"), /if: startsWith\(github\.ref, 'refs\/tags\/v'\) \|\| inputs\.release-tag != ''/);
-  assert.match(job("release-central"), /if: needs\.registry\.outputs\.central == 'true' && startsWith\(github\.ref, 'refs\/tags\/v'\)/);
   assert.match(job("sign-release"), /if: needs\.registry\.outputs\.artifact-repository == 'true'/);
 });
 

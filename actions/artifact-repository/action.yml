@@ -1,4 +1,4 @@
-# Publishes a release Maven staged in a folder to our artifact repository (krizaka-internal#3345, ADR JAVA-003): signed by the
+# Publishes a release Maven staged in a folder to our artifact repository (krizaka-internal#3345, ADR JAVA-004): signed by the
 # release key, never over an existing version, readable by anyone, announced last. publish.mjs says the order and the refusals.
 # Called by .github/workflows/maven.yml (`registry: artifact-repository`), in a job that runs no Maven: the publish key never
 # meets a build plugin.
