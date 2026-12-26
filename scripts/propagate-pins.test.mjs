@@ -274,7 +274,7 @@ test("only files a consumer does not run changed: the repository is left alone, 
 });
 
 test("a workflow, an action, or a file they read from the pinned commit changed: the pull request is opened as today", () => {
-  for (const file of [".github/workflows/node-ci.yml", "actions/test/action.yml", "scripts/check-expo-sdk.mjs", "docs/standards/expo-sdk.json", "docs/standards/lang/ruff.toml", "orchestration/sites.json"]) {
+  for (const file of [".github/workflows/node-ci.yml", "actions/test/action.yml", "scripts/check-expo-sdk.mjs", "docs/standards/expo-sdk.json", "docs/standards/lang/ruff.toml", "orchestration/release-consumers.json"]) {
     const d = move([{ pin: OLD, ...seen("profile/README.md", file) }]);
     assert.equal(d.open, true, file);
     assert.ok(d.reason.includes(file), file);

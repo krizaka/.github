@@ -1,5 +1,5 @@
 // WHY  The registry of rules (docs/standards/rules.json), the scope (which repositories are active), the snapshot a check reads and which rules concern which repository are about WHAT is judged, not how.
-// WHAT `loadRules`, `validateRules`, `failing`, `exemptionProblems`, `scopeOf`, `snapshotOf`, `appliesTo`.
+// WHAT `loadRules`, `validateRules`, `failing`, `exemptionProblems`, `siteRepositories`, `scopeOf`, `snapshotOf`, `appliesTo`.
 // HOW  Imported by scripts/conformance.mjs (which re-exports it); `node scripts/conformance.mjs --validate` runs the registry check. Tests: tests/conformance.test.mjs.
 // OWNER krizaka/.github (lane platform), ADR-026 phase D. Entry point: scripts/conformance.mjs.
 
@@ -10,6 +10,15 @@ import { byCodePoint, FIX_TYPES, sha256, WORKFLOW_PATH } from "./conformance-bas
 export const HERE = new URL("../", import.meta.url);
 export const readJson = (path) => JSON.parse(readFileSync(new URL(path, HERE), "utf8"));
 export const loadRules = () => readJson("docs/standards/rules.json").rules;
+
+/** The registry of the family's sites, which the daily family-drift guard compares with @krizaka/org: the one list of the site rules. */
+export const FAMILY_SITES = "docs/standards/family-surfaces.json";
+/** A product's page lives in the product's repository, and the lab is parked: the site rules judge neither. */
+const NOT_ON_THE_KIT = new Set(["product", "lab"]);
+
+/** The site repositories of that registry, once each, sorted. */
+export const siteRepositories = ({ sites }) =>
+  [...new Set(sites.filter(({ kind }) => !NOT_ON_THE_KIT.has(kind)).map(({ repo }) => repo))].sort(byCodePoint);
 
 /** Problems of the registry itself: a rule must name an issue and carry a known check and fix. */
 export function validateRules(rules) {

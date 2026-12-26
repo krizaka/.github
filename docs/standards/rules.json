@@ -1478,7 +1478,7 @@
       "title": "A site stays on the kit: no @krizaka/ui, tokens, tailwind, org or config pin more than one minor behind the latest",
       "issue": "krizaka/krizaka-internal#3783",
       "applies": {
-        "when": [{ "inList": "orchestration/sites.json" }]
+        "when": [{ "inList": "docs/standards/family-surfaces.json" }]
       },
       "check": {
         "type": "kit-lag",
@@ -1495,12 +1495,12 @@
       "title": "A site declares no raw colour (#rgb, #rrggbb, rgb(, hsl( in app/, lib/ or a stylesheet); it uses a @krizaka/tokens variable (ratchet: the known violations may only go down)",
       "issue": "krizaka/krizaka-internal#3783",
       "applies": {
-        "when": [{ "inList": "orchestration/sites.json" }]
+        "when": [{ "inList": "docs/standards/family-surfaces.json" }]
       },
       "check": {
         "type": "raw-colour",
         "except": ["(^|/)og\\.png/route\\.tsx?$", "(^|/)manifest\\.ts$"],
-        "known": { "krizaka-blog": 29, "krizaka-com": 58, "krizaka-java": 39, "krizaka-ts": 3, "krizaka-ui": 625 }
+        "known": { "krizaka-agents-site": 5, "krizaka-blog": 29, "krizaka-com": 58, "krizaka-java": 39, "krizaka-ts": 3, "krizaka-ui": 625 }
       },
       "fix": {
         "type": "manual",
@@ -1512,7 +1512,7 @@
       "title": "A site hard-codes no bird: its mascot comes from org.sites[].mascot through the kit's SiteMascot (a content bird lives in a data file listed in `allow`)",
       "issue": "krizaka/krizaka-internal#3783",
       "applies": {
-        "when": [{ "inList": "orchestration/sites.json" }]
+        "when": [{ "inList": "docs/standards/family-surfaces.json" }]
       },
       "check": {
         "type": "bird-literal",
