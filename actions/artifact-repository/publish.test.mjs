@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { after, before } from "node:test";
@@ -18,12 +18,14 @@ const PARENT = "com/krizaka/krizaka-parent";
 const root = mkdtempSync(join(tmpdir(), "artifact-repository-"));
 const signed = join(root, "signed");
 let ourKey;
+/** gpg of the runner, or of a Mac. */
+const GPG = ["/usr/bin/gpg", "/opt/homebrew/bin/gpg", "/usr/local/bin/gpg"].find((path) => existsSync(path));
 
 /** A throwaway key: `sign(file)` writes its detached signature beside it. */
 function throwawayKey(name) {
   // Short on purpose: gpg-agent's socket sits in this folder, and a socket path holds about 100 characters.
   const home = mkdtempSync("/tmp/ar-");
-  const gpg = (...args) => execFileSync("gpg", ["--homedir", home, "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase", "", ...args], { stdio: ["ignore", "pipe", "ignore"] });
+  const gpg = (...args) => execFileSync(GPG, ["--homedir", home, "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase", "", ...args], { stdio: ["ignore", "pipe", "ignore"] });
   gpg("--quick-generate-key", `${name} <test@example.invalid>`, "ed25519", "sign", "1d");
   const publicKey = join(root, `${name}.asc`);
   writeFileSync(publicKey, gpg("--armor", "--export"));
@@ -31,7 +33,7 @@ function throwawayKey(name) {
     publicKey,
     sign: (file) => gpg("--yes", "--armor", "--output", `${file}.asc`, "--detach-sign", file),
     close: () => {
-      execFileSync("gpgconf", ["--homedir", home, "--kill", "all"]);
+      execFileSync(`${GPG}conf`, ["--homedir", home, "--kill", "all"]);
       rmSync(home, { recursive: true });
     },
   };
@@ -82,7 +84,7 @@ function memoryStore(objects = {}) {
 }
 
 const release = (stage, store, more = {}) =>
-  publish({ stage, version: VERSION, store, download: async (key) => store.kept.get(key) ?? null, verify: signatureCheck(ourKey.publicKey), now: () => new Date("2026-12-26T05:00:00Z"), log: () => {}, ...more });
+  publish({ stage, version: VERSION, store, download: async (key) => store.kept.get(key) ?? null, verify: signatureCheck(ourKey.publicKey, GPG), now: () => new Date("2026-12-26T05:00:00Z"), log: () => {}, ...more });
 
 const metadataOf = (...versions) => mergedMetadata({ groupId: "com.krizaka", artifactId: "krizaka-bom", versions: versions.slice(0, -1), version: versions.at(-1), now: new Date("2026-11-11T08:44:16Z") });
 
@@ -210,6 +212,6 @@ test("the store uploads with public read, and a key is never an argument", async
 });
 
 test("the release key of the action is the one that signed our releases on Maven Central", () => {
-  const listed = execFileSync("gpg", ["--show-keys", "--with-colons", new URL("./release-signing-key.asc", import.meta.url).pathname], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const listed = execFileSync(GPG, ["--show-keys", "--with-colons", new URL("./release-signing-key.asc", import.meta.url).pathname], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   assert.match(listed, /^fpr:+B523D2E9DE35AE17882361BE25DF268F9213EB5D:/m);
 });

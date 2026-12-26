@@ -4,13 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const GPG = "/usr/bin/gpg"; // where the runner has it: a fixed path, never the first gpg of PATH
 const TIMEOUT_MS = 30_000;
 
 /** `verify(file)`: true when `file.asc` is a good signature of `file` by the key in `publicKeyFile`. */
-export function signatureCheck(publicKeyFile) {
+export function signatureCheck(publicKeyFile, command = GPG) {
   return (file) => {
     const home = mkdtempSync(join(tmpdir(), "keyring-"));
-    const gpg = (...args) => spawnSync("gpg", ["--homedir", home, "--batch", "--no-autostart", ...args], { encoding: "utf8", timeout: TIMEOUT_MS });
+    const gpg = (...args) => spawnSync(command, ["--homedir", home, "--batch", "--no-autostart", ...args], { encoding: "utf8", timeout: TIMEOUT_MS });
     try {
       if (gpg("--import", publicKeyFile).status !== 0) throw new Error(`gpg cannot read the public key ${publicKeyFile}`);
       const { status, stdout } = gpg("--status-fd", "1", "--verify", `${file}.asc`, file);
