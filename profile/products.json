@@ -24,8 +24,7 @@
       "bom": {
         "repo": "sovkora",
         "file": "build/sovkora-parent/pom.xml",
-        "property": "krizaka.version",
-        "package": "com.krizaka.krizaka-bom"
+        "property": "krizaka.version"
       },
       "components": [
         {
@@ -257,11 +256,11 @@
     {
       "name": "Krizaka Java",
       "url": "https://java.krizaka.com",
-      "about": "Spring Boot building blocks, published to GitHub Packages",
+      "about": "Spring Boot building blocks: accounts, billing, notifications, messaging, observability",
       "packages": [
         {
-          "registry": "github-maven",
-          "name": "com.krizaka.krizaka-bom",
+          "registry": "maven",
+          "name": "krizaka-bom",
           "label": "com.krizaka:krizaka-bom"
         }
       ]
