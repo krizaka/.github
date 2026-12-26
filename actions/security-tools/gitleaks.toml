@@ -52,3 +52,15 @@ condition = "AND"
 regexTarget = "match"
 regexes = ['''^key: privacy-law25$''']
 paths = ['''packs/privacy-law25/pack\.yaml''']
+
+# On the rule, not in the global list above: a scan of a folder skips every file of a global entry's `paths` whole, whatever its
+# condition, and the agents' hook, which extends this file, loses an entry's `targetRules` (gitleaks 8.30.1, krizaka-internal#8475).
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "The `indexnow-key` input of a site's post-deploy workflow: an IndexNow key is public by protocol, the site serves it at /<key>.txt. That file, that name and exactly 32 hexadecimal characters: any other key there is still a finding"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^indexnow-key: [0-9a-f]{32}\s?$''']
+paths = ['''(?:^|/)\.github/workflows/post-deploy\.yml$''']
