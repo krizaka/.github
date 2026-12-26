@@ -11,8 +11,8 @@ const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-25T06:00:00Z");
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
-const lateUi = { folder: "apps/mobile", package: "@krizaka/ui", range: "^4.0.0", have: "4.3.0", latest: "5.12.0", since: ago(42), days: 42, overdue: true };
-const lateFonts = { folder: ".", package: "@krizaka/fonts", range: "^0.5.3", have: "0.5.3", latest: "0.5.4", since: ago(9), days: 9, overdue: true };
+const lateUi = { folder: "apps/mobile", package: "@krizaka/ui", range: "^4.0.0", have: "4.3.0", latest: "5.12.0", since: ago(42), days: 42, grace: 14, overdue: true };
+const lateFonts = { folder: ".", package: "@krizaka/fonts", range: "^0.5.3", have: "0.5.3", latest: "0.5.4", since: ago(9), days: 9, grace: 3, overdue: true };
 const recent = (late) => ({ ...late, since: ago(1), days: 1, overdue: false });
 const breaking = (more = {}) => ({ number: 7, url: "https://github.com/krizaka/shop/pull/7", scope: "breaking", created: ago(4), work: false, moves: { "@krizaka/ui": "5.12.0" }, ...more });
 const wave = (more = {}) => ({ number: 8, url: "https://github.com/krizaka/shop/pull/8", scope: "wave", created: ago(1), work: false, moves: { "@krizaka/fonts": "0.5.4" }, ...more });
@@ -23,6 +23,11 @@ describe("when an update gets its ticket", () => {
   it("opens it for an update that may break and is open for three days, not before", () => {
     assert.equal(plan({ late: [lateUi], pulls: [breaking({ created: ago(3) })] }).action, "open");
     assert.equal(plan({ late: [lateUi], pulls: [breaking({ created: ago(2.9) })] }), null);
+  });
+  it("leaves a new major its own delay, whatever the age of its pull request", () => {
+    const major = (days) => ({ ...lateUi, since: ago(days), days, overdue: days >= 14 });
+    assert.equal(plan({ late: [major(13)], pulls: [breaking({ created: ago(13) })] }), null);
+    assert.equal(plan({ late: [major(14)], pulls: [breaking({ created: ago(14) })] }).action, "open");
   });
   it("opens it for a repository that is overdue with no pull request, patches included, not during the grace", () => {
     assert.equal(plan({ late: [lateFonts] }).action, "open");
@@ -46,6 +51,12 @@ describe("when an update gets its ticket", () => {
     assert.equal(title, "shop · fix(deps): every @krizaka package is at its latest version");
     assert.match(body, /\| `apps\/mobile` \| @krizaka\/ui \| 4\.3\.0 \| 5\.12\.0 \| 2026-11-13 \|/);
     assert.match(body, /https:\/\/github\.com\/krizaka\/shop\/pull\/7/);
+  });
+  it("names a family that is late as a whole once, with both versions, whatever the number of its packages", () => {
+    const late = Array.from({ length: 20 }, (_, i) => ({ ...lateUi, package: `@krizaka/part-${i}`, family: "krizaka-ui", folder: i === 0 ? "." : "apps/mobile" }));
+    const { body } = plan({ late });
+    assert.match(body, /\| `\.`, `apps\/mobile` \| krizaka-ui \| 4\.3\.0 \| 5\.12\.0 \| 2026-11-13 \|/);
+    assert.doesNotMatch(body, /@krizaka\/part-/);
   });
   it("says what to do without a pull request: run the workflow, or why the repository has none", () => {
     assert.match(plan({}).body, /run its bump workflow with `\{\}`/);
@@ -202,8 +213,8 @@ function github({ pulls = [], commits = {} }) {
 }
 
 const lock = (version) => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { "@krizaka/ui": `^${version}` } }, "node_modules/@krizaka/ui": { version } } });
-const npm = { latest: async () => "5.12.0", dates: async () => ({ "4.3.0": ago(80), "5.12.0": ago(9) }) };
-const published = (latest) => ({ latest: async () => latest, dates: async () => ({ "4.3.0": ago(80), "5.12.0": ago(20), [latest]: ago(9) }) });
+const npm = { latest: async () => "5.12.0", dates: async () => ({ "4.3.0": ago(80), "5.12.0": ago(19) }) };
+const published = (latest) => ({ latest: async () => latest, dates: async () => ({ "4.3.0": ago(80), "5.12.0": ago(30), [latest]: ago(19) }) });
 const files = (version) => ({ "package-lock.json": lock(version), ".github/workflows/bump.yml": "    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@abc # main\n" });
 const snapshot = (version) => async (name) => snapshotOf(name, "site", Object.keys(files(version)), async (path) => files(version)[path], { reusable: async () => "run: bump --with-latest" });
 const robotCommit = { parents: 1, message: "chore(deps): breaking @krizaka/ui 5.12.0", authored: "t", committed: "t", by: "krizaka-agents[bot]", verified: false };
@@ -220,6 +231,14 @@ describe("the same work as a closed ticket", () => {
     assert.equal(namesOneOf(body.replaceAll("\n", "\r\n"), "shop", [lateUi]), true);
     assert.equal(namesOneOf(body, "shop", [{ ...lateUi, have: "4.3" }, { ...lateUi, package: "@krizaka/u" }]), false);
     assert.equal(namesOneOf(body, "shop", []), false);
+  });
+  it("is found under the name of its family too, at one of the versions the row holds", () => {
+    const body = closed("| `.` | krizaka-ui | 4.2.0 / 4.3.0 | 5.0.0 | just out |");
+    const ui = { ...lateUi, family: "krizaka-ui" };
+    assert.equal(namesOneOf(body, "shop", [ui]), true);
+    assert.equal(namesOneOf(body, "shop", [{ ...ui, have: "4.4.0" }]), false);
+    assert.equal(namesOneOf(body, "shop", [{ ...ui, family: "krizaka-ts" }]), false);
+    assert.equal(namesOneOf(body, "shop", [lateUi]), false);
   });
   it("is never read outside the robot's part, nor in a code block", () => {
     assert.equal(namesOneOf(`${row(lateUi)}\n${closed()}\n${row(lateUi)}`, "shop", [lateUi]), false);

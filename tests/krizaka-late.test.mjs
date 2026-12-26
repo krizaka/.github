@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { runCheck } from "../scripts/conformance-checks.mjs";
 import { loadRules, snapshotOf, validateRules } from "../scripts/conformance-registry.mjs";
 import { GRACE_DAYS } from "../scripts/conformance-versions.mjs";
-import { behindLatest, checkout, dependenciesIn, exitCodeOf, lateDependencies, lockedPackages, npmDates, npmLatest, onceByName, report } from "../scripts/krizaka-late.mjs";
+import { behindLatest, checkout, dependenciesIn, exitCodeOf, lateDependencies, lockedPackages, npmDates, npmLatest, npmSource, onceByName, report } from "../scripts/krizaka-late.mjs";
 import { bumpCommand } from "../scripts/krizaka-release.mjs";
 
 const DAY = 86_400_000;
@@ -119,9 +119,9 @@ describe("late, by which versions and since when", () => {
   it("counts from the first version after the one in use, and has the grace of three days", async () => {
     assert.equal(GRACE_DAYS, 3);
     const late = async (age) => (await judged(npmOf({ "@krizaka/ui": { "5.3.0": 30, "5.4.0": age, "5.12.0": 0 }, "@krizaka/icons": { "0.12.0": 9 } }))).late;
-    const row = { folder: ".", package: "@krizaka/ui", range: "^5.3.0", have: "5.3.0", latest: "5.12.0" };
-    assert.deepEqual(await late(3), [{ ...row, since: daysAgo(3), days: 3, overdue: true }]);
-    assert.deepEqual(await late(2.9), [{ ...row, since: daysAgo(2.9), days: 2, overdue: false }]);
+    const row = { folder: ".", package: "@krizaka/ui", range: "^5.3.0", have: "5.3.0", latest: "5.12.0", family: null };
+    assert.deepEqual(await late(3), [{ ...row, since: daysAgo(3), days: 3, grace: 3, overdue: true }]);
+    assert.deepEqual(await late(2.9), [{ ...row, since: daysAgo(2.9), days: 2, grace: 3, overdue: false }]);
   });
   it("reads the dates only of a package that is behind", async () => {
     const npm = npmOf({ "@krizaka/ui": { "5.3.0": 30, "5.4.0": 9 }, "@krizaka/icons": { "0.12.0": 9 } });
@@ -155,6 +155,80 @@ describe("late, by which versions and since when", () => {
     const read = onceByName(async (name) => asked.push(name));
     await Promise.all([read("a"), read("a"), read("b")]);
     assert.deepEqual(asked, ["a", "b"]);
+  });
+});
+
+describe("late only for a change it misses (krizaka-internal#8367)", () => {
+  const files = { "package-lock.json": npmLock({ "@krizaka/org": ["^2.0.0", "2.0.0"] }) };
+  const SAME = "No changes in this release.";
+  const CHANGE = "### Minor Changes\n\n- 186af4c: A new word.\n\n  ## Not a version\n\n  No changes in this release.";
+  const changelog = (entries) => `# @krizaka/org\n\n${Object.entries(entries).map(([version, text]) => `## ${version}\n\n${text}\n`).join("\n")}`;
+  const published = { "2.0.0": 30, "2.1.0": 20, "2.2.0": 10, "2.3.0": 5 };
+  const judged = async (text, ages = published) => {
+    const source = async () => ({ family: "krizaka-ts", changelog: text });
+    return (await lateDependencies(await dependenciesIn(reading(files)), { npm: { ...npmOf({ "@krizaka/org": ages }), source }, now: NOW })).late;
+  };
+
+  it("is not late when none of the versions it misses changed it", async () => {
+    assert.deepEqual(await judged(changelog({ "2.3.0": SAME, "2.2.0": SAME, "2.1.0": SAME, "2.0.0": CHANGE })), []);
+  });
+  it("is late since the first missed version that changed it, not since the first one published", async () => {
+    const [late] = await judged(changelog({ "2.3.0": SAME, "2.2.0": CHANGE, "2.1.0": SAME, "2.0.0": CHANGE }));
+    assert.deepEqual([late.since, late.days, late.latest, late.overdue], [daysAgo(10), 10, "2.3.0", true]);
+  });
+  it("is late when its changelog cannot be read, or does not name a version it misses", async () => {
+    const said = async (text) => (await judged(text)).map(({ since, overdue }) => [since, overdue]);
+    assert.deepEqual(await said(null), [[daysAgo(20), true]]);
+    assert.deepEqual(await said(changelog({ "2.3.0": SAME, "2.1.0": SAME })), [[daysAgo(10), true]]);
+    const down = async () => {
+      throw new Error("GitHub is down");
+    };
+    const npm = { ...npmOf({ "@krizaka/org": published }), source: down };
+    const { late, unread } = await lateDependencies(await dependenciesIn(reading(files)), { npm, now: NOW });
+    assert.deepEqual([late.length, late[0].overdue, unread], [1, true, []]);
+  });
+  it("is late when npm does not give the versions it misses: a changelog alone proves nothing", async () => {
+    const npm = { latest: async () => "2.3.0", dates: async () => null, source: async () => ({ family: "krizaka-ts", changelog: changelog({ "2.3.0": SAME }) }) };
+    assert.equal((await lateDependencies(await dependenciesIn(reading(files)), { npm, now: NOW })).late.length, 1);
+  });
+  it("asks where a package comes from only when it is behind", async () => {
+    const asked = [];
+    const source = async (name) => asked.push(name) && null;
+    const ask = async (ages) => lateDependencies(await dependenciesIn(reading(files)), { npm: { ...npmOf({ "@krizaka/org": ages }), source }, now: NOW });
+    await ask({ "2.0.0": 30 });
+    assert.deepEqual(asked, []);
+    await ask(published);
+    assert.deepEqual(asked, ["@krizaka/org"]);
+  });
+  it("reads the changelog of the package in the repository its npm manifest names, one of ours only", async () => {
+    const asked = [];
+    const get = (repository, file) => async (url) => {
+      asked.push(url);
+      return url.startsWith("https://registry.npmjs.org/") ? { ok: true, json: async () => ({ version: "2.3.0", repository }) } : file;
+    };
+    const ours = { type: "git", url: "git+https://github.com/krizaka/krizaka-ts.git", directory: "packages/org" };
+    assert.deepEqual(await npmSource("@krizaka/org", get(ours, { ok: true, text: async () => "# log" })), { family: "krizaka-ts", changelog: "# log" });
+    assert.deepEqual(asked, ["https://registry.npmjs.org/@krizaka%2Forg/latest", "https://raw.githubusercontent.com/krizaka/krizaka-ts/main/packages/org/CHANGELOG.md"]);
+    assert.deepEqual(await npmSource("@krizaka/org", get(ours, { ok: false })), { family: "krizaka-ts", changelog: null });
+    asked.length = 0;
+    for (const repository of [undefined, { url: "git+https://github.com/someone/krizaka-ts.git" }, { url: "https://example.com/github.com/krizaka/x" }]) assert.equal(await npmSource("@krizaka/org", get(repository, null)), null);
+    assert.ok(asked.every((url) => url.startsWith("https://registry.npmjs.org/")));
+  });
+});
+
+describe("a major has fourteen days, what it is missed for inside its own major three (krizaka-internal#8367)", () => {
+  const judged = async (ages) => {
+    const files = { "package-lock.json": npmLock({ "@krizaka/ui": ["^5.3.0", "5.3.0"] }) };
+    const [late] = (await lateDependencies(await dependenciesIn(reading(files)), { npm: npmOf({ "@krizaka/ui": ages }), now: NOW })).late;
+    return [late.since, late.grace, late.overdue];
+  };
+  it("is overdue on the fourteenth day of the new major, not on the third", async () => {
+    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 13.9 }), [daysAgo(13.9), 14, false]);
+    assert.deepEqual(await judged({ "5.3.0": 40, "6.0.0": 14, "6.1.0": 1 }), [daysAgo(14), 14, true]);
+  });
+  it("keeps three days for a minor of its own major, whatever was published after it", async () => {
+    assert.deepEqual(await judged({ "5.3.0": 40, "5.4.0": 3, "6.0.0": 2 }), [daysAgo(3), 3, true]);
+    assert.deepEqual(await judged({ "5.3.0": 40, "5.4.0": 2, "6.0.0": 2 }), [daysAgo(2), 3, false]);
   });
 });
 
