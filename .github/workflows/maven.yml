@@ -168,17 +168,25 @@ jobs:
     if: ${{ !cancelled() && (inputs.release-tag != '' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) || '' }}  # empty: the commit of the run
           persist-credentials: false
 
+      # What this job verifies, read before any code of the repository runs: sign-release signs this commit and no other.
+      - name: The commit
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       # A typo in `registry` fails here, on the pull request, not on release day.
       - name: Registry
         id: registry
         env:
           REGISTRY: ${{ inputs.registry }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           # registry-parse:begin
           registry="$(printf '%s' "$REGISTRY" | tr ',' ' ' | xargs)"
@@ -194,6 +202,7 @@ jobs:
               *) echo "::error::unknown registry: $name (known: none, artifact-repository, central)"; exit 1 ;;
             esac
           done
+          [ "$central" = false ] || [ -z "$RELEASE_TAG" ] || { echo "::error::registry central publishes from a v* tag run, never a release-tag: it would upload nothing"; exit 1; }
           echo "central=$central" >> "$GITHUB_OUTPUT"
           echo "artifact-repository=$artifact_repository" >> "$GITHUB_OUTPUT"
                     # registry-parse:end
@@ -481,6 +490,7 @@ jobs:
       - id: parse
         env:
           REGISTRY: ${{ inputs.registry }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           # registry-parse:copy-begin
           registry="$(printf '%s' "$REGISTRY" | tr ',' ' ' | xargs)"
@@ -496,6 +506,7 @@ jobs:
               *) echo "::error::unknown registry: $name (known: none, artifact-repository, central)"; exit 1 ;;
             esac
           done
+          [ "$central" = false ] || [ -z "$RELEASE_TAG" ] || { echo "::error::registry central publishes from a v* tag run, never a release-tag: it would upload nothing"; exit 1; }
           echo "central=$central" >> "$GITHUB_OUTPUT"
           echo "artifact-repository=$artifact_repository" >> "$GITHUB_OUTPUT"
                     # registry-parse:copy-end
@@ -564,7 +575,7 @@ jobs:
 
   sign-release:
     name: Build and sign the release
-    needs: registry
+    needs: [verify, registry]
     permissions:
       contents: read
     if: needs.registry.outputs.artifact-repository == 'true'
@@ -573,11 +584,12 @@ jobs:
     environment: release
     outputs:
       version: ${{ steps.release.outputs.version }}
+      stage: ${{ steps.stage.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.release-tag }}
-          fetch-depth: 0  # main's history: the tag's commit must be in it
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0  # main's history, where this commit must be, and the tags
           persist-credentials: false
 
       # No cache: what is signed is built from the tag and the public repositories only.
@@ -586,14 +598,16 @@ jobs:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
 
-      - name: The tag is a version, on main, and the POM's own
+      - name: The tag is a version, the verified commit, on main, and the POM's own
         id: release
         env:
           TAG: ${{ inputs.release-tag }}
+          VERIFIED: ${{ needs.verify.outputs.commit }}
         run: |
           # release-tag:begin
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not a version tag (v1.2.3)"; exit 1; }
           commit="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")" || { echo "::error::the tag $TAG does not exist"; exit 1; }
+          [ "$commit" = "$VERIFIED" ] || { echo "::error::the tag $TAG is no longer the commit that was verified ($VERIFIED): it is now $commit"; exit 1; }
           git merge-base --is-ancestor "$commit" refs/remotes/origin/main || { echo "::error::the commit of $TAG is not on main: it is not a release"; exit 1; }
           version="${TAG#v}"
           pom="$(./mvnw -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)"
@@ -610,10 +624,13 @@ jobs:
           ./mvnw -B -ntp deploy -Prelease -DskipTests -DskipITs "-DaltDeploymentRepository=stage::file://$STAGE"
           tar -C "$STAGE" -cf "$STAGE.tar" .
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # publish-release takes this artifact by its id: another job of the run may take the name, never the id.
+      - id: stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-release
           path: ${{ runner.temp }}/release.tar
+          overwrite: true  # this job run again in the same run signs a new stage
           retention-days: 1
           if-no-files-found: error
 
@@ -625,15 +642,16 @@ jobs:
     timeout-minutes: 45
     environment: release
     # One release at a time, all versions in one group: two would each write maven-metadata.xml without the other's version.
-    # GitHub keeps one waiting run per group: a third release cancels the wait of the second, whose version is then never
-    # published. The run of the second shows this job « cancelled », and nothing is lost: the next release carries its changes.
+    # The limit: GitHub keeps one waiting job per group, so a third release cancels the wait of the second. The second then has its
+    # tag and its GitHub Release, and no published version, until someone runs « Build and sign the release » again in that run:
+    # the publication follows. The next release carries its changes too. (`queue: max` lifts the limit, once actionlint knows it.)
     concurrency:
       group: artifact-repository
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: signed-release
+          artifact-ids: ${{ needs.sign-release.outputs.stage }}
           path: ${{ runner.temp }}
       - name: Unpack the signed release
         env:

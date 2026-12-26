@@ -47,8 +47,9 @@ repository; by hand, `node scripts/pin-supply-chain.mjs --refresh` does it in on
 - **Fuzzing** (0): not applicable to most of our code (Spring services, UI). Skipped on purpose; a property-based test is added where it is cheap
   (parsers, the pack catalogue), and Scorecard only recognises OSS-Fuzz, ClusterFuzzLite, Go native fuzzing, fast-check and similar.
 - **Signed-Releases** and **Packaging** (-1 = not applicable) appear when a repository publishes releases / packages through a workflow Scorecard
-  recognises. npm: see below. Maven: `maven.yml` signs every artifact with OpenPGP and publishes to our own repository, which refuses an unsigned
-  file and a version already there (`actions/artifact-repository`). Maven Central is set aside for now.
+  recognises. npm: see below. Maven: `maven.yml` can sign every artifact with OpenPGP and publish it to our own repository, refusing an unsigned file
+  and a version already there (`actions/artifact-repository`); it does so once a repository asks for it (`registry: artifact-repository`),
+  and none does yet. No release goes to Maven Central for now (ADR JAVA-003).
 
 ## npm provenance and trusted publishing (steps for Oussama)
 

@@ -112,6 +112,14 @@ test("the versions already announced stay in the metadata", async () => {
   assert.deepEqual(publishedVersions(store.kept.get(`${BOM}/maven-metadata.xml`).toString()), ["0.19.8", "0.19.9", VERSION]);
 });
 
+test("an older version published late takes its place in the list, and the latest stays the highest", async () => {
+  const store = memoryStore({ [`${BOM}/maven-metadata.xml`]: metadataOf("0.19.9", "0.20.10") });
+  await release(staged(), store);
+  const metadata = store.kept.get(`${BOM}/maven-metadata.xml`).toString();
+  assert.deepEqual(publishedVersions(metadata), ["0.19.9", VERSION, "0.20.10"]);
+  assert.match(metadata, /<latest>0\.20\.10<\/latest>\s*<release>0\.20\.10<\/release>/);
+});
+
 test("a version one module already has is never written over, and no module is uploaded", async () => {
   const taken = `${PARENT}/${VERSION}/krizaka-parent-${VERSION}.pom`;
   const store = memoryStore({ [taken]: "the first bytes" });

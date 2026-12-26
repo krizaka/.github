@@ -9,9 +9,9 @@ import test from "node:test";
 const workflow = readFileSync(new URL("../.github/workflows/maven.yml", import.meta.url), "utf8");
 const step = workflow.split("# registry-parse:begin\n")[1].split("          # registry-parse:end")[0];
 
-function parse(registry) {
+function parse(registry, releaseTag = "") {
   const out = join(mkdtempSync(join(tmpdir(), "reg-")), "output");
-  const run = spawnSync("bash", ["-c", step], { env: { ...process.env, REGISTRY: registry, GITHUB_OUTPUT: out }, encoding: "utf8" });
+  const run = spawnSync("bash", ["-c", step], { env: { ...process.env, REGISTRY: registry, RELEASE_TAG: releaseTag, GITHUB_OUTPUT: out }, encoding: "utf8" });
   const text = run.status === 0 ? readFileSync(out, "utf8") : "";
   return { status: run.status, stdout: run.stdout, outputs: Object.fromEntries(text.split("\n").filter(Boolean).map((l) => l.split("="))) };
 }
@@ -64,6 +64,36 @@ test("artifact-repository is a registry of its own, never mixed with another", (
   }
 });
 
+test("central with a release tag is refused: that job runs on a tag, so nothing would be uploaded", () => {
+  const refused = parse("central", "v1.2.3");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /registry central publishes from a v\* tag run, never a release-tag/);
+  assert.equal(parse("artifact-repository", "v1.2.3").status, 0);
+  assert.equal(workflow.split("RELEASE_TAG: ${{ inputs.release-tag }}\n        run: |\n          # registry-parse:").length, 3, "both parsers read the tag");
+});
+
+test("the published stage is the very artifact that was signed, by its id: a job that takes its name changes nothing", () => {
+  assert.match(job("sign-release"), /\n {6}stage: \$\{\{ steps\.stage\.outputs\.artifact-id \}\}\n/);
+  assert.match(job("sign-release"), /- id: stage\n {8}uses: actions\/upload-artifact@/);
+  const download = job("publish-release").split("actions/download-artifact@")[1].split("- name:")[0];
+  assert.match(download, /artifact-ids: \$\{\{ needs\.sign-release\.outputs\.stage \}\}/);
+  assert.doesNotMatch(download, /\n {10}(name|pattern):/);
+});
+
+test("the commit that is signed is the one that was verified, checked out by its own id", () => {
+  assert.match(job("verify"), /\n {6}commit: \$\{\{ steps\.commit\.outputs\.commit \}\}\n/);
+  assert.ok(job("verify").indexOf("id: commit") < job("verify").indexOf("mvnw"), "read before any code of the repository runs");
+  assert.match(job("sign-release"), /needs: \[verify, registry\]/);
+  assert.match(job("sign-release"), /ref: \$\{\{ needs\.verify\.outputs\.commit \}\}/);
+});
+
+test("a tag moved after its verification is never signed", () => {
+  const moved = checkTag("v1.2.3", { verified: "0123456789012345678901234567890123456789" });
+  assert.equal(moved.status, 1);
+  assert.match(moved.stdout, /the tag v1\.2\.3 is no longer the commit that was verified/);
+  assert.equal(moved.ranMaven, false);
+});
+
 test("a caller that gives no release tag gets the release jobs of a v* tag only, as before", () => {
   assert.match(workflow, /\n {6}release-tag:\n {8}description: [^\n]*\n {8}required: false\n {8}default: ""/);
   assert.match(job("registry"), /if: startsWith\(github\.ref, 'refs\/tags\/v'\) \|\| inputs\.release-tag != ''/);
@@ -74,7 +104,6 @@ test("a caller that gives no release tag gets the release jobs of a v* tag only,
 test("the release tag is what is verified and signed, and the change gate never skips its verification", () => {
   assert.match(job("verify"), /ref: \$\{\{ inputs\.release-tag && format\('refs\/tags\/\{0\}', inputs\.release-tag\) \|\| '' \}\}/);
   assert.match(job("verify"), /inputs\.release-tag != '' \|\| needs\.changes\.outputs\.code != 'false'/);
-  assert.match(job("sign-release"), /ref: refs\/tags\/\$\{\{ inputs\.release-tag \}\}/);
 });
 
 test("the job that signs never reads the publish key, the job that publishes runs no Maven and reads no signing key", () => {
@@ -92,12 +121,13 @@ test("the job that signs never reads the publish key, the job that publishes run
 
 const releaseTag = workflow.split("# release-tag:begin\n")[1]?.split("          # release-tag:end")[0];
 
-/** A repository with a tag `v1.2.3` on main and a tag `v9.9.9` on a commit main does not have; the step run on `tag`. */
-function checkTag(tag, pomVersion = "1.2.3") {
+/** A repository with a tag `v1.2.3` on main and a tag `v9.9.9` on a commit main does not have; the step run on `tag`, whose commit was `verified`. */
+function checkTag(tag, { pomVersion = "1.2.3", verified } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "release-tag-"));
   const git = (...args) => {
     const run = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
   };
   git("init", "-q", "-b", "main");
   git("commit", "-q", "--allow-empty", "-m", "release");
@@ -107,7 +137,8 @@ function checkTag(tag, pomVersion = "1.2.3") {
   git("tag", "v9.9.9");
   writeFileSync(join(dir, "mvnw"), `#!/bin/sh\necho ran >> mvnw.ran\necho ${pomVersion}\n`, { mode: 0o755 });
   const out = join(dir, "output");
-  const run = spawnSync("bash", ["-euo", "pipefail", "-c", releaseTag], { cwd: dir, env: { ...process.env, TAG: tag, GITHUB_OUTPUT: out }, encoding: "utf8" });
+  const commit = verified ?? git("rev-parse", ["v1.2.3", "v9.9.9"].includes(tag) ? `${tag}^{commit}` : "HEAD");
+  const run = spawnSync("bash", ["-euo", "pipefail", "-c", releaseTag], { cwd: dir, env: { ...process.env, TAG: tag, VERIFIED: commit, GITHUB_OUTPUT: out }, encoding: "utf8" });
   return { status: run.status, stdout: run.stdout, output: run.status === 0 ? readFileSync(out, "utf8") : "", ranMaven: existsSync(join(dir, "mvnw.ran")) };
 }
 
@@ -122,7 +153,7 @@ test("a release tag that is not a version, or whose commit is not on main, is ne
 });
 
 test("a release whose POM says another version than its tag is never signed", () => {
-  const refused = checkTag("v1.2.3", "1.2.4");
+  const refused = checkTag("v1.2.3", { pomVersion: "1.2.4" });
   assert.equal(refused.status, 1);
   assert.match(refused.stdout, /the POM says 1\.2\.4/);
 });
