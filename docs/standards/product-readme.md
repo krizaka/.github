@@ -83,8 +83,11 @@ A product's or a library's sentence is its line in the family table (`packages/o
 repository's is its role in [repositories.md](repositories.md) (`sentenceOf` in `scripts/readme-variants.mjs`). It shows in three places:
 
 - the org profile, `profile/README.md` (`scripts/profile-readme.mjs`), rewritten by the Org profile workflow;
-- the head of the repository's README, rewritten by the brand fan-out; `--check` reads no network, so it does not compare it;
+- the generated head of the repository's README, rewritten by the brand fan-out; `--check` reads no network, so it does not compare it;
 - the GitHub description: `node scripts/repo-descriptions.mjs` prints the command for each one that differs, and runs none.
+
+A README without the generated head keeps the sentence written by hand: today verikora, kridoc, krizaka-ui, krizaka-java and
+krizaka-rust. Their heads, and the GitHub descriptions, follow in krizaka-internal#8479.
 
 Every non-archived repository calls the reusable workflow from `.github/workflows/readme.yml`, on `pull_request` **and**
 `merge_group` so the check reports in the merge queue:

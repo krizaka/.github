@@ -81,8 +81,13 @@ test("a sentence is changed in one place, the family: the profile, the repositor
     const drift = (live) => descriptionDrift(family, { [repo]: live }).filter((d) => d.repo === repo);
     assert.deepEqual([drift("Old."), drift(said)], [[{ repo, live: "Old.", wanted: said }], []]);
   }
+  assert.equal(withSentence("# Kridoc\n\n> Typed.\n", said), "# Kridoc\n\n> Typed.\n", "a README without the generated head is left (krizaka-internal#8479)");
   assert.doesNotMatch(read("profile/products.json"), /"(proof|about)"/, "no second copy");
   assert.equal(movingSentence("krizaka-infra", data, FAMILY), null, "another repository says its role");
+});
+
+test("the page links no board of the organisation: they are private, a visitor reads 404", () => {
+  assert.doesNotMatch(page, /github\.com\/orgs\/krizaka\/projects/);
 });
 
 test("a family that cannot be read stops the generators: no sentence is written from memory", () => {

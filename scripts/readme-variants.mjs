@@ -217,7 +217,7 @@ export function familySentence(member) {
 export const UNREAD_SENTENCE = "(the family's sentence)";
 
 /** The one sentence of a repository: the family's for a product or a library, else its role in the standard (repos.json).
- *  The org profile, the head of the README and the GitHub description all say this one (krizaka-internal#8326). */
+ *  The org profile and a generated README head say this one, and `repo-descriptions.mjs` prints it for the GitHub description (krizaka-internal#8326). */
 export function sentenceOf(entry, productsData, family) {
   const inFamily = [productsData?.products, productsData?.packages].some((rows) => rows && Object.hasOwn(rows, entry.name));
   if (!inFamily) return (entry.role ?? "").trim() || `${entry.name} repository`;

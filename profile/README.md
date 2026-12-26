@@ -11,7 +11,7 @@
 
 # Krizaka
 
-**Know-how, in the open.**<br>[Website](https://www.krizaka.com) · [Blog](https://blog.krizaka.com) · [Roadmap](https://github.com/orgs/krizaka/projects/4) · [Contact](https://www.krizaka.com/en/contact)
+**Know-how, in the open.**<br>[Website](https://www.krizaka.com) · [Blog](https://blog.krizaka.com) · [Contact](https://www.krizaka.com/en/contact)
 
 </div>
 
