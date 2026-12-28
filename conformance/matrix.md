@@ -1,6 +1,6 @@
 # Conformance matrix
 
-Generated 2026-12-27 01:15 HNE by https://github.com/krizaka/.github/actions/runs/52067125099 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
+Generated 2026-12-28 01:22 HNE by https://github.com/krizaka/.github/actions/runs/52238026068 from `docs/standards/rules.json` against main of every active repository of `repos.json`. Machine-readable: [matrix.json](matrix.json).
 
 | rule | pass | fail | unknown | manual |
 |---|---:|---:|---:|---:|
@@ -71,13 +71,13 @@ Generated 2026-12-27 01:15 HNE by https://github.com/krizaka/.github/actions/run
 | repo | commit | failing rules | unknown |
 |---|---|---|---|
 | .github | 52a0598 | commit-trailers-required, org-labels, dependabot-automerge, formatter, prepush-format-security, required-checks-profile, merge-resolution, time-limits, required-checks-report-in-queue, docs-map, no-github-packages-url, playwright-locked | none |
-| folioviv | bf96c7c | commit-trailers-required, org-labels, journeys, required-checks-report-in-queue, no-self-issues, token-permissions | none |
-| kridoc | 2ea0289 | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, product-readme | none |
+| folioviv | c091e89 | commit-trailers-required, org-labels, journeys, required-checks-report-in-queue, no-self-issues, token-permissions | none |
+| kridoc | bf93f13 | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, product-readme | none |
 | krizaka-agents | e3982ca | commit-trailers-required, shared-ci, no-inline-sonar, dependabot-config, org-labels, agents-anti-slop, no-departed-product, formatter, prepush-format-security, agents-template, required-checks-profile, merge-resolution, time-limits, rules-register, product-readme | none |
 | krizaka-agents-site | 0a1add7 | commit-trailers-required, dependabot-config, org-labels, release-propagation, time-limits, tests-in-shared-ci, product-readme | none |
 | krizaka-blog | 3d1cfb7 | commit-trailers-required, dependabot-config, org-labels, time-limits, site-no-raw-colour, product-readme | none |
 | krizaka-cla-signatures | 80e8eb8 | product-readme | none |
-| krizaka-com | f27650e | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, time-limits, required-checks-report-in-queue, product-status-word, product-readme | none |
+| krizaka-com | 0a564dc | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, time-limits, required-checks-report-in-queue, product-status-word, product-readme | none |
 | krizaka-coming-soon | 9c67f35 | release-propagation, product-readme | none |
 | krizaka-infra | 34c15ac | commit-trailers-required, dependabot-config, org-labels, release-propagation, time-limits, no-self-issues, docs-map, tests-in-shared-ci, product-readme | none |
 | krizaka-internal | 539a69c | product-readme | none |
@@ -89,7 +89,7 @@ Generated 2026-12-27 01:15 HNE by https://github.com/krizaka/.github/actions/run
 | krizaka-ts | d090a2a | commit-trailers-required, dependabot-config, org-labels, agents-anti-slop, time-limits, required-checks-report-in-queue | none |
 | krizaka-ui | 5487f5f | dependabot-config, org-labels, agents-anti-slop, formatter, prepush-format-security, time-limits, required-checks-report-in-queue, site-no-raw-colour, product-readme | none |
 | krizaka-ui-builder | 039c2bb | dependabot-config, org-labels, agents-anti-slop, workspace-guard, formatter, required-checks-profile, time-limits, docs-map, product-readme | none |
-| sovkora | b71e6f1 | commit-trailers-required, ci-commit-identity, org-labels, formatter, prepush-format-security, journeys, no-self-issues, tests-in-shared-ci, token-permissions | none |
+| sovkora | 982cbbf | commit-trailers-required, ci-commit-identity, org-labels, formatter, prepush-format-security, journeys, no-self-issues, tests-in-shared-ci, token-permissions | none |
 | verikora | 637e9f0 | commit-trailers-required, dependabot-config, org-labels, journeys, required-checks-report-in-queue, no-self-issues, token-permissions, product-readme | none |
 
 Out of scope (paused or archived): krizaka-cla-signatures, krizaka-coming-soon, krizaka-internal, krizaka-template, krizaka-template-desktop, krizaka-template-web.
