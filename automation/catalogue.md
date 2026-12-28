@@ -1,8 +1,8 @@
 # Automation catalogue
 
-Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions/runs/52067125099 from the files of 17 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
+Generated 2026-12-28T06:17:36.438Z by https://github.com/krizaka/.github/actions/runs/52238026068 from the files of 17 active repositories at their default branch (ADR-026). Machine-readable: [catalogue.json](catalogue.json), schema `krizaka.automation/1`; fields explained in docs/standards/automation-catalogue.md.
 
-**1264 units.**
+**1265 units.**
 
 ## By kind
 
@@ -11,11 +11,11 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 | CI check | 494 |
 | agent hook | 17 |
 | cron | 25 |
-| deploy | 76 |
-| dev tool | 221 |
+| deploy | 75 |
+| dev tool | 222 |
 | generator | 81 |
 | git hook | 18 |
-| library | 311 |
+| library | 312 |
 | one-off | 21 |
 
 ## By type
@@ -27,7 +27,7 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 | entrypoint | 9 |
 | hook-config | 6 |
 | npm-script | 169 |
-| script | 751 |
+| script | 752 |
 | template | 8 |
 | workflow | 281 |
 
@@ -39,7 +39,7 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 | sovkora | 172 | 31 | 10 | 12 | 5 | 5 | 0 |
 | krizaka-agents | 70 | 33 | 0 | 3 | 0 | 7 | 0 |
 | .github | 249 | 19 | 2 | 11 | 6 | 4 | 0 |
-| folioviv | 107 | 26 | 3 | 2 | 2 | 4 | 1 |
+| folioviv | 108 | 26 | 3 | 2 | 2 | 4 | 1 |
 | verikora | 120 | 25 | 3 | 0 | 1 | 3 | 3 |
 | krizaka-com | 77 | 14 | 1 | 2 | 1 | 2 | 2 |
 | krizaka-blog | 70 | 9 | 3 | 1 | 3 | 0 | 1 |
@@ -81,7 +81,6 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 - `folioviv` `apps/web/scripts/default-media/build.mjs` (generator, 89 lines)
 - `folioviv` `apps/web/scripts/enrich-saint-henri.mjs` (one-off, 27 lines)
 - `folioviv` `apps/web/scripts/explore-plan.mjs` (dev tool, 129 lines)
-- `folioviv` `apps/web/scripts/publish-home-media.mjs` (deploy, 145 lines)
 - `folioviv` `apps/web/scripts/qa-reset-walker.mjs` (dev tool, 35 lines)
 - `folioviv` `apps/web/scripts/seed-staff-day.mjs` (dev tool, 87 lines)
 - `folioviv` `package.json#db:rebuild` (dev tool, 1 lines)
@@ -97,6 +96,7 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 - `folioviv` `packages/db/package.json#db:rebuild` (dev tool, 1 lines)
 - `folioviv` `packages/db/package.json#repair:shop-owners` (dev tool, 1 lines)
 - `folioviv` `packages/db/package.json#seed` (dev tool, 1 lines)
+- `folioviv` `packages/db/package.json#seed:demos` (dev tool, 1 lines)
 - … and 187 more in catalogue.json
 
 ### No test (46)
@@ -275,7 +275,6 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 
 | Day | Units | Nothing calls it | No test | Regex over 80 characters | Over 400 lines | No header | Copied |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 2026-12-11 | 1804 | 292 | 57 | 57 | 110 | 35 | 20 |
 | 2026-12-12 | 1813 | 291 | 57 | 57 | 114 | 35 | 20 |
 | 2026-12-13 | 1813 | 291 | 57 | 57 | 114 | 35 | 20 |
 | 2026-12-17 | 1233 | 225 | 52 | 44 | 23 | 36 | 20 |
@@ -289,3 +288,4 @@ Generated 2026-12-27T06:12:09.459Z by https://github.com/krizaka/.github/actions
 | 2026-12-25 | 1246 | 227 | 47 | 44 | 23 | 36 | 16 |
 | 2026-12-26 | 1271 | 231 | 45 | 43 | 26 | 36 | 15 |
 | 2026-12-27 | 1264 | 227 | 46 | 42 | 23 | 43 | 11 |
+| 2026-12-28 | 1265 | 227 | 46 | 42 | 23 | 43 | 11 |
