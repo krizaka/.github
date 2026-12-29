@@ -1,4 +1,4 @@
-# Architecture as code (ADR-027) — 2026-12-28
+# Architecture as code (ADR-027) — 2026-12-29
 
 **7 / 17** active repositories in sync with `main` · **101** drift items · homes: 6 ok, 6 missing, 0 invalid.
 
@@ -18,7 +18,7 @@ Drift by kind: undocumented 95, phantom 0, reached 0, gone 0, missing 6, invalid
 | krizaka-ts | `d090a2a` | fail | undocumented: krizaka-ts is on main and no current element binds it; undocumented: krizaka-ts/packages/api-keys is on main and no current element binds it; undocumented: krizaka-ts/packages/architecture is on main and no current element binds it (+29) |
 | krizaka-ui | `5487f5f` | fail | undocumented: krizaka-ui/apps/site is on main and no current element binds it; undocumented: krizaka-ui/apps/storybook is on main and no current element binds it; undocumented: krizaka-ui/packages/a11y-audit is on main and no current element binds it (+20) |
 | krizaka-ui-builder | `039c2bb` | fail | undocumented: krizaka-ui-builder is on main and no current element binds it; undocumented: krizaka-ui-builder/packages/core is on main and no current element binds it |
-| sovkora | `982cbbf` | pass |  |
+| sovkora | `adb61aa` | pass |  |
 | verikora | `637e9f0` | pass |  |
 
 | system | home | model | repositories bound |
