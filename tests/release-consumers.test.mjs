@@ -51,6 +51,16 @@ describe("the list of consumers", () => {
     const written = JSON.parse(listOf({ a: ["@krizaka/ui"] }, { withoutReceiver: { a: "a person moves it", gone: "retired" }, withoutTicket: { a: "with the migration", gone: "retired" } }));
     assert.deepEqual([written.withoutReceiver, written.withoutTicket], [{ a: "a person moves it" }, { a: "with the migration" }]);
   });
+  it("the sites that a merge puts online wait for a person, each with its reason", () => {
+    const { withoutAutoMerge, repos } = json("../orchestration/release-consumers.json");
+    assert.deepEqual(Object.keys(withoutAutoMerge), ["folioviv", "krizaka-blog", "krizaka-java", "krizaka-lab", "krizaka-ts", "sovkora", "verikora"]);
+    for (const [repo, reason] of Object.entries(withoutAutoMerge)) {
+      assert.ok(repo in repos, `${repo} is not on the list`);
+      assert.ok(reason.length >= MIN_REASON, `${repo}: a sentence a reviewer can judge`);
+    }
+    const written = JSON.parse(listOf({ a: ["@krizaka/ui"] }, { withoutAutoMerge: { a: "a merge publishes the site", gone: "retired" } }));
+    assert.deepEqual(written.withoutAutoMerge, { a: "a merge publishes the site" });
+  });
   it("reads every repository of the organisation, the paused ones too, but not an archived one", () => {
     const repositories = [
       { name: "a", status: "Complies", archived: false },

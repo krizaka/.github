@@ -526,6 +526,7 @@ function fakeRepository(open, orphans = {}) {
       const rows = pages(open.map(({ commits: _, ...pr }) => pr));
       return [rows.slice(0, 100), rows.slice(100)].filter((page, i) => i === 0 || page.length > 0).map((page) => JSON.stringify(page)).join("\n");
     }
+    if (line.startsWith("gh pr view")) return String(open.some(({ url, armed }) => armed && line.includes(url)));
     if (line.startsWith("git rev-parse")) return "new tree\nmain";
     const read = /\/commits\/(\w+) /.exec(line)?.[1];
     if (read) return [...open, ...Object.values(orphans)].find(({ sha }) => sha === read)?.built ?? "old tree\nmain";
@@ -701,6 +702,25 @@ describe("one standing pull request per leg", () => {
     assert.match(publish(landing), /::notice::#4 \(deps\/krizaka\) is in the merge queue/);
     assert.deepEqual(landing.said("-X PATCH"), [], "its title says what lands");
     assert.throws(() => publish(refused(false)), /protected branch hook declined/);
+  });
+
+  it("a wave of any other repository arms auto-merge", () => {
+    const github = fakeRepository([]);
+    publish(github);
+    assert.deepEqual(github.said("gh pr merge"), [`gh pr merge https://github.com/${OWN}/pull/99 --auto --squash`]);
+    assert.match(github.said("gh pr create")[0], /CI decides/);
+  });
+
+  it("a wave of a repository without auto-merge is opened, disarmed and left to a person", () => {
+    const opened = fakeRepository([]);
+    publish(opened, { byPerson: true });
+    assert.deepEqual(opened.said("gh pr merge"), []);
+    assert.match(opened.said("gh pr create")[0], /A person merges it/);
+    for (const built of ["old tree\nmain", "new tree\nmain"]) {
+      const armed = fakeRepository([openPr(4, "deps/krizaka", [bumpCommit], { title: WAVE_TITLE, built, armed: true })]);
+      publish(armed, { byPerson: true });
+      assert.deepEqual(armed.said("gh pr merge"), [`gh pr merge https://github.com/${OWN}/pull/4 --disable-auto`]);
+    }
   });
 
   it("the breaking leg is labelled, never auto-merged", () => {
