@@ -19,9 +19,9 @@
     { "id": "ts", "kind": "docs", "repo": "krizaka-ts" },
     { "id": "rust", "kind": "docs", "repo": "krizaka-rust" },
     { "id": "lab", "kind": "lab", "repo": "krizaka-lab" },
-    { "id": "sovkora", "kind": "product", "repo": "krizaka-coming-soon" },
-    { "id": "verikora", "kind": "product", "repo": "krizaka-coming-soon" },
-    { "id": "folioviv", "kind": "product", "repo": "krizaka-coming-soon" },
+    { "id": "sovkora", "kind": "product", "repo": "sovkora" },
+    { "id": "verikora", "kind": "product", "repo": "verikora" },
+    { "id": "folioviv", "kind": "product", "repo": "folioviv" },
     { "id": "kridoc", "kind": "product", "repo": "kridoc" },
     { "id": "agents", "kind": "agents", "repo": "krizaka-agents-site", "host": "agents.krizaka.com", "public": false }
   ]

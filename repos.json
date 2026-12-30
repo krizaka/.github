@@ -19,6 +19,7 @@
       "team": "folioviv",
       "kind": "app",
       "deploy": [
+        "folioviv-coming-soon",
         "folioviv-dev"
       ],
       "archived": false,
@@ -96,19 +97,6 @@
       "archived": false,
       "visibility": "public",
       "status": "Complies"
-    },
-    {
-      "name": "krizaka-coming-soon",
-      "owner": "krizaka",
-      "role": "Folioviv's coming-soon page (www.folioviv.com), a static site in the DigitalOcean team krizaka-prod, until it is served from krizaka/folioviv",
-      "team": "krizaka",
-      "kind": "site",
-      "deploy": [
-        "folioviv-coming-soon"
-      ],
-      "archived": false,
-      "visibility": "private",
-      "status": "Paused (retired, to be archived, krizaka-internal#7954: out of the matrix)"
     },
     {
       "name": "krizaka-infra",

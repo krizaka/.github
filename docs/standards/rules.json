@@ -154,8 +154,7 @@
       "exempt": {
         "kridoc": "OpenSSF Scorecard and its public results are for public repositories only; this repository is private (founder, 2026-11-04, krizaka-internal#2364).",
         "krizaka-infra": "OpenSSF Scorecard and its public results are for public repositories only; this repository is private (founder, 2026-11-04, krizaka-internal#2364).",
-        "krizaka-agents": "OpenSSF Scorecard and its public results are for public repositories only; this repository is private (founder, 2026-11-04, krizaka-internal#2364).",
-        "krizaka-coming-soon": "OpenSSF Scorecard and its public results are for public repositories only; this repository is private (founder, 2026-11-04, krizaka-internal#2364)."
+        "krizaka-agents": "OpenSSF Scorecard and its public results are for public repositories only; this repository is private (founder, 2026-11-04, krizaka-internal#2364)."
       }
     },
     {
@@ -494,7 +493,6 @@
         ],
         "onlyRepos": [
           "krizaka-com",
-          "krizaka-coming-soon",
           "kridoc",
           "verikora",
           "folioviv",
@@ -1151,7 +1149,6 @@
         ],
         "onlyRepos": [
           "krizaka-com",
-          "krizaka-coming-soon",
           "kridoc",
           "verikora",
           "folioviv",
@@ -1178,7 +1175,6 @@
         ],
         "onlyRepos": [
           "krizaka-com",
-          "krizaka-coming-soon",
           "kridoc",
           "verikora",
           "folioviv",
@@ -1255,7 +1251,6 @@
         ],
         "onlyRepos": [
           "krizaka-com",
-          "krizaka-coming-soon",
           "kridoc",
           "verikora",
           "folioviv",
@@ -1282,7 +1277,6 @@
         ],
         "onlyRepos": [
           "krizaka-com",
-          "krizaka-coming-soon",
           "kridoc",
           "verikora",
           "folioviv",
@@ -1374,7 +1368,6 @@
         ],
         "onlyRepos": [
           "krizaka-com",
-          "krizaka-coming-soon",
           "krizaka-blog",
           "kridoc",
           "verikora",
@@ -1487,7 +1480,7 @@
       },
       "fix": {
         "type": "manual",
-        "note": "bump the kit packages of the site to the latest (the bump-krizaka.yml workflow does it on a release; krizaka-coming-soon needs the workflow first, release-propagation); until its own fix ticket lands the cell is reported, it blocks no other repository"
+        "note": "bump the kit packages of the site to the latest (the bump-krizaka.yml workflow does it on a release); until its own fix ticket lands the cell is reported, it blocks no other repository"
       }
     },
     {

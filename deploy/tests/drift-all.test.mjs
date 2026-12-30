@@ -33,7 +33,7 @@ test("drift-all: a different plain value, an unreadable spec, a missing app and 
 });
 
 test("drift-all: an app of another team (krizaka-prod) is not read with the Krizaka team's token, and is read with its own", async () => {
-  const prod = { app: "verikora-coming-soon", repo: "krizaka/krizaka-coming-soon", spec: ".do/app-verikora.yaml", team: "krizaka-prod" };
+  const prod = { app: "verikora-coming-soon", repo: "krizaka/verikora", spec: "deploy/digitalocean/www.app.yaml", team: "krizaka-prod" };
   const both = { apps: [...registry.apps, prod] };
   const r1 = await driftAll({ registry: both, doctl: team(), fetch: serve(liveSpec()), env: {} });
   assert.deepEqual(r1, { ok: ["krizaka-com"], drift: [] });
