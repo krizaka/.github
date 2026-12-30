@@ -20,8 +20,9 @@ const keys = (text) => (text ?? "").split(",").filter(Boolean);
 async function deployCommand({ flag, value, argv }) {
   const config = loadConfig(value("--config") ?? ".krizaka-deploy.json");
   const target = value("--app");
+  const allowChange = keys(value("--allow-change"));
   if (target) {
-    const { repo, spec } = applyTarget(registry(), target, config);
+    const { repo, spec } = applyTarget(registry(), target, config, allowChange);
     console.log(`target: ${target} (${repo}, ${spec}), listed in deploy/apps.json`);
   }
   const report = await deploy(
@@ -32,7 +33,7 @@ async function deployCommand({ flag, value, argv }) {
       expectSha: value("--expect-sha") || null,
       skipHeadCheck: flag("--skip-head-check"),
       allowDrop: keys(value("--allow-drop")),
-      allowChange: keys(value("--allow-change")),
+      allowChange,
       setSecret: keys(value("--set-secret")),
       shareSecret: keys(value("--share-secret")),
       only: keys(value("--only")),
@@ -90,7 +91,7 @@ function routesCommand({ rest }) {
 export const COMMANDS = {
   deploy: {
     args: `${CONFIG} [--dry-run] [--apply] [--expect-sha <sha>] [--skip-head-check] [--allow-drop KEY,…] [--allow-change KEY,…] [--set-secret KEY,…] [--share-secret KEY,…] [--app <name>] [--only services/web,…] [--health-attempts n] [--health-delay-ms ms]`,
-    what: "guards, then a deployment that must reach ACTIVE, then the live checks. --apply sends the spec file; --app (CI, deploy-spec-apply) refuses unless deploy/apps.json lists <name>, of the Krizaka team, with the configuration's spec; --only takes only these components from the file, the others stay as they run; --dry-run reads everything (guards, live spec, the file's merge, the live site) and changes nothing",
+    what: "guards, then a deployment that must reach ACTIVE, then the live checks. --apply sends the spec file; --app (CI, deploy-spec-apply) refuses unless deploy/apps.json lists <name>, of the Krizaka team, with the configuration's spec, and lists every key of --allow-change for it; --only takes only these components from the file, the others stay as they run; --dry-run reads everything (guards, live spec, the file's merge, the live site) and changes nothing",
     run: deployCommand,
   },
   check: { args: CONFIG, what: "live checks only (health, robots/noindex, SEO family)", run: checkCommand },

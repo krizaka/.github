@@ -1,8 +1,8 @@
 {
-  "_": "Every App Platform app and where its spec lives (main of the repository); `team` names the DigitalOcean team when it is not the Krizaka team (krizaka-prod: the commercial domains). `krizaka-deploy drift-all` compares each app of the team it is authenticated for with the live app (report only). A new app is added here in the PR that creates it.",
+  "_": "Every App Platform app and where its spec lives (main of the repository); `team` names the DigitalOcean team when it is not the Krizaka team (krizaka-prod: the commercial domains). `krizaka-deploy drift-all` compares each app of the team it is authenticated for with the live app (report only). `allowChange` lists the plain variables a hand-started deploy-spec-apply may change in the live app when it is asked to by name; without it, none. A new app is added here in the PR that creates it.",
   "apps": [
     { "app": "krizaka-com", "repo": "krizaka/krizaka-com", "spec": "deploy/digitalocean/app.yaml" },
-    { "app": "krizaka-blog", "repo": "krizaka/krizaka-blog", "spec": ".do/app.yaml" },
+    { "app": "krizaka-blog", "repo": "krizaka/krizaka-blog", "spec": ".do/app.yaml", "allowChange": ["MAIL_FROM"] },
     { "app": "krizaka-ui-site", "repo": "krizaka/krizaka-ui", "spec": "apps/site/deploy/app.yaml" },
     { "app": "krizaka-java-site", "repo": "krizaka/krizaka-java", "spec": ".do/app.yaml" },
     { "app": "krizaka-ts-site", "repo": "krizaka/krizaka-ts", "spec": ".do/app.yaml" },
