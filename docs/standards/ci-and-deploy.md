@@ -460,7 +460,8 @@ ones included (`scripts/gen-release-consumers.mjs`). `--check` runs every day an
 while it is red; run the script and open a pull request. A repository on the list has the receiver of `workflow-templates/bump-krizaka.yml` (this one: `bump-own-krizaka.yml`),
 or its reason in `withoutReceiver`: why no robot moves its packages, and who does. `withoutTicket` holds the reason of a repository whose late packages open
 no ticket. `withoutAutoMerge` holds the sites that a merge to `main` puts online by itself: their wave opens, is never armed (one armed before is
-disarmed), and waits for a person who has looked at the site (krizaka-internal#8648). These three maps are the part of the file written by hand; the
+disarmed), and waits for a person who has looked at the site (krizaka-internal#8648). Dependabot is the other way in: `dependabot-automerge.yml` arms no
+update that holds a Krizaka package, in any repository; a caller runs it at the commit it pins, so a change there reaches it with its next pin update. These three maps are the part of the file written by hand; the
 generator keeps them.
 
 **An update nobody can land by itself gets one ticket** (`scripts/krizaka-late-issues.mjs`, daily) in krizaka-internal, in Next, under the product
