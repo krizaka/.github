@@ -20,7 +20,7 @@ exception: it is named after the product alone, with no role suffix.
   `krizaka-<capability>` for a shared service. The current capabilities are `desktop` (the shared Tauri crate) and
   `composer` (Krizaka Composer, the Krizaka fork of Puck published as `@krizaka/composer`: the visual page editor,
   folioviv ADR-010). Company repositories: `krizaka-agents`, `krizaka-internal`,
-  `krizaka-cla-signatures`, `krizaka-coming-soon`, `krizaka-agents-site` (the public documentation site of the agents) and `krizaka-social` (the scheduled social posts).
+  `krizaka-cla-signatures`, `krizaka-agents-site` (the public documentation site of the agents) and `krizaka-social` (the scheduled social posts).
 - **Templates:** `krizaka-template-<target>` (`web`, `desktop`).
 
 This is a closed role vocabulary. A new product or shared capability must be added to this standard and the name checker
@@ -45,7 +45,6 @@ rule. GitHub redirects every old name; the old → new table is `docs/standards/
 | `krizaka-blog` | Shared blog | Complies |
 | `krizaka-cla-signatures` | Signatures of the CLA, written by the CLA workflow | **Paused** (data only, no code: out of the matrix) |
 | `krizaka-com` | Shared company site | Complies |
-| `krizaka-coming-soon` | Folioviv's coming-soon page (www.folioviv.com), a static site in the DigitalOcean team krizaka-prod, until it is served from krizaka/folioviv | **Paused** (retired, to be archived, krizaka-internal#7954: out of the matrix) |
 | `krizaka-infra` | Shared infrastructure as code | Complies |
 | `krizaka-internal` | Internal issues and notes (private) | **Paused** (issues only, no code: out of the matrix) |
 | `krizaka-java` | Shared Java build | Complies |

@@ -43,7 +43,7 @@ describe("the list of consumers", () => {
   });
   it("keeps the reason of a repository without a receiver or without a ticket, a sentence, and drops it when the repository leaves the list", () => {
     const committed = json("../orchestration/release-consumers.json");
-    assert.deepEqual(Object.keys(committed.withoutTicket), ["krizaka-coming-soon", "krizaka-infra"]);
+    assert.deepEqual(Object.keys(committed.withoutTicket), ["krizaka-infra"]);
     for (const [repo, reason] of [committed.withoutReceiver, committed.withoutTicket].flatMap(Object.entries)) {
       assert.ok(repo in committed.repos, `${repo} is not on the list`);
       assert.ok(reason.length >= MIN_REASON, `${repo}: a sentence a reviewer can judge`);
