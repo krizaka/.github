@@ -415,9 +415,14 @@ function pullRequestTitle(title) {
   return cut(kept);
 }
 
-/** The wave arms auto-merge (CI decides); a breaking release is labelled and waits for its migration. */
+const isArmed = ({ url, run }) => run("gh", ["pr", "view", url, "--json", "autoMergeRequest", "--jq", ".autoMergeRequest != null"]) === "true";
+
+/** The wave arms auto-merge (CI decides), or waits for a person, disarmed, where a merge publishes a public site; a breaking release is labelled and waits for its migration. */
 const FINISH = {
-  wave: ({ url, run }) => run("gh", ["pr", "merge", url, "--auto", "--squash"]),
+  wave: ({ url, byPerson, run }) => {
+    if (!byPerson) run("gh", ["pr", "merge", url, "--auto", "--squash"]);
+    else if (isArmed({ url, run })) run("gh", ["pr", "merge", url, "--disable-auto"]);
+  },
   breaking: ({ repo, url, run }) => {
     run("gh", ["label", "create", "breaking", "-R", `krizaka/${repo}`, "--force", "--description", "A major or a 0.x release: migrate before merging", "--color", "B60205"]);
     run("gh", ["pr", "edit", url, "--add-label", "breaking"]);
@@ -425,7 +430,7 @@ const FINISH = {
 };
 
 const BODY = {
-  wave: (details) => `The @krizaka packages behind the last version of the major they use, after a release (krizaka/.github#388). It moves: ${details}. CI decides; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
+  wave: (details, byPerson) => `The @krizaka packages behind the last version of the major they use, after a release (krizaka/.github#388). It moves: ${details}. ${byPerson ? "A person merges it: a merge publishes a public site (`withoutAutoMerge`)" : "CI decides"}; majors and 0.x minors come in their own pull request. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
   breaking: (details) => `The breaking @krizaka releases (a major, or a 0.x minor) this repository has not taken (krizaka/.github#388). It moves: ${details}. Not auto-merged: migrate what breaks, then merge. One standing pull request, rebuilt from the default branch at each release until a commit is added by hand.`,
 };
 
@@ -434,7 +439,7 @@ const BODY = {
  * closes the older hash-named ones. A standing pull request that would lose something, that has nothing to change (krizaka-internal#8472) or that is
  * in the merge queue keeps its commit, with a notice.
  */
-export function publishLeg({ repo, scope, title, details, base, complete, run = runProgram, log = console.log }) {
+export function publishLeg({ repo, scope, title, details, base, complete, byPerson = false, run = runProgram, log = console.log }) {
   const { branch, hashed } = legOf(scope);
   const lines = details.split("; ");
   const open = ownPullRequests({ repo, run });
@@ -452,7 +457,7 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
   const same = alreadyThere({ repo, tip, run });
   if (same && standing?.title === pullRequestTitle(title)) {
     log(`::notice::#${standing.number} (${branch}) keeps its commit: this release changes nothing in it`);
-    FINISH[scope]({ repo, url: standing.url, run }); // a run that stopped after its push is finished by this one
+    FINISH[scope]({ repo, url: standing.url, byPerson, run }); // a run that stopped after its push is finished by this one
     return;
   }
   if (!same && !replaceBranch({ repo, branch, tip, standing, run })) {
@@ -460,11 +465,11 @@ export function publishLeg({ repo, scope, title, details, base, complete, run = 
     return;
   }
   const url = publishPinPr({
-    repo, branch, title: pullRequestTitle(title), body: BODY[scope](details), run, open, log,
+    repo, branch, title: pullRequestTitle(title), body: BODY[scope](details, byPerson), run, open, log,
     older: (pr) => complete && hashed.test(pr.head),
     deleteBranch: (pr) => !contentOf({ repo, base, sha: pr.sha, run }).work,
   });
-  FINISH[scope]({ repo, url, run });
+  FINISH[scope]({ repo, url, byPerson, run });
   log(url);
 }
 
@@ -494,9 +499,13 @@ function postbumpCommand() {
   return 0;
 }
 
+const readConsumers = () => JSON.parse(readFileSync(CONSUMERS_FILE, "utf8"));
+
 /** The leg `publish` and `close` work on, from their flags and the workflow's environment. */
 function legFrom(flags, env = process.env) {
-  return { repo: env.GITHUB_REPOSITORY.split("/")[1], scope: scopeOf(flags), title: env.TITLE, details: env.DETAILS, base: env.BASE, complete: env.COMPLETE === "true" };
+  const repo = env.GITHUB_REPOSITORY.split("/")[1];
+  const byPerson = repo in readConsumers().withoutAutoMerge;
+  return { repo, byPerson, scope: scopeOf(flags), title: env.TITLE, details: env.DETAILS, base: env.BASE, complete: env.COMPLETE === "true" };
 }
 
 async function main([command, ...rest]) {
@@ -505,7 +514,7 @@ async function main([command, ...rest]) {
     return 0;
   }
   const [argument, ...flags] = rest;
-  const consumers = JSON.parse(readFileSync(CONSUMERS_FILE, "utf8")).repos;
+  const consumers = readConsumers().repos;
   const dryRun = flags.includes("--dry-run");
   // An empty argument is « nothing published » (the publisher passes PACKAGES="" then): nobody to tell, not an error.
   const packages = normalisePackages(JSON.parse(argument?.trim() || "{}"));

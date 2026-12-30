@@ -1,6 +1,8 @@
 # Dependabot auto-merge, org-wide (reusable). A repository calls it from a thin pull_request_target workflow
 # (see workflow-templates/dependabot-automerge.yml). Patch and minor updates — grouped pull requests included — are
-# set to auto-merge (squash); the required checks still gate the merge. A major update stays manual.
+# set to auto-merge (squash); the required checks still gate the merge. A major update stays manual, and so does one that
+# holds a Krizaka package (@krizaka/* of npm, com.krizaka of Maven): it changes public sites that a merge puts online, so a
+# person merges it, and it is disarmed when it was armed before (krizaka-internal#8648).
 name: Dependabot auto-merge
 
 on:
@@ -29,7 +31,16 @@ jobs:
 
       - name: Enable auto-merge (not a major)
         if: steps.meta.outputs.update-type != 'version-update:semver-major'
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          case ",${NAMES// /}" in
+            *,@krizaka/* | *,com.krizaka:*)
+              echo "::notice::a Krizaka package is in this update: a person merges it"
+              armed=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+              if [ "$armed" = "true" ]; then gh pr merge --disable-auto "$PR_URL"; fi
+              ;;
+            *) gh pr merge --auto --squash "$PR_URL" ;;
+          esac
         env:
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ github.token }}

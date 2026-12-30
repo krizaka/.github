@@ -405,7 +405,7 @@ runs [`bump-krizaka.yml`](../../.github/workflows/bump-krizaka.yml), whose logic
   the last version of the major in use, the breaking one to npm's `latest` when that is another major. Both may be open at once for the same
   package. For a 0.x version, the minor plays the part of the major. Once the major is on main, the next run of the robot closes the ordinary one.
 - **One standing pull request per leg**, rebuilt from the default branch at each release and updated in place: `deps/krizaka` (patches
-  and minors, auto-merged on green) and `deps/krizaka-breaking` (a major or a 0.x minor, labelled `breaking`, waits for its
+  and minors, auto-merged on green, or merged by a person, see below) and `deps/krizaka-breaking` (a major or a 0.x minor, labelled `breaking`, waits for its
   migration). The older `deps/krizaka-<hash>` ones are closed as superseded.
 - **A release that changes nothing in a standing pull request leaves its commit** (krizaka-internal#8472): when the rebuild gives the same tree on the
   same parent, nothing is pushed, so its checks and its review stand. One in the merge queue, where GitHub refuses a push, is left to land. The run
@@ -459,7 +459,10 @@ names a `@krizaka/*` package and gives no dependency it can read is an error, ne
 ones included (`scripts/gen-release-consumers.mjs`). `--check` runs every day and fails, naming each repository the list has wrong, with one issue
 while it is red; run the script and open a pull request. A repository on the list has the receiver of `workflow-templates/bump-krizaka.yml` (this one: `bump-own-krizaka.yml`),
 or its reason in `withoutReceiver`: why no robot moves its packages, and who does. `withoutTicket` holds the reason of a repository whose late packages open
-no ticket. These two maps are the part of the file written by hand; the generator keeps them.
+no ticket. `withoutAutoMerge` holds the sites that a merge to `main` puts online by itself: their wave opens, is never armed (one armed before is
+disarmed), and waits for a person who has looked at the site (krizaka-internal#8648). Dependabot is the other way in: `dependabot-automerge.yml` arms no
+update that holds a Krizaka package, in any repository; a caller runs it at the commit it pins, so a change there reaches it with its next pin update. These three maps are the part of the file written by hand; the
+generator keeps them.
 
 **An update nobody can land by itself gets one ticket** (`scripts/krizaka-late-issues.mjs`, daily) in krizaka-internal, in Next, under the product
 that owns the repository.
