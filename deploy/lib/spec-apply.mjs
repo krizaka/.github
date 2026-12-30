@@ -8,16 +8,19 @@ import { COMPONENT_KINDS, isSecret } from "./spec.mjs";
 
 /**
  * The registry entry a spec-apply run may apply: listed in apps.json, of the Krizaka team (krizaka-prod is out of scope), and the
- * repository's .krizaka-deploy.json names the same app and the same spec file. Throws a GuardError otherwise.
+ * repository's .krizaka-deploy.json names the same app and the same spec file. A live value the run asks to change (`allowChange`, by key)
+ * must be one the entry lists. Throws a GuardError otherwise.
  * @returns {{ app: string, repo: string, spec: string }}
  */
-export function applyTarget(registry, app, config) {
+export function applyTarget(registry, app, config, allowChange = []) {
   const entry = registry.apps.find((a) => a.app === app);
   if (!entry) throw new GuardError("registry", `${app} is not listed in deploy/apps.json: a spec is applied only to an app the registry lists`);
   const team = entry.team ?? DEFAULT_TEAM;
   if (team !== DEFAULT_TEAM) throw new GuardError("registry", `${app} belongs to the team ${team}: spec-apply applies to the ${DEFAULT_TEAM} dev apps only`);
   if (config.app !== app) throw new GuardError("registry", `the configuration names the app ${config.app}, not ${app}`);
   if (config.spec !== entry.spec) throw new GuardError("registry", `the configuration's spec is ${config.spec}; deploy/apps.json registers ${entry.spec} for ${app}`);
+  const unlisted = allowChange.filter((key) => !entry.allowChange?.includes(key));
+  if (unlisted.length) throw new GuardError("registry", `deploy/apps.json does not let ${app} change ${unlisted.join(", ")} in the live app`);
   return { app: entry.app, repo: entry.repo, spec: entry.spec };
 }
 

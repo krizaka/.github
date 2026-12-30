@@ -18,7 +18,7 @@ test("drift: a plain value, an ingress or a component that differs is reported (
   f.services[0].envs[0].value = "unset";
   f.ingress = { rules: [{ match: { path: { prefix: "/" } }, component: { name: "web" } }] };
   const drift = await specDrift(f, liveSpec());
-  assert.ok(drift.some((d) => /NEXT_PUBLIC_MEDIA_CDN_URL is 'https:\/\/krizaka-assets.b-cdn.net' in the live app and 'unset'/.test(d)));
+  assert.ok(drift.some((d) => /NEXT_PUBLIC_MEDIA_CDN_URL differs from the live app/.test(d)));
   assert.ok(drift.includes("ingress differs from the live app"));
 });
 

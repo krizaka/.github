@@ -219,3 +219,40 @@ test("the workflow: the share-secret input is validated as secret names and pass
   assert.match(text, /\^\[A-Z\]\[A-Z0-9_\]\*\(,\[A-Z\]\[A-Z0-9_\]\*\)\*\$/, "validated");
   assert.equal(text.split('--share-secret "$SHARE"').length - 1, 2, "both calls");
 });
+
+test("allow-change: the key the registry lists for the app is accepted, any other key or app is refused (krizaka-internal#8602)", () => {
+  const blog = baseConfig({ app: "krizaka-blog", spec: ".do/app.yaml" });
+  const refused = (key) => (e) => e.guard === "registry" && e.message.includes(key);
+  assert.equal(applyTarget(registry, "krizaka-blog", blog, ["MAIL_FROM"]).app, "krizaka-blog");
+  assert.throws(() => applyTarget(registry, "krizaka-blog", blog, ["MAIL_FROM", "MAIL_DOMAIN"]), refused("MAIL_DOMAIN"));
+  const verikora = baseConfig({ app: "verikora-dev", spec: "deploy/digitalocean/dev.app.yaml" });
+  assert.throws(() => applyTarget(registry, "verikora-dev", verikora, ["MAIL_FROM"]), refused("MAIL_FROM"));
+  const listed = registry.apps.filter((a) => a.allowChange).map((a) => [a.app, a.allowChange]);
+  assert.deepEqual(listed, [["krizaka-blog", ["MAIL_FROM"]]], "one key of one app");
+});
+
+test("allow-change: the dry run accepts MAIL_FROM and still refuses any other changed value (krizaka-internal#8602)", async () => {
+  const live = { name: "x", services: [{ name: "web", envs: [{ key: "MAIL_FROM", value: "former@example.com" }, { key: "MAIL_DOMAIN", value: "former.example" }] }] };
+  const file = (domain) => `name: x\nservices:\n  - name: web\n    envs:\n      - { key: MAIL_FROM, value: new@example.com }\n      - { key: MAIL_DOMAIN, value: ${domain} }\n`;
+  const dryRun = async (domain, allowChange) => {
+    const { doctl, calls } = fakeDoctl({ spec: live });
+    const lines = [];
+    const deps = { doctl, fetch: site(), readFile: async () => file(domain), log: (l) => lines.push(l), sleep: async () => {} };
+    await deploy(baseConfig({ indexingVariable: false }), { apply: true, dryRun: true, allowChange }, deps);
+    assert.ok(!verbs(calls).includes("apps update"), "nothing is written");
+    return lines.join("\n");
+  };
+  const refuses = (key) => (e) => e.guard === "secrets" && e.message.includes(`${key} differs`) && !/example/.test(e.message);
+  assert.match(await dryRun("former.example", ["MAIL_FROM"]), /1 change\(s\)\n {4}~ services\/web:MAIL_FROM \(changed\)/);
+  await assert.rejects(dryRun("former.example", []), refuses("MAIL_FROM"), "without the key, as before");
+  await assert.rejects(dryRun("other.example", ["MAIL_FROM"]), (e) => refuses("MAIL_DOMAIN")(e) && !e.message.includes("MAIL_FROM"));
+});
+
+test("the workflow: the allow-change input is empty by default, validated as names, and passed to the dry run and the apply", () => {
+  const text = readFileSync(new URL("../../.github/workflows/deploy-spec-apply.yml", import.meta.url), "utf8");
+  const input = text.slice(text.indexOf("\n      allow-change:"), text.indexOf("\npermissions:"));
+  assert.match(input, /default: ""/);
+  assert.match(text, /ALLOW_CHANGE: \$\{\{ inputs\.allow-change \}\}/);
+  assert.match(text, /"\$ALLOW_CHANGE" =~ \^\[A-Z\]\[A-Z0-9_\]\*\(,\[A-Z\]\[A-Z0-9_\]\*\)\*\$/, "validated");
+  assert.equal(text.split('--allow-change "$ALLOW_CHANGE"').length - 1, 2, "both calls");
+});

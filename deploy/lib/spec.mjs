@@ -101,7 +101,7 @@ export function isSecretPlaceholder(value) {
  *  - a live variable the file does not mention would be DELETED by the apply: a problem, unless listed in `allowDrop`;
  *  - a plain (non-secret) variable whose value differs from the live one would be CHANGED: a problem, unless listed in
  *    `allowChange` — the live app is often ahead of the file (a limit lowered by hand), and an apply must not silently revert it.
- * Returns { spec, carried, resolved, problems } — keys only, and the values of plain variables when they differ.
+ * Returns { spec, carried, resolved, problems } — keys only, never a value (the CI log of an apply is public).
  */
 export async function mergeWithLive(fileSpec, liveSpec, options = {}) {
   const { secret = async () => undefined } = options;
@@ -159,7 +159,7 @@ const hasValue = (value) => value !== undefined && value !== null && value !== "
 function checkPlainChange(state, { allowChange }, where, env, fromLive) {
   const plain = env.type !== "SECRET" && !isSecret(fromLive);
   if (plain && fromLive?.value !== undefined && String(fromLive.value) !== String(env.value) && !isListed(allowChange, where, env.key)) {
-    state.problems.push(`${where}: ${env.key} is '${fromLive.value}' in the live app and '${env.value}' in the file — applying would change it (fix the file, or --allow-change ${env.key})`);
+    state.problems.push(`${where}: ${env.key} differs from the live app — applying would change it (fix the file, or --allow-change ${env.key})`);
   }
 }
 
