@@ -3,9 +3,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// 2026-11-06: the founder deleted these three repositories. krizaka-users and krizaka-platform-kit are folders of krizaka-build
-// since ADR-021; krizaka-accounts comes back when a shared accounts site is needed. No live file names them as a repository.
-const GONE = ["krizaka-accounts", "krizaka-users", "krizaka-platform-kit"];
+// 2026-11-06: the founder deleted the first three repositories. krizaka-users and krizaka-platform-kit are folders of krizaka-build
+// since ADR-021; krizaka-accounts comes back when a shared accounts site is needed. 2026-12-30: he deleted krizaka-coming-soon, whose three
+// pages are built from their product repositories (krizaka-internal#7954). No live file names them as a repository.
+const GONE = ["krizaka-accounts", "krizaka-users", "krizaka-platform-kit", "krizaka-coming-soon"];
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const json = (path) => JSON.parse(read(path));
 
