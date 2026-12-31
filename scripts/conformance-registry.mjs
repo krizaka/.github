@@ -13,8 +13,8 @@ export const loadRules = () => readJson("docs/standards/rules.json").rules;
 
 /** The registry of the family's sites, which the daily family-drift guard compares with @krizaka/org: the one list of the site rules. */
 export const FAMILY_SITES = "docs/standards/family-surfaces.json";
-/** A product's page lives in the product's repository, and the lab is parked: the site rules judge neither. */
-const NOT_ON_THE_KIT = new Set(["product", "lab"]);
+/** A product's page lives in the product's repository: the site rules do not judge it. */
+const NOT_ON_THE_KIT = new Set(["product"]);
 
 /** The site repositories of that registry, once each, sorted. */
 export const siteRepositories = ({ sites }) =>
@@ -85,7 +85,6 @@ function checkShape({ id, check = {} }) {
     "workflow-forbids": () => Boolean(check.pattern),
     "file-exists": () => Boolean(check.paths?.length),
     "file-matches": () => Boolean(check.path && check.pattern),
-    "manifests-forbid": () => Boolean(check.pattern),
     "no-mention": () => Boolean(patternOf(check)),
     "published-no-mention": () => Boolean(patternOf(check)),
     "no-public-email": () => ["domains", "extensions", "publicSegments", "skipSegments", "skipPaths", "publicFiles", "privacyPaths", "customerData"].every((k) => Array.isArray(check[k])) && check.domains.length > 0,

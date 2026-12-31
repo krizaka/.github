@@ -193,22 +193,6 @@ test("tarballMatches reads the text files of a GitHub tarball and skips the bina
   assert.deepEqual(tarballMatches(gzipSync(tar), /acme/i), ["a.md"]);
 });
 
-test("the lab-isolation rule: nothing outside the lab depends on the lab", async () => {
-  const rule = loadRules().find((r) => r.id === "lab-isolation");
-  assert.ok(rule, "the rule is in the registry");
-  assert.equal(await appliesTo(rule, snap("krizaka-lab", "npm", {})), false);
-  assert.equal(await appliesTo(rule, snap("krizaka-ui", "npm", {})), true);
-  const clean = snap("krizaka-ui", "npm", { "package.json": '{"dependencies":{"@krizaka/tokens":"1"}}' });
-  assert.equal((await runCheck(rule.check, clean)).ok, true);
-  for (const body of ['{"dependencies":{"krizaka-lab":"github:krizaka/krizaka-lab"}}', '{"dependencies":{"@krizaka/motion":"1"}}']) {
-    assert.equal((await runCheck(rule.check, snap("x", "npm", { "package.json": body }))).ok, false, body);
-  }
-  const sub = snap("x", "npm", { ".gitmodules": "[submodule]\n url = https://github.com/krizaka/krizaka-lab" });
-  assert.equal((await runCheck(rule.check, sub)).ok, false);
-  const doc = snap("x", "npm", { "README.md": "see krizaka-lab", "package.json": "{}" });
-  assert.equal((await runCheck(rule.check, doc)).ok, true, "prose is not a dependency");
-});
-
 test("formatter: a config, the format:check script and its CI step are all required (krizaka/.github#427)", async () => {
   const rule = loadRules().find((r) => r.id === "formatter");
   assert.ok(rule);
@@ -503,17 +487,15 @@ test("the docs-map rule asks every repository to call docs-map.yml, and the fan-
 
 // ADR-026 phase D: the file-name regexes became lists and small functions; the expectations were recorded from the regex version
 // (a comparison on 30,000 generated paths and 5,000 generated workflows gave no difference).
-import { isManifest, isPackageManifest, isTestConfig, MANIFEST_FILES, REUSABLE_WORKFLOW_REPOS } from "../scripts/conformance.mjs";
+import { isPackageManifest, isTestConfig, REUSABLE_WORKFLOW_REPOS } from "../scripts/conformance.mjs";
 
-test("file-name tests: a test runner's config, a manifest, a package.json outside node_modules", () => {
+test("file-name tests: a test runner's config, a package.json outside node_modules", () => {
   for (const p of ["playwright.config.ts", "apps/web/vitest.config.mjs", "jest.config.cjs", "junit-platform.properties", "x/junit-platform.properties"]) assert.equal(isTestConfig(p), true, p);
   for (const p of ["my-jest.config.js", "jest.config.json", "xjunit-platform.properties", "vitest.config.ts.bak"]) assert.equal(isTestConfig(p), false, p);
-  for (const p of ["package.json", "a/pom.xml", "pnpm-workspace.yaml", "x/.gitmodules", "build.gradle", "b/build.gradle.kts"]) assert.equal(isManifest(p), true, p);
-  for (const p of ["xpackage.json", "package.json5", "build.gradle.kt", "a/pom.xml/b"]) assert.equal(isManifest(p), false, p);
   assert.equal(isPackageManifest("apps/web/package.json"), true);
   assert.equal(isPackageManifest("node_modules/x/package.json"), false);
   assert.equal(isPackageManifest("xpackage.json"), false);
-  assert.ok(MANIFEST_FILES.includes("pom.xml") && REUSABLE_WORKFLOW_REPOS.includes(".github"));
+  assert.ok(REUSABLE_WORKFLOW_REPOS.includes(".github"));
 });
 
 test("workflow-calls counts the reusable workflows of the org's own repositories only", async () => {

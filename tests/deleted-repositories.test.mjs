@@ -5,8 +5,9 @@ import { test } from "node:test";
 
 // 2026-11-06: the founder deleted the first three repositories. krizaka-users and krizaka-platform-kit are folders of krizaka-build
 // since ADR-021; krizaka-accounts comes back when a shared accounts site is needed. 2026-12-30: he deleted krizaka-coming-soon, whose three
-// pages are built from their product repositories (krizaka-internal#7954). No live file names them as a repository.
-const GONE = ["krizaka-accounts", "krizaka-users", "krizaka-platform-kit", "krizaka-coming-soon"];
+// pages are built from their product repositories (krizaka-internal#7954). He decided on 2026-12-31 to delete krizaka-lab, with
+// no copy (krizaka-internal#8363). No live file names them as a repository.
+const GONE = ["krizaka-accounts", "krizaka-users", "krizaka-platform-kit", "krizaka-coming-soon", "krizaka-lab"];
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const json = (path) => JSON.parse(read(path));
 
@@ -22,7 +23,7 @@ test("the registry, the CI profiles and the rules target none of them", () => {
 });
 
 // A list of three names cannot see the next deleted or renamed repository: krizaka-billing, krizaka-notifications and krizaka-motion
-// (now krizaka-lab) stayed in two rule scopes, where they scoped nothing (krizaka-internal#7945, STD-07).
+// (then krizaka-lab) stayed in two rule scopes, where they scoped nothing (krizaka-internal#7945, STD-07).
 test("every repository a rule scope names is in the registry", () => {
   const names = new Set(json("repos.json").repositories.map((r) => r.name));
   const named = [];

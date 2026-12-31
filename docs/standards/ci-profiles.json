@@ -68,7 +68,6 @@
     "krizaka-java": ["library", "docs"],
     "krizaka-com": ["site"],
     "krizaka-infra": ["infra"],
-    "krizaka-lab": ["library"],
     "krizaka-notifications": ["java-service"],
     "krizaka-qa": ["org"],
     "krizaka-social": ["org"],

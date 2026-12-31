@@ -12,7 +12,6 @@ const SHARED_REPOSITORIES = new Set([
   "krizaka-com",
   "krizaka-blog",
   "krizaka-infra",
-  "krizaka-lab",
   "krizaka-agents",
   "krizaka-internal",
   "krizaka-cla-signatures",

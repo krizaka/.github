@@ -53,7 +53,7 @@ describe("the list of consumers", () => {
   });
   it("the sites that a merge puts online wait for a person, each with its reason", () => {
     const { withoutAutoMerge, repos } = json("../orchestration/release-consumers.json");
-    assert.deepEqual(Object.keys(withoutAutoMerge), ["folioviv", "krizaka-blog", "krizaka-java", "krizaka-lab", "krizaka-ts", "krizaka-ui", "sovkora", "verikora"]);
+    assert.deepEqual(Object.keys(withoutAutoMerge), ["folioviv", "krizaka-blog", "krizaka-java", "krizaka-ts", "krizaka-ui", "sovkora", "verikora"]);
     for (const [repo, reason] of Object.entries(withoutAutoMerge)) {
       assert.ok(repo in repos, `${repo} is not on the list`);
       assert.ok(reason.length >= MIN_REASON, `${repo}: a sentence a reviewer can judge`);
