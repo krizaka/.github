@@ -27,9 +27,9 @@ test("only the founder's approve reaches the apply job", () => {
   assert.equal(conditionOf(jobs.deny), conditionOf(jobs.apply).replace("'approve'", "'deny'"));
 });
 
-test("nothing of an issue or a comment but its number reaches a step", () => {
+test("nothing of an issue or a comment reaches a step", () => {
   const steps = Object.values(jobs).map((job) => job.slice(job.indexOf("    steps:"))).join("\n");
-  assert.deepEqual([...new Set(steps.match(/github\.event[\w.]*/g))], ["github.event.issue.number"]);
+  assert.equal(steps.match(/github\.event[\w.]*/g), null, "the script reads the event's file");
 });
 
 test("the DigitalOcean tokens only read, and only the script holds them", () => {
@@ -43,4 +43,13 @@ test("the DigitalOcean tokens only read, and only the script holds them", () => 
 test("a promotion that reached prod is probed, and so is every daily run", () => {
   for (const id of ["probe", "public-face"]) assert.ok(jobs[id].includes("(inputs.mode == 'probe' || needs.apply.outputs.live == 'true')"), id);
   assert.match(jobs.probe, /^ {6}access: closed$/m);
+});
+
+test("the script that holds the token is the one of the pinned workflow", () => {
+  for (const id of ["request", "deny", "apply"]) assert.ok(jobs[id].includes("ref: ${{ fromJSON(toJSON(job)).workflow_sha }}"), id);
+});
+
+test("no npm package runs beside the App's key", () => {
+  const both = Object.keys(jobs).filter((id) => /npm install|npx /.test(jobs[id]) && jobs[id].includes("RELEASE_APP_PRIVATE_KEY"));
+  assert.deepEqual(both, []);
 });

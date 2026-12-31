@@ -4,10 +4,11 @@
 #             alike), becomes one issue « Promote <sha> to prod » (label prod-approval) in the caller's repository;
 #   apply     the founder's comment `approve` on that issue: `production` moves forward to the commit with the release App, never forced, never
 #             backwards; the prod app builds it; the run waits until every component runs it, sets the release's tag, then probes the site.
-#             `deny` closes the issue. A prod app that does not build `production` yet (before its cutover): the branch moves, nothing else;
+#             `deny` closes the issue. With `before-cutover`, a prod app that does not build `production` yet: the branch moves, nothing else;
 #   probe     the closed site, daily: its Playwright project `closed` and the export guard on every public route.
-# Nothing here can write to DigitalOcean: both tokens only read. The one production power is the release App's token, minted in `apply` alone,
-# whose `if:` compares the founder's account id (an `if:` cannot read `env`); the comment's text never reaches a `run:`.
+# Nothing here can write to DigitalOcean: both tokens only read. In this workflow the release App's token is minted in `apply` alone, whose
+# `if:` compares the founder's account id (an `if:` cannot read `env`); the script reads the approval in the event's file, so no text of an
+# issue or a comment reaches a `run:`. The App's key itself is an org secret: what stops another workflow is the protection of `production`.
 name: promote-prod
 
 on:
@@ -37,6 +38,10 @@ on:
         description: "The components built from the repository, comma-separated, the same names in both apps (e.g. web)."
         type: string
         required: true
+      before-cutover:
+        description: "true only until the prod app deploys `production`: a promotion then moves the branch and stops. Without it, an absent app is an error."
+        type: boolean
+        default: false
       site-url:
         description: "The prod origin, e.g. https://www.example.com"
         type: string
@@ -108,11 +113,12 @@ jobs:
       checks: read # dev's journeys of the commit
       issues: write # the approval issue
     steps:
+      # The script of this very workflow, at the commit the caller pinned (job.workflow_sha; actionlint 1.7.12 does not know that property yet).
       - name: Fetch the script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: krizaka/.github
-          ref: main
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           sparse-checkout: scripts/promote-prod.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -129,6 +135,7 @@ jobs:
           PROD_APP: ${{ inputs.prod-app }}
           COMPONENTS: ${{ inputs.components }}
           JOURNEYS_CHECK: ${{ inputs.journeys-check }}
+          BEFORE_CUTOVER: ${{ inputs.before-cutover }}
         run: node scripts/promote-prod.mjs request
 
   deny:
@@ -141,13 +148,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write # closes the denied approval issue
     steps:
-      - env:
+      - name: Fetch the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          sparse-checkout: scripts/promote-prod.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Close the issue and say what is true
+        env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          ISSUE: ${{ github.event.issue.number }}
-        run: gh issue close "$ISSUE" --reason "not planned" --comment "Denied, nothing promoted."
+        run: node scripts/promote-prod.mjs deny
 
   apply:
     name: Promote after the founder's approve
@@ -173,8 +192,8 @@ jobs:
       - name: Fetch the script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: krizaka/.github
-          ref: main
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           sparse-checkout: scripts/promote-prod.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -198,7 +217,7 @@ jobs:
           PROD_APP: ${{ inputs.prod-app }}
           COMPONENTS: ${{ inputs.components }}
           JOURNEYS_CHECK: ${{ inputs.journeys-check }}
-          ISSUE: ${{ github.event.issue.number }}
+          BEFORE_CUTOVER: ${{ inputs.before-cutover }}
         run: node scripts/promote-prod.mjs apply
 
   # Daily, and after each promotion that reached prod.
@@ -243,19 +262,30 @@ jobs:
           VERSION: ${{ inputs.guard-version }}
           ARGS: ${{ inputs.guard-args }}
         run: |
-          set -o pipefail
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error title=promote-prod::guard-version is not an exact version" | tee guard.log
+            echo "::error title=promote-prod::guard-version is not an exact version"
             exit 1
           fi
           printf '%s' "$ROUTES" > routes.json
-          npm install --ignore-scripts --no-audit --no-fund --no-save "@krizaka/config@$VERSION" "@krizaka/org@$VERSION" 2>&1 | tee guard.log
+          npm install --ignore-scripts --no-audit --no-fund --no-save "@krizaka/config@$VERSION" "@krizaka/org@$VERSION"
           read -r -a extra <<< "$ARGS"
-          npx --no-install krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}" 2>&1 | tee -a guard.log
+          npx --no-install krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}"
+
+  # Its own job: no npm package ever runs beside the App's key.
+  public-face-alert:
+    name: Tell the lane the public face is red
+    needs: [public-face]
+    if: ${{ !cancelled() && needs.public-face.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
       - name: The alert (title, key, body)
         id: alert
-        if: ${{ failure() }}
         env:
+          PRODUCT: ${{ inputs.product }}
+          SITE: ${{ inputs.site-url }}
           LANE: ${{ inputs.lane }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -264,15 +294,8 @@ jobs:
             echo "key=public-face/${PRODUCT}/prod"
             echo "labels=repo:${GITHUB_REPOSITORY#*/},lane:${LANE},type:fix"
           } >> "$GITHUB_OUTPUT"
-          {
-            echo "krizaka-export-guard refused \`${SITE}\`: ${RUN_URL}"
-            echo
-            echo '```'
-            tail -c 5000 guard.log 2>/dev/null || echo "no log"
-            echo '```'
-          } > body.md
+          echo "krizaka-export-guard refused \`${SITE}\`; its findings are in the job « The public face of the live site »: ${RUN_URL}" > body.md
       - name: File the alert in krizaka-internal (never an issue in this public repository)
-        if: ${{ failure() }}
         uses: krizaka/.github/actions/alert-issue@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}

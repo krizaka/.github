@@ -4,13 +4,16 @@
      request   reads the commit each named component of the dev app built, and refuses when they disagree, when the commit is not a step
                forward of `production` on main's line, when dev's journeys of that commit are not green, or when dev and prod would not
                build alike; else opens one issue « Promote <sha> to prod » (label prod-approval) and closes the one it supersedes
-     apply     (after the founder's approve) asks every question that git and GitHub answer again, moves `production` forward, waits until
+     apply     (after the founder's approve) takes the approval from the event itself, refuses when the issue was closed or edited since, asks
+               every question that git and GitHub answer again, says on the issue that it starts, moves `production` forward, waits until
                every prod component runs the commit, sets the release's tag, reports on the issue and closes it
+     deny      closes the issue, and says whether the promotion had already started
 
-   env: GITHUB_REPOSITORY, GH_TOKEN, PRODUCTION_TOKEN (apply), DO_DEV_TOKEN, DO_PROD_TOKEN, DEV_APP, PROD_APP, COMPONENTS, JOURNEYS_CHECK, ISSUE.
+   env: GITHUB_REPOSITORY, GH_TOKEN, PRODUCTION_TOKEN (apply), DO_DEV_TOKEN, DO_PROD_TOKEN, DEV_APP, PROD_APP, COMPONENTS, JOURNEYS_CHECK, BEFORE_CUTOVER,
+   GITHUB_EVENT_PATH (apply, deny).
    `production` is never forced and never moves backwards. A value of a variable is never printed, only its key.
    The decisions are pure and exported (tests/promote-prod.test.mjs); the two DigitalOcean tokens only read. */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const BRANCH = "production";
@@ -20,6 +23,8 @@ const SHA = /^[0-9a-f]{40}$/;
 const RELEASE_TAG = /^v?\d+\.\d+\.\d+(\.\d+)?$/;
 const COMMIT_VALUE = /^\$\{[\w-]+\.COMMIT_HASH\}$/;
 const COMPONENT_KINDS = ["services", "static_sites", "workers", "jobs", "functions"];
+const STARTED = "Promotion started";
+const BUILD_FIELDS = ["build_command", "dockerfile_path", "source_dir", "environment_slug"];
 const FAILED_PHASES = ["ERROR", "CANCELED"];
 
 class Refused extends Error {}
@@ -54,15 +59,45 @@ export function decide({ sha, mainFromSha, shaFromProduction }) {
   return { action: "refuse", reason: `${BRANCH} has diverged from ${at}: it is never forced, look at it` };
 }
 
-/** Whether every named component of the prod app is built from `production` (false before the product's cutover, and without an app). */
-export const buildsProduction = (spec, names) =>
-  Boolean(spec) && names.every((name) => componentsOf(spec).some((c) => c.name === name && (c.github ?? c.git ?? c.gitlab)?.branch === BRANCH));
+/** Where a component's code comes from: { repo, branch, deploy_on_push }, null for an image. */
+const sourceOf = (component) => component?.github ?? component?.gitlab ?? component?.git ?? null;
 
-/** The variables a component's build reads, { KEY: { value, type } }: its own over the app's; a variable with no scope is read at both. */
+/** The components an app builds from this repository that the caller did not name: nothing would check them. */
+export const unnamed = (spec, names, repository) => componentsOf(spec).filter((c) => sourceOf(c)?.repo === repository && !names.includes(c.name)).map((c) => c.name);
+
+/**
+ * Where the prod app stands: "live" (every named component deploys `production` of this repository), "before" (its cutover is still to come, and
+ * the caller says so), or { problem }: a wrong name, a half cutover, a deployment that is off. Never guessed: a mistake would look like « before ».
+ */
+export function prodStage(app, names, { repository, beforeCutover, prodApp }) {
+  if (!app) return beforeCutover ? "before" : { problem: `no prod app named ${prodApp}, and the caller does not say before-cutover` };
+  const found = names.map((name) => [name, componentsOf(app.spec).find((c) => c.name === name)]);
+  const absent = found.filter(([, c]) => !c).map(([name]) => name);
+  if (absent.length > 0) return { problem: `${prodApp} has no component ${absent.join(", ")}` };
+  const others = unnamed(app.spec, names, repository);
+  if (others.length > 0) return { problem: `${prodApp} also builds ${others.join(", ")} from ${repository}: name it in components` };
+  const on = found.filter(([, c]) => sourceOf(c)?.repo === repository && sourceOf(c)?.branch === BRANCH);
+  if (on.length === 0) return beforeCutover ? "before" : { problem: `${prodApp} does not build ${BRANCH}, and the caller does not say before-cutover` };
+  if (on.length < found.length) return { problem: `only ${on.map(([name]) => name).join(", ")} of ${prodApp} builds ${BRANCH}` };
+  const off = on.filter(([, c]) => sourceOf(c).deploy_on_push !== true).map(([name]) => name);
+  return off.length > 0 ? { problem: `${prodApp} does not deploy ${BRANCH} by itself: deploy_on_push is off on ${off.join(", ")}` } : "live";
+}
+
+/** The variables a component's build reads, { KEY: { value, type } }: its own over the app's; only RUN_TIME keeps a variable out of the build. */
 function buildEnvs(spec, name) {
   const own = componentsOf(spec).find((c) => c.name === name)?.envs ?? [];
   const all = Object.fromEntries([...(spec?.envs ?? []), ...own].map((env) => [env.key, env]));
-  return Object.fromEntries(Object.entries(all).filter(([, env]) => (env.scope ?? "RUN_AND_BUILD_TIME") !== "RUN_TIME" && env.scope !== "UNSET"));
+  return Object.fromEntries(Object.entries(all).filter(([, env]) => env.scope !== "RUN_TIME"));
+}
+
+/** Why one variable read at build stops the promotion, null when it does not. */
+function envProblem(left, right, hasProd) {
+  const values = [left, right].filter(Boolean);
+  if (values.some((env) => env.type === "SECRET")) return "a secret is read at build";
+  const commitOnly = values.every((env) => COMMIT_VALUE.test(env.value ?? ""));
+  if (!hasProd) return commitOnly ? null : "read at build, where only the commit may be";
+  if (values.length === 2 && (commitOnly || left.value === right.value)) return null;
+  return "read at build, and dev and prod differ";
 }
 
 /**
@@ -73,13 +108,11 @@ function buildEnvs(spec, name) {
 export function parityProblems(dev, prod, names) {
   return names.flatMap((name) => {
     const [left, right] = [buildEnvs(dev, name), prod ? buildEnvs(prod, name) : {}];
-    return [...new Set([...Object.keys(left), ...Object.keys(right)])].sort().flatMap((key) => {
-      const values = [left[key], right[key]].filter(Boolean);
-      if (values.some((env) => env.type === "SECRET")) return [`${name}/${key}: a secret is read at build`];
-      if (values.every((env) => COMMIT_VALUE.test(env.value ?? ""))) return [];
-      if (!prod) return [`${name}/${key}: read at build, where only the commit may be`];
-      return left[key]?.value === right[key]?.value ? [] : [`${name}/${key}: read at build, and dev and prod differ`];
-    });
+    const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
+    const envs = keys.map((key) => [key, envProblem(left[key], right[key], Boolean(prod))]).filter(([, problem]) => problem);
+    const [a, b] = [dev, prod].map((spec) => componentsOf(spec).find((c) => c.name === name));
+    const fields = prod ? BUILD_FIELDS.filter((field) => (a?.[field] ?? "") !== (b?.[field] ?? "")).map((field) => [field, "dev and prod differ"]) : [];
+    return [...envs, ...fields].map(([what, problem]) => `${name}/${what}: ${problem}`);
   });
 }
 
@@ -91,23 +124,28 @@ export function journeysProblem(checkRuns, check) {
   return last.conclusion === "success" ? null : `« ${check} » is ${last.conclusion ?? last.status} on this commit`;
 }
 
-/** The release's name: the release tag the commit already has (YYYY.MM.DD.N, vX.Y.Z), else the next prod-YYYY.MM.DD.N of the day. */
-export function releaseName(tags, sha, day) {
+/**
+ * The release's name: the release tag the commit already has (YYYY.MM.DD.N, vX.Y.Z), else the next prod-YYYY.MM.DD.N of the day.
+ * @param {string[]} promised the names open approval issues already carry: their tag may not be set yet
+ */
+export function releaseName(tags, sha, day, promised = []) {
   const own = tags.filter((tag) => tag.sha === sha).map((tag) => tag.name);
   const known = own.find((name) => RELEASE_TAG.test(name)) ?? own.find((name) => name.startsWith("prod-"));
   if (known) return known;
   const prefix = `prod-${day}.`;
-  const last = Math.max(0, ...tags.filter((tag) => tag.name.startsWith(prefix)).map((tag) => Number(tag.name.slice(prefix.length)) || 0));
-  return `${prefix}${last + 1}`;
+  const taken = [...tags.map((tag) => tag.name), ...promised].filter((name) => name.startsWith(prefix));
+  return `${prefix}${Math.max(0, ...taken.map((name) => Number(name.slice(prefix.length)) || 0)) + 1}`;
 }
 
 /** The day in Montréal, YYYY.MM.DD. */
 export const dayOf = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replaceAll("-", ".");
 
+const titleOf = (sha, name) => `Promote ${short(sha)} to prod (${name})`;
+
 export function approvalIssue({ sha, name, devApp, prodApp, production, repository }) {
   const from = production ? `https://github.com/${repository}/compare/${production}...${sha}` : `https://github.com/${repository}/commit/${sha}`;
   return {
-    title: `Promote ${short(sha)} to prod (${name})`,
+    title: titleOf(sha, name),
     body: [
       `Comment \`approve\` to move \`${BRANCH}\` to the commit ${devApp} runs, or \`deny\` to close.`,
       "",
@@ -128,6 +166,19 @@ export function readApproval(body) {
   return sha && name ? { sha, name } : null;
 }
 
+/**
+ * What the founder approved, from the event of the comment; { problem } when the issue is no longer the one approved. A run can be started
+ * again for thirty days with its first event, and an issue's text can be edited: the issue must still be open, with the very text of the event.
+ */
+export function approvalOf(event, issue) {
+  if (event?.action !== "created" || event.comment?.body !== "approve") return { problem: "the comment is not exactly « approve »" };
+  if (issue?.state !== "open") return { problem: "the issue is closed: ask for a new promotion" };
+  if (issue.body !== event.issue.body || issue.title !== event.issue.title) return { problem: "the issue was edited after the approve" };
+  const approval = readApproval(event.issue.body);
+  if (!approval) return { problem: "the issue names no commit and release" };
+  return event.issue.title === titleOf(approval.sha, approval.name) ? approval : { problem: "the issue's title and text do not name the same promotion" };
+}
+
 /** Where a prod deployment stands: { done }, { wait }, or { problem } naming the component on another commit once the wait is over. */
 export function prodState(active, latest, names, sha, timeIsUp) {
   const commitOf = (name) => componentsOf(active).find((c) => c.name === name)?.source_commit_hash ?? "no commit";
@@ -139,7 +190,7 @@ export function prodState(active, latest, names, sha, timeIsUp) {
   return timeIsUp ? { problem: `prod does not run ${short(sha)} in time: ${where}` } : { wait: true };
 }
 
-/** A JSON client of one API: `null` on a 404, an error that names the call on any other failure. */
+/** A JSON client of one API: `null` when a read finds nothing (404), an error that names the call on any other failure. */
 export const client = (base, token, fetcher = fetch) => async (method, path, body) => {
   const response = await fetcher(base + path, {
     method,
@@ -147,7 +198,7 @@ export const client = (base, token, fetcher = fetch) => async (method, path, bod
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(30_000),
   });
-  if (response.status === 404) return null;
+  if (response.status === 404 && method === "GET") return null;
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`);
   return response.status === 204 ? {} : response.json();
 };
@@ -188,32 +239,63 @@ async function checkCommit({ github, repo, journeysCheck }, sha) {
 const openPromotions = async ({ github, repo }) =>
   (await pages(github, `${repo}/issues?state=open&labels=${LABEL}`)).filter((i) => !i.pull_request && i.user?.login === BOT && i.title.startsWith("Promote "));
 
+/** Whether a promotion said on its issue that it started: `production` may have moved. */
+const hasStarted = async ({ github, repo }, number) =>
+  (await pages(github, `${repo}/issues/${number}/comments`)).some((c) => c.user?.login === BOT && c.body?.startsWith(STARTED));
+
+/** Close an approval issue, and say what is true: apply marks the issue before it reads its state, this closes it before it reads the mark. */
+async function closeUndone(ctx, number, why) {
+  const { github, repo } = ctx;
+  await github("PATCH", `${repo}/issues/${number}`, { state: "closed", state_reason: "not_planned" });
+  const what = (await hasStarted(ctx, number)) ? `the promotion had already started: see where \`${BRANCH}\` stands` : "nothing promoted";
+  await github("POST", `${repo}/issues/${number}/comments`, { body: `${why}, ${what}.` });
+  return what;
+}
+
+/** The prod app and its stage, refused by an exception when it is neither live nor before its cutover. */
+async function prodOf({ prod, prodApp, components, repository, beforeCutover }) {
+  const app = await appNamed(prod, prodApp);
+  const stage = prodStage(app, components, { repository, beforeCutover, prodApp });
+  if (stage.problem) refuse(stage.problem);
+  return { app, live: stage === "live" };
+}
+
 export async function request(ctx) {
-  const { github, dev, prod, repo, repository, components, devApp, prodApp, now, log } = ctx;
+  const { github, dev, repo, repository, components, devApp, prodApp, now, log } = ctx;
   const app = await appNamed(dev, devApp);
   if (!app) refuse(`no dev app named ${devApp}`);
+  const others = unnamed(app.spec, components, repository);
+  if (others.length > 0) refuse(`${devApp} also builds ${others.join(", ")} from ${repository}: name it in components`);
   const { sha, problem } = agreedCommit(app.active_deployment, components);
   if (problem) refuse(`${devApp}: ${problem}`);
 
   const { decision, production } = await checkCommit(ctx, sha);
-  if (decision.action === "noop") return log(`Nothing to promote: ${decision.reason}.`);
-
-  const live = await appNamed(prod, prodApp);
-  const spec = buildsProduction(live?.spec, components) ? live.spec : null;
-  const differences = parityProblems(app.spec, spec, components);
+  const { app: prodNow, live } = await prodOf(ctx);
+  const open = await openPromotions(ctx);
+  const same = open.find((issue) => readApproval(issue.body)?.sha === sha);
+  if (same) return log(`Already asked: ${same.html_url}`);
+  if (decision.action === "noop") {
+    const state = live ? prodState(prodNow.active_deployment, undefined, components, sha, true) : { done: true };
+    return state.problem ? refuse(`${decision.reason}, but ${state.problem}`) : log(`Nothing to promote: ${decision.reason}.`);
+  }
+  const differences = parityProblems(app.spec, live ? prodNow.spec : null, components);
   if (differences.length > 0) refuse(`dev and prod would not build alike:\n- ${differences.join("\n- ")}`);
 
-  const waiting = await openPromotions(ctx);
-  const same = waiting.find((issue) => readApproval(issue.body)?.sha === sha);
-  if (same) return log(`Already asked: ${same.html_url}`);
   const tags = (await pages(github, `${repo}/tags`)).map((tag) => ({ name: tag.name, sha: tag.commit.sha }));
-  const name = releaseName(tags, sha, dayOf(now()));
+  const promised = open.map((issue) => readApproval(issue.body)?.name).filter(Boolean);
+  const name = releaseName(tags, sha, dayOf(now()), promised);
   const opened = await github("POST", `${repo}/issues`, { ...approvalIssue({ sha, name, devApp, prodApp, production, repository }), labels: [LABEL] });
-  for (const old of waiting) {
-    await github("POST", `${repo}/issues/${old.number}/comments`, { body: `Superseded by #${opened.number}, nothing promoted.` });
-    await github("PATCH", `${repo}/issues/${old.number}`, { state: "closed", state_reason: "not_planned" });
-  }
+  // A promotion that started keeps its issue: its own run, or the next one that succeeds, closes it.
+  for (const old of open) if (!(await hasStarted(ctx, old.number))) await closeUndone(ctx, old.number, `Superseded by #${opened.number}`);
   return log(`Waits for the founder's approve: ${opened.html_url}`);
+}
+
+export async function deny(ctx) {
+  const { github, repo, event, log } = ctx;
+  if (event?.action !== "created" || event.comment?.body !== "deny") refuse("the comment is not exactly « deny »");
+  const { number } = event.issue;
+  if ((await github("GET", `${repo}/issues/${number}`))?.state !== "open") refuse("the issue is already closed");
+  return log(`Denied, ${await closeUndone(ctx, number, "Denied")}.`);
 }
 
 /** Wait until every named prod component runs the commit. */
@@ -229,40 +311,66 @@ async function waitForProd({ prod, components, sleep, now, timeoutMs }, id, sha)
   }
 }
 
-/** Set the release's name on the commit; a tag of that name on another commit is refused, never moved. */
-async function tagRelease({ github, writer, repo }, name, sha) {
-  const path = `${repo}/git/ref/tags/${name}`;
-  const there = await github("GET", path);
-  if (!there) return writer("POST", `${repo}/git/refs`, { ref: `refs/tags/${name}`, sha });
-  const commit = (await github("GET", `${repo}/commits/${name}`))?.sha;
-  return commit === sha ? there : refuse(`the tag ${name} is already on another commit`);
+/** Whether the release's tag is already on the commit; refused when it is on another one: a tag is never moved. */
+async function isTagged({ github, repo }, name, sha) {
+  if (!(await github("GET", `${repo}/git/ref/tags/${name}`))) return false;
+  const commit = (await github("GET", `${repo}/commits/${encodeURIComponent(`refs/tags/${name}`)}`))?.sha;
+  return commit === sha || refuse(`the tag ${name} is already on another commit`);
 }
 
-export async function apply(ctx) {
-  const { github, writer, prod, repo, components, prodApp, issue, log, output } = ctx;
-  const approval = readApproval((await github("GET", `${repo}/issues/${issue}`))?.body);
-  if (!approval) refuse("the issue names no commit and release");
-  const { sha, name } = approval;
-  // The issue's text can be edited: what it names passes the same checks again before the branch moves.
+/** Move `production` to the commit, never by force, and read it back. */
+async function moveProduction({ github, writer, repo, sleep }, action, sha) {
+  if (action === "create") await writer("POST", `${repo}/git/refs`, { ref: `refs/heads/${BRANCH}`, sha });
+  if (action === "forward") await writer("PATCH", `${repo}/git/refs/heads/${BRANCH}`, { sha, force: false });
+  for (let left = 5; left > 0; left--) {
+    if ((await github("GET", `${repo}/git/ref/heads/${BRANCH}`))?.object?.sha === sha) return;
+    await sleep(2_000);
+  }
+  refuse(`${BRANCH} is not at ${short(sha)} after the write`);
+}
+
+async function promote(ctx, number) {
+  const { github, writer, repo, components, prodApp, event, log, output } = ctx;
+  const issueNow = () => github("GET", `${repo}/issues/${number}`);
+  const say = (body) => github("POST", `${repo}/issues/${number}/comments`, { body });
+  const { sha, name, problem } = approvalOf(event, await issueNow());
+  if (problem) refuse(problem);
   const { decision } = await checkCommit(ctx, sha);
-  if (decision.action === "create") await writer("POST", `${repo}/git/refs`, { ref: `refs/heads/${BRANCH}`, sha });
-  if (decision.action === "forward") await writer("PATCH", `${repo}/git/refs/heads/${BRANCH}`, { sha, force: false });
+  const { app, live } = await prodOf(ctx);
+  const tagged = await isTagged(ctx, name, sha);
+
+  // Said first, read second: a `deny` closes first and reads this second, so one of the two always sees the other.
+  await say(`${STARTED}: \`${BRANCH}\` goes to ${sha}.`);
+  const last = approvalOf(event, await issueNow());
+  if (last.problem) refuse(last.problem);
+  await moveProduction(ctx, decision.action, sha);
   log(`${decision.reason}.`);
 
-  const app = await appNamed(prod, prodApp);
-  const live = buildsProduction(app?.spec, components);
-  if (live) {
-    await waitForProd(ctx, app.id, sha);
-    await tagRelease(ctx, name, sha);
-  }
+  if (live) await waitForProd(ctx, app.id, sha);
+  // Before the tag: whatever happens next, a commit that is live is probed.
   output("sha", sha);
   output("live", String(live));
+  if (live && !tagged) await writer("POST", `${repo}/git/refs`, { ref: `refs/tags/${name}`, sha });
   const said = live
     ? `Prod runs ${sha}, release ${name}.`
     : `\`${BRANCH}\` is at ${sha}. ${prodApp} does not build \`${BRANCH}\` yet (before its cutover): no deployment, no tag.`;
-  await github("POST", `${repo}/issues/${issue}/comments`, { body: said });
-  await github("PATCH", `${repo}/issues/${issue}`, { state: "closed", state_reason: "completed" });
+  await say(said);
+  await github("PATCH", `${repo}/issues/${number}`, { state: "closed", state_reason: "completed" });
+  // Promotions run one at a time: another one that started has failed, and this one follows it.
+  for (const old of await openPromotions(ctx)) if (old.number !== number && (await hasStarted(ctx, old.number))) await closeUndone(ctx, old.number, `Followed by #${number}`);
   return log(said);
+}
+
+export async function apply(ctx) {
+  const { github, repo, event } = ctx;
+  const number = event?.issue?.number;
+  try {
+    return await promote(ctx, number);
+  } catch (error) {
+    const at = (await github("GET", `${repo}/git/ref/heads/${BRANCH}`).catch(() => null))?.object?.sha ?? "unknown or absent";
+    await github("POST", `${repo}/issues/${number}/comments`, { body: `Not finished: ${error.message}. \`${BRANCH}\`: ${at}.` }).catch(() => null);
+    throw error;
+  }
 }
 
 function contextFrom(env) {
@@ -278,7 +386,8 @@ function contextFrom(env) {
     prodApp: env.PROD_APP,
     components: (env.COMPONENTS ?? "").split(",").map((c) => c.trim()).filter(Boolean),
     journeysCheck: env.JOURNEYS_CHECK,
-    issue: Number(env.ISSUE),
+    beforeCutover: env.BEFORE_CUTOVER === "true",
+    event: env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")) : null,
     timeoutMs: 30 * 60_000,
     now: () => new Date(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -288,8 +397,8 @@ function contextFrom(env) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const run = { request, apply }[process.argv[2]];
-  if (!run) throw new Error("usage: promote-prod.mjs request|apply");
+  const run = { request, apply, deny }[process.argv[2]];
+  if (!run) throw new Error("usage: promote-prod.mjs request|apply|deny");
   const ctx = contextFrom(process.env);
   try {
     await run(ctx);
