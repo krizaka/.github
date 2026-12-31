@@ -22,11 +22,13 @@ moves that branch: forward, to the commit dev runs, after the founder's `approve
   build.
 - The prod app is absent, lacks a named component, deploys `production` on some components only, or not by itself. Before a product's cutover
   the caller says `before-cutover: true`, and removes it at the cutover.
-- An app builds a component from the repository that the caller did not name.
+- The prod app builds a component from the repository that the caller did not name. Dev may build more (jobs, services): they are not promoted.
 
 `apply` takes what was approved from the event of the comment: the issue must still be open with the same text. It then asks again every
 question that git and GitHub answer. A `deny` or a newer request that comes before the branch moves stops it; after, the issue says so.
-A failed promotion says on its issue where `production` stands; a new comment `approve` tries again.
+A failed promotion says on its issue where `production` stands; a new comment `approve` tries again,
+after a new deployment on App Platform when the deployment itself failed. Promotions run one at a time, and only one can
+wait: a third `approve` drops the one that waits.
 
 ## The name of a release
 

@@ -39,7 +39,7 @@ function world(over = {}) {
     if (at === `/compare/${SHA}...main`) return { status: state.mainFromSha };
     if (at.startsWith("/compare/")) return { status: state.shaFromProduction };
     if (at.endsWith("/check-runs")) return { check_runs: state.checks };
-    if (at.startsWith("/issues?")) return state.issues.filter((i) => i.state !== "closed");
+    if (at.startsWith("/issues?")) return state.issues.filter((i) => at.includes("state=all") || i.state !== "closed");
     if (at.endsWith("/comments")) return state.comments[at.split("/")[2]] ?? [];
     if (at.startsWith("/issues/")) return [state.issue, ...state.issues].find((i) => i && String(i.number) === at.split("/")[2]) ?? null;
     if (at === "/tags") return state.tags;
@@ -126,6 +126,8 @@ test("a build-time difference or a secret at build is refused", async () => {
   assert.deepEqual(parityProblems(spec("d"), spec("p", []), names), ["web/APP_COMMIT: read at build, and dev and prod differ"], "the commit is read on both sides or on none");
   const other = spec("p"); other.services[0].build_command = "npm run other";
   assert.deepEqual(parityProblems(spec("d"), other, names), ["web/build_command: dev and prod differ"]);
+  const root = spec("p"); root.services[0].source_dir = "/";
+  assert.deepEqual(parityProblems(spec("d"), root, names), [], "« / » is the repository's root, like none");
   assert.deepEqual(parityProblems(spec("d", [commitEnv, env("SAME", "1", "BUILD_TIME"), env("URL", "a")]), spec("p", [commitEnv, env("SAME", "1", "BUILD_TIME"), env("URL", "b")]), names), []);
   const w = world({ prodApp: { id: "p", spec: spec("p-www", [env("FLAG", "secret-looking", "BUILD_TIME")], "production"), active_deployment: built(OLD) } });
   await assert.rejects(run(request, w), (error) => /web\/FLAG/.test(error.message) && !error.message.includes("secret-looking"));
@@ -160,11 +162,11 @@ test("a prod component on another commit fails the run", async () => {
   assert.deepEqual(prodState(built(SHA), undefined, ["web"], SHA, false), { done: true });
   assert.deepEqual(prodState(built(OLD), built(SHA, "BUILDING"), ["web"], SHA, false), { wait: true });
   assert.match(prodState(built(OLD), built(SHA, "ERROR"), ["web"], SHA, false).problem, /ended ERROR: web runs b{40}/);
-  const late = world({ ...approved(), prodApp: { id: "p", spec: spec("p-www", [], "production"), active_deployment: built(OLD) } });
+  const late = world({ ...approved(), prodApp: { id: "p", spec: spec("p-www", [commitEnv], "production"), active_deployment: built(OLD) } });
   await assert.rejects(run(apply, late), /in time: web runs b{40}/);
   assert.equal(byApp(late).length, 1, "the branch, no tag");
   assert.match(late.comments[9].at(-1).body, /Not finished: prod does not run aaaaaaa in time.*`production`: a{40}/);
-  const slow = world({ ...approved(), prodApp: { id: "p", spec: spec("p-www", [], "production"), active_deployment: built(OLD) } });
+  const slow = world({ ...approved(), prodApp: { id: "p", spec: spec("p-www", [commitEnv], "production"), active_deployment: built(OLD) } });
   slow.afterSleep = () => { slow.prodApp.active_deployment = built(SHA); };
   await run(apply, slow);
   assert.deepEqual(slow.outputs, { sha: SHA, live: "true" });
@@ -279,6 +281,35 @@ test("a prod app that is misnamed, half cut over or not deploying is refused", a
   const half = world({ ...approved(), components: ["web", "mail"], prodApp: { id: "p", ...two(prod, from("main")) } });
   await assert.rejects(run(apply, half), /only web/);
   assert.deepEqual(byApp(half), []);
+});
+
+test("dev may build more than the closed prod runs", async () => {
+  const more = spec("p-dev");
+  more.jobs = [{ name: "migrate", github: from("main") }];
+  more.services.push({ name: "core", github: from("main", { deploy_on_push: false }) });
+  const w = world({ devApp: { id: "d", spec: more, active_deployment: built(SHA) } });
+  await run(request, w);
+  assert.equal(w.writes[0][1], "/issues");
+});
+
+test("a spec that changed after the issue opened is refused before the branch moves", async () => {
+  const w = world({ ...approved(), prodApp: { id: "p", spec: spec("p-www", [commitEnv, env("FLAG", "1", "BUILD_TIME")], "production"), active_deployment: built(OLD) } });
+  await assert.rejects(run(apply, w), /web\/FLAG/);
+  assert.deepEqual(byApp(w), []);
+  const asked = world({ prodApp: w.prodApp, issues: [waitingIssue(9, SHA, "x")] });
+  await assert.rejects(run(request, asked), /web\/FLAG/, "an issue already open does not hide it");
+});
+
+test("a closed approval issue keeps its name, and a late approve adds nothing to it", async () => {
+  const denied = { ...waitingIssue(4, OLD, "prod-2027.01.04.1"), state: "closed" };
+  const w = world({ issues: [denied] });
+  await run(request, w);
+  assert.match(w.writes[0][2].title, /prod-2027\.01\.04\.2/);
+  const again = approved();
+  again.issue.state = "closed";
+  const twice = world(again);
+  await assert.rejects(run(apply, twice), /closed/);
+  assert.deepEqual(twice.writes, []);
 });
 
 test("a write GitHub did not keep is never announced", async () => {

@@ -88,7 +88,7 @@ on:
         default: ""
     secrets:
       DO_DEV_READ_TOKEN:
-        description: "Reads the dev team's apps (scope app:read). Needed by request."
+        description: "Reads the dev team's apps (scope app:read). Needed by request and apply."
         required: false
       DO_PROD_READ_TOKEN:
         description: "Reads the prod team's apps (scope app:read). Needed by request and apply."
@@ -178,6 +178,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: prod
+    # One at a time. A third `approve` drops the one that waits: approve it again. (`queue: max` lifts the limit, once actionlint knows it.)
     concurrency:
       group: promote-apply-${{ github.repository }}
       cancel-in-progress: false
@@ -213,6 +214,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCTION_TOKEN: ${{ steps.app.outputs.token }}
+          DO_DEV_TOKEN: ${{ secrets.DO_DEV_READ_TOKEN }}
+          DEV_APP: ${{ inputs.dev-app }}
           DO_PROD_TOKEN: ${{ secrets.DO_PROD_READ_TOKEN }}
           PROD_APP: ${{ inputs.prod-app }}
           COMPONENTS: ${{ inputs.components }}
