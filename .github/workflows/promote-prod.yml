@@ -1,0 +1,299 @@
+# The promotion of a product: prod runs the exact commit dev runs, after the founder's `approve` (krizaka-internal#8036, design #8029 D1, D2).
+# Three modes, one caller per product (docs/standards/promotion.md holds the caller to copy):
+#   request   dev's commit, checked (one commit on every component, a step forward on main's line, dev's journeys green, dev and prod build
+#             alike), becomes one issue « Promote <sha> to prod » (label prod-approval) in the caller's repository;
+#   apply     the founder's comment `approve` on that issue: `production` moves forward to the commit with the release App, never forced, never
+#             backwards; the prod app builds it; the run waits until every component runs it, sets the release's tag, then probes the site.
+#             `deny` closes the issue. A prod app that does not build `production` yet (before its cutover): the branch moves, nothing else;
+#   probe     the closed site, daily: its Playwright project `closed` and the export guard on every public route.
+# Nothing here can write to DigitalOcean: both tokens only read. The one production power is the release App's token, minted in `apply` alone,
+# whose `if:` compares the founder's account id (an `if:` cannot read `env`); the comment's text never reaches a `run:`.
+name: promote-prod
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "request, apply or probe."
+        type: string
+        required: true
+      product:
+        description: "The product id (sovkora, verikora, folioviv, kridoc)."
+        type: string
+        required: true
+      lane:
+        description: "The lane that owns the product (labels an alert)."
+        type: string
+        required: true
+      dev-app:
+        description: "The dev app's name on App Platform."
+        type: string
+        required: true
+      prod-app:
+        description: "The prod app's name on App Platform."
+        type: string
+        required: true
+      components:
+        description: "The components built from the repository, comma-separated, the same names in both apps (e.g. web)."
+        type: string
+        required: true
+      site-url:
+        description: "The prod origin, e.g. https://www.example.com"
+        type: string
+        required: true
+      public-routes:
+        description: "The public routes of the site, a JSON list: [\"/fr\", \"/en\"]."
+        type: string
+        required: true
+      guard-version:
+        description: "The exact version of @krizaka/config and @krizaka/org whose krizaka-export-guard reads the site."
+        type: string
+        required: true
+      guard-args:
+        description: "Extra arguments of krizaka-export-guard (e.g. --licence MIT)."
+        type: string
+        default: ""
+      journeys-check:
+        description: "The exact name of the check dev's post-deploy journeys leave on the deployed commit."
+        type: string
+        default: "dev-journeys / post-deploy journeys"
+      journeys-setup:
+        description: "Install the dependencies and the browser for the project `closed`."
+        type: string
+        default: "npm ci && npx playwright install --with-deps chromium"
+      journeys-command:
+        description: "Runs the Playwright project `closed` against BASE_URL and writes the JSON report."
+        type: string
+        default: "npx playwright test --project=closed --reporter=json,html"
+      indexed:
+        description: "true for a site search engines may index: post-deploy.yml runs after a promotion."
+        type: boolean
+        default: false
+      version-url:
+        description: "Needed when indexed: a URL of the live site whose body carries the commit."
+        type: string
+        default: ""
+      indexnow-key:
+        description: "The site's IndexNow key (public by design). Empty: no IndexNow."
+        type: string
+        default: ""
+      seo-args:
+        description: "Extra arguments of krizaka-seo-family."
+        type: string
+        default: ""
+    secrets:
+      DO_DEV_READ_TOKEN:
+        description: "Reads the dev team's apps (scope app:read). Needed by request."
+        required: false
+      DO_PROD_READ_TOKEN:
+        description: "Reads the prod team's apps (scope app:read). Needed by request and apply."
+        required: false
+      RELEASE_APP_PRIVATE_KEY:
+        description: "The org app key: moves `production` and sets the tag in apply, files a red probe in krizaka-internal."
+        required: true
+
+permissions: {}
+
+jobs:
+  request:
+    name: Ask the founder to promote dev's commit
+    if: ${{ inputs.mode == 'request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: promote-request-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      checks: read # dev's journeys of the commit
+      issues: write # the approval issue
+    steps:
+      - name: Fetch the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: krizaka/.github
+          ref: main
+          sparse-checkout: scripts/promote-prod.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Check dev's commit and open the approval issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DO_DEV_TOKEN: ${{ secrets.DO_DEV_READ_TOKEN }}
+          DO_PROD_TOKEN: ${{ secrets.DO_PROD_READ_TOKEN }}
+          DEV_APP: ${{ inputs.dev-app }}
+          PROD_APP: ${{ inputs.prod-app }}
+          COMPONENTS: ${{ inputs.components }}
+          JOURNEYS_CHECK: ${{ inputs.journeys-check }}
+        run: node scripts/promote-prod.mjs request
+
+  deny:
+    name: Close a denied promotion
+    if: >-
+      inputs.mode == 'apply' && github.event_name == 'issue_comment' && !github.event.issue.pull_request
+      && github.event.issue.state == 'open' && github.event.issue.user.login == 'github-actions[bot]'
+      && contains(github.event.issue.labels.*.name, 'prod-approval') && startsWith(github.event.issue.title, 'Promote ')
+      && github.event.comment.user.id == 7701298 && github.event.comment.body == 'deny'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # closes the denied approval issue
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: gh issue close "$ISSUE" --reason "not planned" --comment "Denied, nothing promoted."
+
+  apply:
+    name: Promote after the founder's approve
+    if: >-
+      inputs.mode == 'apply' && github.event_name == 'issue_comment' && !github.event.issue.pull_request
+      && github.event.issue.state == 'open' && github.event.issue.user.login == 'github-actions[bot]'
+      && contains(github.event.issue.labels.*.name, 'prod-approval') && startsWith(github.event.issue.title, 'Promote ')
+      && github.event.comment.user.id == 7701298 && github.event.comment.body == 'approve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: prod
+    concurrency:
+      group: promote-apply-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      checks: read # dev's journeys of the commit, asked again
+      issues: write # reports on the approval issue and closes it
+    outputs:
+      sha: ${{ steps.promote.outputs.sha }}
+      live: ${{ steps.promote.outputs.live }}
+    steps:
+      - name: Fetch the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: krizaka/.github
+          ref: main
+          sparse-checkout: scripts/promote-prod.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: The release App's token, on this repository only
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Move production forward and wait until prod runs the commit
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCTION_TOKEN: ${{ steps.app.outputs.token }}
+          DO_PROD_TOKEN: ${{ secrets.DO_PROD_READ_TOKEN }}
+          PROD_APP: ${{ inputs.prod-app }}
+          COMPONENTS: ${{ inputs.components }}
+          JOURNEYS_CHECK: ${{ inputs.journeys-check }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node scripts/promote-prod.mjs apply
+
+  # Daily, and after each promotion that reached prod.
+  probe:
+    name: probe
+    needs: [apply]
+    if: ${{ !cancelled() && (inputs.mode == 'probe' || needs.apply.outputs.live == 'true') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/post-deploy-journeys.yml
+    with:
+      product: ${{ inputs.product }}
+      lane: ${{ inputs.lane }}
+      environment: prod
+      site-url: ${{ inputs.site-url }}
+      ref: ${{ needs.apply.outputs.sha || 'production' }}
+      access: closed
+      setup-command: ${{ inputs.journeys-setup }}
+      command: ${{ inputs.journeys-command }}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  public-face:
+    name: The public face of the live site
+    needs: [apply]
+    if: ${{ !cancelled() && (inputs.mode == 'probe' || needs.apply.outputs.live == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PRODUCT: ${{ inputs.product }}
+      SITE: ${{ inputs.site-url }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Every public route passes the export guard
+        env:
+          ROUTES: ${{ inputs.public-routes }}
+          VERSION: ${{ inputs.guard-version }}
+          ARGS: ${{ inputs.guard-args }}
+        run: |
+          set -o pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=promote-prod::guard-version is not an exact version" | tee guard.log
+            exit 1
+          fi
+          printf '%s' "$ROUTES" > routes.json
+          npm install --ignore-scripts --no-audit --no-fund --no-save "@krizaka/config@$VERSION" "@krizaka/org@$VERSION" 2>&1 | tee guard.log
+          read -r -a extra <<< "$ARGS"
+          npx --no-install krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}" 2>&1 | tee -a guard.log
+      - name: The alert (title, key, body)
+        id: alert
+        if: ${{ failure() }}
+        env:
+          LANE: ${{ inputs.lane }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "title=${GITHUB_REPOSITORY#*/} · fix(www): the public face of the live site is red: ${PRODUCT}"
+            echo "key=public-face/${PRODUCT}/prod"
+            echo "labels=repo:${GITHUB_REPOSITORY#*/},lane:${LANE},type:fix"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "krizaka-export-guard refused \`${SITE}\`: ${RUN_URL}"
+            echo
+            echo '```'
+            tail -c 5000 guard.log 2>/dev/null || echo "no log"
+            echo '```'
+          } > body.md
+      - name: File the alert in krizaka-internal (never an issue in this public repository)
+        if: ${{ failure() }}
+        uses: krizaka/.github/actions/alert-issue@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          title: ${{ steps.alert.outputs.title }}
+          body-file: body.md
+          labels: ${{ steps.alert.outputs.labels }}
+          alert-key: ${{ steps.alert.outputs.key }}
+
+  indexed:
+    name: indexed
+    needs: [apply]
+    if: ${{ !cancelled() && needs.apply.outputs.live == 'true' && inputs.indexed }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/post-deploy.yml
+    with:
+      site-url: ${{ inputs.site-url }}
+      version-url: ${{ inputs.version-url }}
+      expect: ${{ needs.apply.outputs.sha }}
+      indexnow-key: ${{ inputs.indexnow-key }}
+      seo-args: ${{ inputs.seo-args }}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
