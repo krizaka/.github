@@ -1,6 +1,6 @@
 # The critical journeys against the DEPLOYED site (krizaka-internal#1939), dev and prod: a product calls it from a `workflow_run` of
 # its deploy (or a schedule) with the deployed URL. Demo personas only (the seed cast, never a real account), test-mode payments only
-# (a live key is refused). A missing credential FAILS the run: it never prints « nothing checked » and stays green. Red opens or
+# (a live key is refused). A missing credential FAILS the run, unless `access` is closed: it never prints « nothing checked » and stays green. Red opens or
 # updates ONE issue per product and environment in krizaka-internal (actions/alert-issue: a comment when it is open, reopened when closed).
 #
 #   post-deploy-journeys:
