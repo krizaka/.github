@@ -49,10 +49,14 @@ on:
       expect:
         type: string
         default: ""
-      personas:
-        description: "Comma-separated logins of the seed cast the journeys use (demo accounts only)."
+      access:
+        description: "`closed` when the site has every door shut (APP_ACCESS=closed): no account, so no persona and no password. Empty: as before."
         type: string
-        required: true
+        default: ""
+      personas:
+        description: "Comma-separated logins of the seed cast the journeys use (demo accounts only). Required unless access is closed."
+        type: string
+        default: ""
       setup-command:
         description: "Install the dependencies and the browser on the runner."
         type: string
@@ -74,7 +78,7 @@ on:
         default: 30
     secrets:
       persona-password:
-        description: "The seed cast's password on the deployed site. Required: a missing one fails the run."
+        description: "The seed cast's password on the deployed site. Required unless access is closed: a missing one fails the run."
         required: false
       payments-test-key:
         description: "A test-mode payments key. Required when needs-payments."
@@ -124,6 +128,7 @@ jobs:
       - name: Preflight, a missing credential fails the run
         env:
           JOURNEYS_MODE: post-deploy
+          ACCESS: ${{ inputs.access }}
           PERSONAS: ${{ inputs.personas }}
           NEEDS_PAYMENTS: ${{ inputs.needs-payments }}
           JOURNEY_PERSONA_PASSWORD: ${{ secrets.persona-password }}

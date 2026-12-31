@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* The org's critical journeys (krizaka-internal#1939), the commands behind journeys.yml, post-deploy-journeys.yml and journey-line.yml:
 
-     preflight   env: JOURNEYS_MODE=ci|post-deploy, NEEDS_PERSONA, NEEDS_PAYMENTS, PERSONAS, JOURNEY_PERSONA_PASSWORD, JOURNEY_PAYMENTS_KEY
+     preflight   env: JOURNEYS_MODE=ci|post-deploy, ACCESS, NEEDS_PERSONA, NEEDS_PAYMENTS, PERSONAS, JOURNEY_PERSONA_PASSWORD, JOURNEY_PAYMENTS_KEY
                  FAILS on a missing credential (never a silent pass: Sovkora's dev-persona-smoke stayed green with them unset), on a
                  persona that is not of the demo cast, on a payments key that is not a test-mode key.
      report      --json playwright.json [--out summary.md]
@@ -19,6 +19,9 @@ const DEMO_PERSONA = /^[\w.+-]+@(demo|demo\.[a-z.]+|example\.(com|org|net))$/i;
 // Test-mode payment keys (Stripe's sk_test_/rk_test_/pk_test_); a live key (…_live_…) is refused.
 const TEST_KEY = /^(sk|rk|pk)_test_[A-Za-z0-9]+$/;
 const LIVE_KEY = /(sk|rk|pk)_live_/;
+
+// A site with every door shut (APP_ACCESS=closed, krizaka-internal#8029) has no account: the one case where a journey has no persona.
+const CLOSED = "closed";
 
 const isOn = (env, name, fallback) => (env[name] ?? fallback) !== "false";
 
@@ -41,7 +44,7 @@ function paymentProblems(env) {
 export function preflight(env) {
   const problems = [];
   if (env.JOURNEYS_MODE !== "ci" && env.JOURNEYS_MODE !== "post-deploy") problems.push("JOURNEYS_MODE must be ci or post-deploy");
-  if (isOn(env, "NEEDS_PERSONA", "true")) problems.push(...personaProblems(env));
+  if (env.ACCESS !== CLOSED && isOn(env, "NEEDS_PERSONA", "true")) problems.push(...personaProblems(env));
   return [...problems, ...paymentProblems(env)];
 }
 

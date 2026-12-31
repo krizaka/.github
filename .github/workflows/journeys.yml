@@ -22,10 +22,14 @@ on:
         description: "Install, build and seed the demo cast on the runner (one shell command; runs before the journeys)."
         type: string
         required: true
-      personas:
-        description: "Comma-separated logins of the seed cast the journeys use (demo accounts only)."
+      access:
+        description: "`closed` when the site has every door shut (APP_ACCESS=closed): no account, so no persona and no password. Empty: as before."
         type: string
-        required: true
+        default: ""
+      personas:
+        description: "Comma-separated logins of the seed cast the journeys use (demo accounts only). Required unless access is closed."
+        type: string
+        default: ""
       command:
         description: "The journeys. It must write the JSON report to journeys-report.json (PLAYWRIGHT_JSON_OUTPUT_NAME)."
         type: string
@@ -88,6 +92,7 @@ jobs:
       - name: Preflight, a missing input fails the run
         env:
           JOURNEYS_MODE: ci
+          ACCESS: ${{ inputs.access }}
           PERSONAS: ${{ inputs.personas }}
           NEEDS_PAYMENTS: ${{ inputs.needs-payments }}
           JOURNEY_PAYMENTS_KEY: ${{ secrets.payments-test-key }}
