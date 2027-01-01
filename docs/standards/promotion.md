@@ -61,7 +61,6 @@ jobs:
       components: web
       site-url: https://www.verikora.com
       public-routes: '["/fr", "/en"]'
-      guard-version: <the exact version of @krizaka/config>
     secrets:
       DO_DEV_READ_TOKEN: ${{ secrets.DO_DEV_READ_TOKEN }}
       DO_PROD_READ_TOKEN: ${{ secrets.DO_PROD_READ_TOKEN }}

@@ -50,10 +50,6 @@ on:
         description: "The public routes of the site, a JSON list: [\"/fr\", \"/en\"]."
         type: string
         required: true
-      guard-version:
-        description: "The exact version of @krizaka/config and @krizaka/org whose krizaka-export-guard reads the site."
-        type: string
-        required: true
       guard-args:
         description: "Extra arguments of krizaka-export-guard (e.g. --licence MIT)."
         type: string
@@ -255,6 +251,13 @@ jobs:
       PRODUCT: ${{ inputs.product }}
       SITE: ${{ inputs.site-url }}
     steps:
+      - name: Fetch the guard's lockfile
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          sparse-checkout: tools/export-guard
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -262,17 +265,12 @@ jobs:
       - name: Every public route passes the export guard
         env:
           ROUTES: ${{ inputs.public-routes }}
-          VERSION: ${{ inputs.guard-version }}
           ARGS: ${{ inputs.guard-args }}
         run: |
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error title=promote-prod::guard-version is not an exact version"
-            exit 1
-          fi
           printf '%s' "$ROUTES" > routes.json
-          npm install --ignore-scripts --no-audit --no-fund --no-save "@krizaka/config@$VERSION" "@krizaka/org@$VERSION"
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tools/export-guard
           read -r -a extra <<< "$ARGS"
-          npx --no-install krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}"
+          tools/export-guard/node_modules/.bin/krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}"
 
   # Its own job: no npm package ever runs beside the App's key.
   public-face-alert:

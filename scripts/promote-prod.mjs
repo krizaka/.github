@@ -225,7 +225,7 @@ async function appNamed(ocean, name) {
 
 /** The questions git and GitHub answer about a commit; refused by an exception, else the decision and where `production` stands. */
 async function checkCommit({ github, repo, journeysCheck }, sha) {
-  const compare = async (base, head) => (await github("GET", `${repo}/compare/${base}...${head}`))?.status ?? "unknown";
+  const compare = async (base, head) => (await github("GET", `${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`))?.status ?? "unknown";
   const production = (await github("GET", `${repo}/git/ref/heads/${BRANCH}`))?.object?.sha ?? null;
   const decision = decide({
     sha,
