@@ -196,7 +196,9 @@ export function prodState(active, latest, names, sha, timeIsUp) {
 
 /** A JSON client of one API: `null` when a read finds nothing (404), an error that names the call on any other failure. */
 export const client = (base, token, fetcher = fetch) => async (method, path, body) => {
-  const response = await fetcher(base + path, {
+  const address = new URL(path, base);
+  if (address.origin !== base) throw new Error(`${method} leaves ${base}`);
+  const response = await fetcher(address.href, {
     method,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -227,6 +229,7 @@ async function appNamed(ocean, name) {
 async function checkCommit({ github, repo, journeysCheck }, sha) {
   const compare = async (base, head) => (await github("GET", `${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`))?.status ?? "unknown";
   const production = (await github("GET", `${repo}/git/ref/heads/${BRANCH}`))?.object?.sha ?? null;
+  if (production !== null && !SHA.test(production)) refuse(`GitHub gave no commit for ${BRANCH}`);
   const decision = decide({
     sha,
     mainFromSha: await compare(sha, "main"),

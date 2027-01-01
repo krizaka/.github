@@ -217,6 +217,7 @@ test("the client says which call failed and never its token", async () => {
   await assert.rejects(answer(404)("PATCH", "/a"), /PATCH \/a answered 404/, "a write that finds nothing is a failure");
   await assert.rejects(answer(422)("PATCH", "/a"), (error) => error.message === "PATCH /a answered 422");
   assert.deepEqual(await answer(200)("GET", "/a"), {});
+  await assert.rejects(answer(200)("GET", "//elsewhere.example/a"), /GET leaves https:\/\/x/, "the token never goes to another host");
 });
 
 test("the approval is the one the founder gave: an open issue, unchanged since the comment", async () => {
