@@ -102,7 +102,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
+    uses: krizaka/.github/.github/workflows/changes.yml@d2c26eb377c259ec6157b978319cffd0d65dbc5d # main
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}
@@ -148,7 +148,7 @@ jobs:
       # The repository's folders stay clean (docs/standards/repo-layout.md): once per run, on the lint leg.
       - name: Repository layout
         if: ${{ steps.which.outputs.script != '' && matrix.task == 'lint' }}
-        uses: krizaka/.github/actions/repo-layout@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
+        uses: krizaka/.github/actions/repo-layout@d2c26eb377c259ec6157b978319cffd0d65dbc5d # main
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: ${{ steps.which.outputs.script != '' && inputs.package-manager == 'pnpm' }}
@@ -210,7 +210,7 @@ jobs:
           cache: ${{ inputs.package-manager }}
           cache-dependency-path: ${{ inputs.lockfile-directory || inputs.working-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
 
-      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}

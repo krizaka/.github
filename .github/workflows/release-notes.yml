@@ -42,13 +42,13 @@ jobs:
           node-version: 22
 
       - id: notes
-        uses: krizaka/.github/actions/release-notes@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
+        uses: krizaka/.github/actions/release-notes@d2c26eb377c259ec6157b978319cffd0d65dbc5d # main
         with:
           token: ${{ github.token }}
 
       - id: app
         if: ${{ steps.notes.outputs.tag != '' && vars.RELEASE_APP_ID != '' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
