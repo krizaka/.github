@@ -17,7 +17,7 @@
 # for that app, and never given by a product repository's dispatch, so a merge alone changes no live value (krizaka-internal#8602).
 # `set-secret` (e.g. MAIL_API_KEY) replaces the live value of a secret by the one typed in the `dev` environment, the day a key leaks or expires:
 # type the new value there, then `gh workflow run deploy-spec-apply.yml -R krizaka/.github --ref main -f app=verikora-dev -f set-secret=MAIL_API_KEY`.
-# Without it a live secret always stays; a named secret with no value is refused. No product repository's dispatch gives it (krizaka-internal#8781).
+# Without it a live secret always stays; a named secret with no value, or a name the spec does not hold, is refused. No product repository's dispatch gives it (krizaka-internal#8781).
 # The dry run and the apply (only) get KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT, the PUBLIC age recipient of verikora-dev's backup jobs; the
 # CLI resolves `__BACKUP_AGE_RECIPIENT__` from it and refuses the file when it is missing. The private identity is never in CI.
 # They also get KRIZAKA_SECRET_MAIL_API_KEY, verikora-dev's mail key (it can only send, from one domain), from the secret
@@ -49,7 +49,7 @@ on:
         type: string
         default: ""
       set-secret:
-        description: "Secrets (KEY, comma-separated) whose live value is replaced by the one of the dev environment; every other live secret stays."
+        description: "Secrets (KEY, comma-separated) whose live value is replaced by the one typed in the dev environment (only a key this workflow passes: MAIL_API_KEY of verikora-dev); every other live secret stays."
         type: string
         default: ""
 
