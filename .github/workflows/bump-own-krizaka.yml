@@ -1,4 +1,4 @@
-# This repository depends on @krizaka packages too (tools/architecture, scripts/family-drift-org): it takes its releases like every other
+# This repository depends on @krizaka packages too (tools/architecture, tools/export-guard, scripts/family-drift-org): it takes its releases like every other
 # consumer (krizaka-internal#8172), by the same shared workflow, bump-krizaka.yml. The file of workflow-templates/, under a name of its own.
 name: Bump own @krizaka packages
 

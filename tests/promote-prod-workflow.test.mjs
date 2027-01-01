@@ -50,6 +50,15 @@ test("the script that holds the token is the one of the pinned workflow", () => 
 });
 
 test("no npm package runs beside the App's key", () => {
-  const both = Object.keys(jobs).filter((id) => /npm install|npx /.test(jobs[id]) && jobs[id].includes("RELEASE_APP_PRIVATE_KEY"));
-  assert.deepEqual(both, []);
+  const installs = Object.keys(jobs).filter((id) => /\bnpm (?:ci|install|i|exec)\b|\bnpx\b|node_modules/.test(jobs[id]));
+  assert.deepEqual(installs, ["public-face"]);
+  assert.doesNotMatch(jobs["public-face"], /secrets\./);
+});
+
+test("the guard runs in the folder of its lockfile, where it finds the organisation's facts", () => {
+  const step = jobs["public-face"].slice(jobs["public-face"].indexOf("Every public route passes"));
+  assert.match(step, /working-directory: tools\/export-guard\b/);
+  const { dependencies } = JSON.parse(readFileSync(new URL("../tools/export-guard/package.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(dependencies), ["@krizaka/config", "@krizaka/org"]);
+  for (const version of Object.values(dependencies)) assert.match(version, /^\d+\.\d+\.\d+$/);
 });

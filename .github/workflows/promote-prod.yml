@@ -263,14 +263,15 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - name: Every public route passes the export guard
+        working-directory: tools/export-guard # the guard reads @krizaka/org from the folder it runs in
         env:
           ROUTES: ${{ inputs.public-routes }}
           ARGS: ${{ inputs.guard-args }}
         run: |
           printf '%s' "$ROUTES" > routes.json
-          npm ci --ignore-scripts --no-audit --no-fund --prefix tools/export-guard
+          npm ci --ignore-scripts --no-audit --no-fund
           read -r -a extra <<< "$ARGS"
-          tools/export-guard/node_modules/.bin/krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}"
+          node_modules/.bin/krizaka-export-guard --origin "$SITE" --routes routes.json --product "$PRODUCT" "${extra[@]}"
 
   # Its own job: no npm package ever runs beside the App's key.
   public-face-alert:
