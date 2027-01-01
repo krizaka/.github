@@ -49,7 +49,7 @@ on:
         type: string
         default: ""
       set-secret:
-        description: "Secrets (KEY, comma-separated) whose live value is replaced by the one typed in the dev environment (only a key this workflow passes: MAIL_API_KEY of verikora-dev); every other live secret stays."
+        description: "Secrets (KEY, comma-separated) whose live value is replaced by the one typed in the dev environment wherever the app uses it, `only` or not (only a key this workflow passes: MAIL_API_KEY of verikora-dev); every other live secret stays."
         type: string
         default: ""
 
