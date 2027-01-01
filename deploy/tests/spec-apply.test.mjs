@@ -274,3 +274,17 @@ test("the workflow: the allow-change input is empty by default, validated as nam
   assert.match(text, /"\$ALLOW_CHANGE" =~ \^\[A-Z\]\[A-Z0-9_\]\*\(,\[A-Z\]\[A-Z0-9_\]\*\)\*\$/, "validated");
   assert.equal(text.split('--allow-change "$ALLOW_CHANGE"').length - 1, 2, "both calls");
 });
+
+test("the workflow: set-secret is empty by default, validated as names, and passed to the dry run and the apply", () => {
+  const text = readFileSync(new URL("../../.github/workflows/deploy-spec-apply.yml", import.meta.url), "utf8");
+  const input = text.split("\n      set-secret:\n")[1].split("\npermissions:")[0];
+  assert.match(input, /default: ""/, "a dispatch that names nothing replaces no live secret");
+  assert.match(text, /SET_SECRET: \$\{\{ inputs\.set-secret \}\}/);
+  assert.match(text, /\[\[ "\$SET_SECRET" =~ \^\[A-Z\]\[A-Z0-9_\]\*\(,\[A-Z\]\[A-Z0-9_\]\*\)\*\$ \]\]/, "names only");
+  assert.equal(text.split('--set-secret "$SET_SECRET"').length - 1, 2, "both calls");
+});
+
+test("the workflow: no secret of an app is given to the whole job", () => {
+  const beforeTheSteps = readFileSync(new URL("../../.github/workflows/deploy-spec-apply.yml", import.meta.url), "utf8").split("\n    steps:\n")[0].split("\njobs:\n")[1];
+  assert.doesNotMatch(beforeTheSteps, /secrets\.|secrets\[|toJSON\(secrets\)/, "every step, the checkouts and the installs included, would see it");
+});

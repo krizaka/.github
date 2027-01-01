@@ -15,6 +15,9 @@
 # waits for a founder step does not hold back a fix of the web service.
 # `allow-change` (e.g. MAIL_FROM) names a plain value of the file that replaces the live one: accepted only for a key deploy/apps.json lists
 # for that app, and never given by a product repository's dispatch, so a merge alone changes no live value (krizaka-internal#8602).
+# `set-secret` (e.g. MAIL_API_KEY) replaces the live value of a secret by the one typed in the `dev` environment, the day a key leaks or expires:
+# type the new value there, then `gh workflow run deploy-spec-apply.yml -R krizaka/.github --ref main -f app=verikora-dev -f set-secret=MAIL_API_KEY`.
+# Without it a live secret always stays; a named secret with no value is refused. No product repository's dispatch gives it (krizaka-internal#8781).
 # The dry run and the apply (only) get KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT, the PUBLIC age recipient of verikora-dev's backup jobs; the
 # CLI resolves `__BACKUP_AGE_RECIPIENT__` from it and refuses the file when it is missing. The private identity is never in CI.
 # They also get KRIZAKA_SECRET_MAIL_API_KEY, verikora-dev's mail key (it can only send, from one domain), from the secret
@@ -45,6 +48,10 @@ on:
         description: "Plain variables (KEY, comma-separated) whose live value the file replaces; only the keys deploy/apps.json lists for the app."
         type: string
         default: ""
+      set-secret:
+        description: "Secrets (KEY, comma-separated) whose live value is replaced by the one of the dev environment; every other live secret stays."
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -65,6 +72,7 @@ jobs:
       ONLY: ${{ inputs.only }}
       SHARE: ${{ inputs.share-secret }}
       ALLOW_CHANGE: ${{ inputs.allow-change }}
+      SET_SECRET: ${{ inputs.set-secret }}
     steps:
       - name: Is the DigitalOcean token set?
         env:
@@ -99,6 +107,10 @@ jobs:
           fi
           if [ -n "$ALLOW_CHANGE" ] && ! [[ "$ALLOW_CHANGE" =~ ^[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*$ ]]; then
             echo "::error title=deploy-spec-apply::'$ALLOW_CHANGE' is not a list of variable names"
+            exit 1
+          fi
+          if [ -n "$SET_SECRET" ] && ! [[ "$SET_SECRET" =~ ^[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*$ ]]; then
+            echo "::error title=deploy-spec-apply::'$SET_SECRET' is not a list of secret names"
             exit 1
           fi
           repo=$(jq -r --arg app "$APP" '.apps[] | select(.app == $app and (.team // "Krizaka-team") == "Krizaka-team") | .repo' tools/deploy/apps.json)
@@ -138,6 +150,7 @@ jobs:
           only=(); [ -n "$ONLY" ] && only=(--only "$ONLY")
           [ -n "$SHARE" ] && only+=(--share-secret "$SHARE")
           [ -n "$ALLOW_CHANGE" ] && only+=(--allow-change "$ALLOW_CHANGE")
+          [ -n "$SET_SECRET" ] && only+=(--set-secret "$SET_SECRET")
           node tools/deploy/bin/krizaka-deploy.mjs deploy --config product/.krizaka-deploy.json --app "$APP" --apply --dry-run "${only[@]}"
 
       - name: Apply, rebuild main, wait for ACTIVE
@@ -151,4 +164,5 @@ jobs:
           only=(); [ -n "$ONLY" ] && only=(--only "$ONLY")
           [ -n "$SHARE" ] && only+=(--share-secret "$SHARE")
           [ -n "$ALLOW_CHANGE" ] && only+=(--allow-change "$ALLOW_CHANGE")
+          [ -n "$SET_SECRET" ] && only+=(--set-secret "$SET_SECRET")
           node tools/deploy/bin/krizaka-deploy.mjs deploy --config product/.krizaka-deploy.json --app "$APP" --apply --expect-sha "$sha" "${only[@]}"
