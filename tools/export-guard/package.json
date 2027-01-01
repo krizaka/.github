@@ -1,0 +1,9 @@
+{
+  "name": "krizaka-export-guard-runner",
+  "private": true,
+  "description": "What promote-prod.yml installs to read the public face of a live site: krizaka-export-guard and the organisation's facts, locked.",
+  "dependencies": {
+    "@krizaka/config": "2.2.0",
+    "@krizaka/org": "2.2.0"
+  }
+}
