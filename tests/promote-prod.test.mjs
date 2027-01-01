@@ -270,9 +270,9 @@ test("a prod app that is misnamed, half cut over or not deploying is refused", a
   const asked = { repository: "krizaka/p", beforeCutover: true, prodApp: "p-www" };
   const two = (web, worker) => ({ spec: { name: "p-www", services: [{ name: "web", github: web }], workers: [{ name: "mail", github: worker }] } });
   const prod = from("production");
-  assert.equal(prodStage(two(prod, prod), ["web", "mail"], asked), "live");
-  assert.equal(prodStage(two(from("main"), from("main")), ["web", "mail"], asked), "before");
-  assert.equal(prodStage(null, ["web"], asked), "before");
+  assert.equal(prodStage(two(prod, prod), ["web", "mail"], asked).stage, "live");
+  assert.equal(prodStage(two(from("main"), from("main")), ["web", "mail"], asked).stage, "before");
+  assert.equal(prodStage(null, ["web"], asked).stage, "before");
   assert.match(prodStage(two(prod, from("main")), ["web", "mail"], asked).problem, /only web of p-www builds production/);
   assert.match(prodStage(two(prod, prod), ["web", "mial"], asked).problem, /no component mial/);
   assert.match(prodStage(two(prod, prod), ["web"], asked).problem, /also builds mail/);

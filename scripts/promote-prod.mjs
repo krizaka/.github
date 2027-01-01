@@ -40,7 +40,8 @@ export function agreedCommit(deployment, names) {
   if (built.length === 0) return { problem: "no component named: nothing would be checked" };
   const [, sha] = built[0];
   if (built.every(([, commit]) => commit === sha) && SHA.test(sha)) return { sha };
-  return { problem: `the components do not run one commit: ${built.map(([name, commit]) => `${name} ${commit}`).join(", ")}` };
+  const commits = built.map(([name, commit]) => `${name} ${commit}`).join(", ");
+  return { problem: `the components do not run one commit: ${commits}` };
 }
 
 /**
@@ -66,21 +67,21 @@ const sourceOf = (component) => component?.github ?? component?.gitlab ?? compon
 export const unnamed = (spec, names, repository) => componentsOf(spec).filter((c) => sourceOf(c)?.repo === repository && !names.includes(c.name)).map((c) => c.name);
 
 /**
- * Where the prod app stands: "live" (every named component deploys `production` of this repository), "before" (its cutover is still to come, and
+ * Where the prod app stands: { stage } "live" (every named component deploys `production` of this repository), "before" (its cutover is still to come, and
  * the caller says so), or { problem }: a wrong name, a half cutover, a deployment that is off. Never guessed: a mistake would look like « before ».
  */
 export function prodStage(app, names, { repository, beforeCutover, prodApp }) {
-  if (!app) return beforeCutover ? "before" : { problem: `no prod app named ${prodApp}, and the caller does not say before-cutover` };
+  if (!app) return beforeCutover ? { stage: "before" } : { problem: `no prod app named ${prodApp}, and the caller does not say before-cutover` };
   const found = names.map((name) => [name, componentsOf(app.spec).find((c) => c.name === name)]);
   const absent = found.filter(([, c]) => !c).map(([name]) => name);
   if (absent.length > 0) return { problem: `${prodApp} has no component ${absent.join(", ")}` };
   const others = unnamed(app.spec, names, repository);
   if (others.length > 0) return { problem: `${prodApp} also builds ${others.join(", ")} from ${repository}: name it in components` };
   const on = found.filter(([, c]) => sourceOf(c)?.repo === repository && sourceOf(c)?.branch === BRANCH);
-  if (on.length === 0) return beforeCutover ? "before" : { problem: `${prodApp} does not build ${BRANCH}, and the caller does not say before-cutover` };
+  if (on.length === 0) return beforeCutover ? { stage: "before" } : { problem: `${prodApp} does not build ${BRANCH}, and the caller does not say before-cutover` };
   if (on.length < found.length) return { problem: `only ${on.map(([name]) => name).join(", ")} of ${prodApp} builds ${BRANCH}` };
   const off = on.filter(([, c]) => sourceOf(c).deploy_on_push !== true).map(([name]) => name);
-  return off.length > 0 ? { problem: `${prodApp} does not deploy ${BRANCH} by itself: deploy_on_push is off on ${off.join(", ")}` } : "live";
+  return off.length > 0 ? { problem: `${prodApp} does not deploy ${BRANCH} by itself: deploy_on_push is off on ${off.join(", ")}` } : { stage: "live" };
 }
 
 /** The variables a component's build reads, { KEY: { value, type } }: its own over the app's; only RUN_TIME keeps a variable out of the build. */
@@ -111,7 +112,7 @@ function envProblem(left, right, hasProd) {
 export function parityProblems(dev, prod, names) {
   return names.flatMap((name) => {
     const [left, right] = [buildEnvs(dev, name), prod ? buildEnvs(prod, name) : {}];
-    const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
+    const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort((a, b) => a.localeCompare(b));
     const envs = keys.map((key) => [key, envProblem(left[key], right[key], Boolean(prod))]).filter(([, problem]) => problem);
     const [a, b] = [dev, prod].map((spec) => componentsOf(spec).find((c) => c.name === name));
     const fields = prod ? BUILD_FIELDS.filter((field) => fieldOf(a, field) !== fieldOf(b, field)).map((field) => [field, "dev and prod differ"]) : [];
@@ -258,8 +259,8 @@ async function closeUndone(ctx, number, why) {
 /** The prod app and its stage, refused by an exception when it is neither live nor before its cutover. */
 async function prodOf({ prod, prodApp, components, repository, beforeCutover }) {
   const app = await appNamed(prod, prodApp);
-  const stage = prodStage(app, components, { repository, beforeCutover, prodApp });
-  if (stage.problem) refuse(stage.problem);
+  const { stage, problem } = prodStage(app, components, { repository, beforeCutover, prodApp });
+  if (problem) refuse(problem);
   return { app, live: stage === "live" };
 }
 
@@ -326,7 +327,8 @@ async function waitForProd({ prod, components, sleep, now, timeoutMs }, id, sha)
 /** Whether the release's tag is already on the commit; refused when it is on another one: a tag is never moved. */
 async function isTagged({ github, repo }, name, sha) {
   if (!(await github("GET", `${repo}/git/ref/tags/${name}`))) return false;
-  const commit = (await github("GET", `${repo}/commits/${encodeURIComponent(`refs/tags/${name}`)}`))?.sha;
+  const ref = encodeURIComponent(`refs/tags/${name}`);
+  const commit = (await github("GET", `${repo}/commits/${ref}`))?.sha;
   return commit === sha || refuse(`the tag ${name} is already on another commit`);
 }
 
@@ -342,7 +344,7 @@ async function moveProduction({ github, writer, repo, sleep }, action, sha) {
 }
 
 async function promote(ctx, number) {
-  const { github, writer, repo, components, prodApp, event, log, output } = ctx;
+  const { github, writer, repo, prodApp, event, log, output } = ctx;
   const issueNow = () => github("GET", `${repo}/issues/${number}`);
   const say = (body) => github("POST", `${repo}/issues/${number}/comments`, { body });
   const { sha, name, problem } = approvalOf(event, await issueNow());
