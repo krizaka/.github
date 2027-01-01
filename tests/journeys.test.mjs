@@ -32,6 +32,23 @@ test("preflight: payments are test-mode only, and a declared payment journey nee
   assert.match(preflight({ ...PD, JOURNEY_PAYMENTS_KEY: LIVE }).join(), /live payments key/);
 });
 
+test("post-deploy preflight still needs a persona when access is not closed", () => {
+  for (const ACCESS of [undefined, "", "invitation", "open", "Closed "]) {
+    const env = { JOURNEYS_MODE: "post-deploy", ...(ACCESS === undefined ? {} : { ACCESS }) };
+    assert.match(preflight(env).join(), /no persona declared/, String(ACCESS));
+    assert.match(preflight(env).join(), /persona-password/, String(ACCESS));
+  }
+});
+
+test("post-deploy preflight passes without a persona when access is closed", () => {
+  assert.deepEqual(preflight({ JOURNEYS_MODE: "post-deploy", ACCESS: "closed", PERSONAS: "", JOURNEY_PERSONA_PASSWORD: "" }), []);
+  assert.deepEqual(preflight({ JOURNEYS_MODE: "ci", ACCESS: "closed", PERSONAS: "" }), []);
+  assert.match(preflight({ JOURNEYS_MODE: "post-deploy", ACCESS: "closed", PERSONAS: "someone@gmail.com" }).join(), /never a real account/);
+  // Closed lifts the persona alone: the payments key stays test-mode, the mode stays checked.
+  assert.match(preflight({ JOURNEYS_MODE: "post-deploy", ACCESS: "closed", JOURNEY_PAYMENTS_KEY: LIVE }).join(), /live payments key/);
+  assert.match(preflight({ ACCESS: "closed" }).join(), /JOURNEYS_MODE/);
+});
+
 test("preflight: ci mode needs no password (the seed is local), a bad mode fails", () => {
   assert.deepEqual(preflight({ JOURNEYS_MODE: "ci", PERSONAS: "eric@demo" }), []);
   assert.match(preflight({ PERSONAS: "eric@demo" }).join(), /JOURNEYS_MODE/);

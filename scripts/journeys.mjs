@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* The org's critical journeys (krizaka-internal#1939), the commands behind journeys.yml, post-deploy-journeys.yml and journey-line.yml:
 
-     preflight   env: JOURNEYS_MODE=ci|post-deploy, NEEDS_PERSONA, NEEDS_PAYMENTS, PERSONAS, JOURNEY_PERSONA_PASSWORD, JOURNEY_PAYMENTS_KEY
-                 FAILS on a missing credential (never a silent pass: Sovkora's dev-persona-smoke stayed green with them unset), on a
+     preflight   env: JOURNEYS_MODE=ci|post-deploy, ACCESS, NEEDS_PERSONA, NEEDS_PAYMENTS, PERSONAS, JOURNEY_PERSONA_PASSWORD, JOURNEY_PAYMENTS_KEY
+                 FAILS on a missing credential unless ACCESS is closed (never a silent pass: Sovkora's dev-persona-smoke stayed green with them unset), on a
                  persona that is not of the demo cast, on a payments key that is not a test-mode key.
      report      --json playwright.json [--out summary.md]
                  reads the Playwright JSON report; FAILS when nothing ran (« nothing checked »), when a test failed unexpectedly, was skipped,
@@ -20,11 +20,15 @@ const DEMO_PERSONA = /^[\w.+-]+@(demo|demo\.[a-z.]+|example\.(com|org|net))$/i;
 const TEST_KEY = /^(sk|rk|pk)_test_[A-Za-z0-9]+$/;
 const LIVE_KEY = /(sk|rk|pk)_live_/;
 
+// A site with every door shut (APP_ACCESS=closed, krizaka-internal#8029) has no account: the one case where a journey has no persona.
+const CLOSED = "closed";
+
 const isOn = (env, name, fallback) => (env[name] ?? fallback) !== "false";
 
 function personaProblems(env) {
   const personas = (env.PERSONAS ?? "").split(",").map((p) => p.trim()).filter(Boolean);
   const problems = personas.filter((p) => !DEMO_PERSONA.test(p)).map((p) => `persona ${p} is not of the demo cast (name@demo or name@example.*): never a real account`);
+  if (env.ACCESS === CLOSED || !isOn(env, "NEEDS_PERSONA", "true")) return problems; // none is needed, and a real account stays refused
   if (personas.length === 0) problems.push("no persona declared (input personas): a journey runs as a demo persona");
   if (env.JOURNEYS_MODE === "post-deploy" && !env.JOURNEY_PERSONA_PASSWORD) problems.push("missing the persona-password input (JOURNEY_PERSONA_PASSWORD): the run would check nothing");
   return problems;
@@ -41,8 +45,7 @@ function paymentProblems(env) {
 export function preflight(env) {
   const problems = [];
   if (env.JOURNEYS_MODE !== "ci" && env.JOURNEYS_MODE !== "post-deploy") problems.push("JOURNEYS_MODE must be ci or post-deploy");
-  if (isOn(env, "NEEDS_PERSONA", "true")) problems.push(...personaProblems(env));
-  return [...problems, ...paymentProblems(env)];
+  return [...problems, ...personaProblems(env), ...paymentProblems(env)];
 }
 
 /** Every test of a Playwright JSON report, flattened: { title, status, expectedStatus, project }. */
