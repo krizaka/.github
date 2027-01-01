@@ -517,6 +517,9 @@ test("every active repository of repos.json exists by its current name in the re
   assert.equal(names.includes("krizaka-composer"), false);
   const { active } = scopeOf(readJson("repos.json").repositories);
   assert.equal(active.some((r) => /^krizaka-template-(web|desktop)$/.test(r.name)), false);
+  // A row of the matrix is a repository of this list: a deleted one has neither.
+  assert.equal(names.includes("krizaka-lab"), false);
+  assert.equal(active.some((r) => r.name === "krizaka-lab"), false);
 });
 
 test("path-forbids: a tracked path that matches is red, one that matches only the allowed pattern is not", async () => {

@@ -160,7 +160,7 @@ A regex over 80 characters is rewritten as one of three things, with a test that
 
 | It was | It becomes | Example |
 | :-- | :-- | :-- |
-| a list of words or names as one alternation | data (an array) and one matcher | `MANIFEST_FILES` in `scripts/conformance-checks.mjs`; the word lists of `scripts/public-issue-rules.mjs` read by `scripts/signal-match.mjs` |
+| a list of words or names as one alternation | data (an array) and one matcher | the word lists of `scripts/public-issue-rules.mjs` read by `scripts/signal-match.mjs` |
 | a structured input (path, HTML, XML, source) | a parser, or the input cut in its segments, each checked by a small named pattern | krizaka-com `scripts/bunny-layout-grammar.mjs`; krizaka-blog `scripts/html-tree.mjs` |
 | a real pattern (a lookbehind, a digit run) | named, commented parts, one test per part | `WORKFLOW_USE`, `SONAR_WITH_VULNERABILITIES` |
 
