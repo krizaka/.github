@@ -107,14 +107,14 @@ runs:
       with:
         version: ${{ steps.pnpm-version.outputs.version }}
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       if: ${{ inputs.stack == 'node' || inputs.stack == 'blog' }}
       with:
         node-version: ${{ inputs.node-version }}
         cache: ${{ inputs.package-manager }}
         cache-dependency-path: ${{ inputs.working-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       if: ${{ inputs.stack != 'node' && inputs.stack != 'blog' }}
       with:
         node-version: ${{ inputs.node-version }}
@@ -139,7 +139,7 @@ runs:
         cache: ${{ inputs.requirements != '' && 'pip' || '' }}
         cache-dependency-path: ${{ inputs.requirements }}
 
-    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       if: ${{ inputs.stack == 'python' && inputs.python-manager == 'uv' }}
       with:
         python-version: ${{ inputs.python-version }}
