@@ -64,6 +64,14 @@ test("--set-secret KEY replaces the live value with the vault's, and refuses whe
   assert.doesNotMatch(none.problems[0], /EV\[/);
 });
 
+test("--set-secret with a name no variable has is refused: nothing would be replaced", async () => {
+  const merge = (setSecret) => mergeWithLive(file("unset"), live(), { secret: async () => "from-the-vault", setSecret });
+  const { problems } = await merge(["MAIL_APIKEY"]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^MAIL_APIKEY: --set-secret.*nothing would be replaced/);
+  assert.deepEqual((await merge(["services/web:MAIL_API_KEY"])).problems, []);
+});
+
 test("a real value written in the file for a SECRET is still explicit (not a placeholder)", async () => {
   const merged = await mergeWithLive(file("EV[1:def:new-encrypted]"), live(), {});
   assert.equal(valueOf(merged.spec, "MAIL_API_KEY"), "EV[1:def:new-encrypted]");

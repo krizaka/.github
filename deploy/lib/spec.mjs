@@ -95,7 +95,8 @@ export function isSecretPlaceholder(value) {
  *  - a variable without a value — or whose value is its own placeholder, `KEY: __KEY__` — takes the live one (same component,
  *    same key), else `secret(KEY)`, else it is a problem;
  *  - a SECRET (typed so in the file, or live) whose value in the file is unset / empty / a placeholder KEEPS THE LIVE ENCRYPTED VALUE; the
- *    vault never replaces a live secret by itself — only `setSecret` (--set-secret KEY) does, with the vault's value (a problem when it has none);
+ *    vault never replaces a live secret by itself — only `setSecret` (--set-secret KEY) does, with the vault's value (a problem when it has none, or when
+ *    the name matches no variable: after a leak, a misspelt name must not end in a green run with the old key still live);
  *  - `shareSecret` (--share-secret KEY): a SECRET of a component that has no live value takes the live encrypted value of the same key
  *    held by another component of the app (a job that needs the web's database URL); the vault is not asked, no value is read;
  *  - a live variable the file does not mention would be DELETED by the apply: a problem, unless listed in `allowDrop`;
@@ -120,6 +121,7 @@ export async function mergeWithLive(fileSpec, liveSpec, options = {}) {
     for (const env of envs ?? []) await resolveVariable(state, withShared, where, env, live.get(env.key));
     reportDropped(state, options, where, live, new Set((envs ?? []).map((env) => env.key)));
   }
+  reportUnmatched(state, options, spec);
   return { spec, ...state };
 }
 
@@ -203,6 +205,16 @@ async function resolveVariable(state, options, where, env, fromLive) {
     return;
   }
   await takeFromVault(state, secret, where, env, `${where}: ${env.key} has no value in the file, none in the live app, none in the vault — applying would blank it`);
+}
+
+/** A name given to --set-secret that is no variable of the spec would replace nothing, silently. */
+function reportUnmatched(state, { setSecret = [] }, spec) {
+  const entries = [...envEntries(spec)];
+  for (const name of setSecret) {
+    if (!entries.some(({ where, env }) => isListed([name], where, env.key))) {
+      state.problems.push(`${name}: --set-secret was given but no variable of the spec has that name — nothing would be replaced`);
+    }
+  }
 }
 
 /** A live variable the file does not mention would be DELETED by the apply. */

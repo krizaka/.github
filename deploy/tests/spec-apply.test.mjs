@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 import { deploy } from "../lib/deploy.mjs";
 import { applyTarget, specChanges } from "../lib/spec-apply.mjs";
 import { GuardError } from "../lib/errors.mjs";
@@ -273,4 +274,31 @@ test("the workflow: the allow-change input is empty by default, validated as nam
   assert.match(text, /ALLOW_CHANGE: \$\{\{ inputs\.allow-change \}\}/);
   assert.match(text, /"\$ALLOW_CHANGE" =~ \^\[A-Z\]\[A-Z0-9_\]\*\(,\[A-Z\]\[A-Z0-9_\]\*\)\*\$/, "validated");
   assert.equal(text.split('--allow-change "$ALLOW_CHANGE"').length - 1, 2, "both calls");
+});
+
+test("the workflow: set-secret is empty by default, validated as names, and passed to the dry run and the apply", () => {
+  const text = readFileSync(new URL("../../.github/workflows/deploy-spec-apply.yml", import.meta.url), "utf8");
+  const input = text.split("\n      set-secret:\n")[1].split("\npermissions:")[0];
+  assert.match(input, /default: ""/, "a dispatch that names nothing replaces no live secret");
+  assert.match(text, /SET_SECRET: \$\{\{ inputs\.set-secret \}\}/);
+  assert.match(text, /\[\[ "\$SET_SECRET" =~ \^\[A-Z\]\[A-Z0-9_\]\*\(,\[A-Z\]\[A-Z0-9_\]\*\)\*\$ \]\]/, "names only");
+  assert.equal(text.split('--set-secret "$SET_SECRET"').length - 1, 2, "both calls");
+});
+
+/** What every step of a workflow sees: the file without its steps. GitHub's expressions ignore case. */
+const secretsOutsideSteps = (text) => {
+  const { jobs, ...workflow } = parse(text);
+  const shared = Object.values(jobs).map(({ steps: _, ...job }) => job);
+  return JSON.stringify([workflow, shared]).match(/\bsecrets\b\s*[.[)]/gi) ?? [];
+};
+
+test("the workflow: no secret of an app is given to the whole job", () => {
+  const text = readFileSync(new URL("../../.github/workflows/deploy-spec-apply.yml", import.meta.url), "utf8");
+  assert.deepEqual(secretsOutsideSteps(text), [], "every step, the checkouts and the installs included, would see it");
+  const wrong = {
+    "on the job": text.replace("\n      APP:", "\n      K: ${{ secrets.K }}\n      APP:"),
+    "on the workflow": text.replace("\njobs:", "\nenv:\n  K: ${{ SECRETS['K'] }}\n\njobs:"),
+    "after the steps": `${text.trimEnd()}\n    defaults: { run: { shell: "\${{ toJson(secrets) }}" } }\n`,
+  };
+  for (const [where, file] of Object.entries(wrong)) assert.equal(secretsOutsideSteps(file).length, 1, where);
 });
