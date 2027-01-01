@@ -29,7 +29,7 @@ test("the caller template is read-only at the top and writes only on its job (Sc
 
 test("dependabot_zone_is_montreal", () => {
   const zones = [...read(".github/dependabot.yml").matchAll(/timezone: (\S+)/g)].map((m) => m[1]);
-  assert.equal(zones.length, 4);
+  assert.equal(zones.length, 5);
   assert.deepEqual([...new Set(zones)], ["America/Toronto"]);
 });
 
