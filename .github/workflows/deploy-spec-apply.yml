@@ -17,6 +17,8 @@
 # for that app, and never given by a product repository's dispatch, so a merge alone changes no live value (krizaka-internal#8602).
 # The dry run and the apply (only) get KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT, the PUBLIC age recipient of verikora-dev's backup jobs; the
 # CLI resolves `__BACKUP_AGE_RECIPIENT__` from it and refuses the file when it is missing. The private identity is never in CI.
+# They also get KRIZAKA_SECRET_MAIL_API_KEY, verikora-dev's mail key (it can only send, from one domain), from the secret
+# VERIKORA_DEV_MAIL_API_KEY of the `dev` environment; any other app gets an empty value, so it can never be given Verikora's key (krizaka-internal#8777).
 # `krizaka-deploy drift-all` reports the apps whose live spec differs from their file (run by hand; the deploy-watch workflow, and its daily report, are gone: DigitalOcean's alerts and Grafana watch, krizaka-internal#4151).
 name: deploy-spec-apply
 
@@ -131,6 +133,7 @@ jobs:
       - name: Dry run (what the apply changes)
         env:
           KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT: ${{ secrets.KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT }}
+          KRIZAKA_SECRET_MAIL_API_KEY: ${{ inputs.app == 'verikora-dev' && secrets.VERIKORA_DEV_MAIL_API_KEY || '' }}
         run: |
           only=(); [ -n "$ONLY" ] && only=(--only "$ONLY")
           [ -n "$SHARE" ] && only+=(--share-secret "$SHARE")
@@ -142,6 +145,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT: ${{ secrets.KRIZAKA_SECRET_BACKUP_AGE_RECIPIENT }}
+          KRIZAKA_SECRET_MAIL_API_KEY: ${{ inputs.app == 'verikora-dev' && secrets.VERIKORA_DEV_MAIL_API_KEY || '' }}
         run: |
           sha=$(git -C product rev-parse HEAD)
           only=(); [ -n "$ONLY" ] && only=(--only "$ONLY")

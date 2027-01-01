@@ -178,6 +178,24 @@ test("the workflow: the dry run and the apply carry KRIZAKA_SECRET_BACKUP_AGE_RE
   assert.doesNotMatch(text, /echo .*BACKUP_AGE_RECIPIENT/, "the value is never printed");
 });
 
+test("the workflow: the mail key reaches verikora-dev alone, in the dry run and the apply only", () => {
+  const text = readFileSync(new URL("../../.github/workflows/deploy-spec-apply.yml", import.meta.url), "utf8");
+  const steps = text.split(/\n {6}- /).slice(1);
+  const carrying = steps.filter((s) => s.includes("MAIL_API_KEY"));
+  assert.deepEqual(carrying.map((s) => s.split("\n")[0].replace(/^name: /, "")), ["Dry run (what the apply changes)", "Apply, rebuild main, wait for ACTIVE"]);
+  for (const s of carrying) assert.ok(s.includes("KRIZAKA_SECRET_MAIL_API_KEY: ${{ inputs.app == 'verikora-dev' && secrets.VERIKORA_DEV_MAIL_API_KEY || '' }}"));
+});
+
+test("spec-apply: a mail key that is not set is refused by name, and nothing is applied", async () => {
+  const withJob = `${fileSpec}jobs:\n  - name: mailer\n    envs:\n      - { key: MAIL_API_KEY, scope: RUN_TIME, type: SECRET, value: "__MAIL_API_KEY__" }\n`;
+  const { doctl, calls } = fakeDoctl();
+  // What the workflow gives every app but verikora-dev, and verikora-dev while the secret is not typed.
+  const secret = createSecretProvider({ env: { KRIZAKA_SECRET_MAIL_API_KEY: "" }, tool: "/nonexistent" });
+  const deps = { doctl, fetch: site(), readFile: async () => withJob, log: () => {}, sleep: async () => {}, secret };
+  await assert.rejects(deploy(baseConfig(), { apply: true }, deps), (e) => e.guard === "secrets" && /jobs\/mailer: MAIL_API_KEY/.test(e.message));
+  assert.ok(!calls.some((c) => c.args[1] === "update"), "nothing is applied");
+});
+
 test("spec-apply: the recipient comes from the environment variable of the job, and a missing one is refused without a value", async () => {
   const withJob = `${fileSpec}jobs:\n  - name: backup\n    envs:\n      - { key: BACKUP_AGE_RECIPIENT, scope: RUN_TIME, type: SECRET, value: "__BACKUP_AGE_RECIPIENT__" }\n`;
   const RECIPIENT = "age1recipientpublickeyforthetestonly0000000000000000000000000000000";
