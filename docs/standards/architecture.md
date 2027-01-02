@@ -77,6 +77,26 @@ model {
 An asset's repositories may only be bound by that asset's model. Runtime relationships are drawn, not checked; build dependencies
 are facts and never written by hand.
 
+## Check a model before its pull request
+
+From a checkout of this repository, on the Mac's reference copies, reading your branch for the home you change:
+
+```sh
+cd tools/architecture && npm ci --ignore-scripts
+node architecture.mjs --local "$(~/.local/bin/kz-config repos)" --use sovkora=<your worktree> --repo sovkora
+```
+
+It prints the repository's verdict and every drift item, and exits 1 while it is red. `--out <dir>` writes the whole architecture
+(`architecture.json`, `summary.md`). The tool reads tracked files: `git add` a new model first.
+
+## Where the numbers are
+
+- **The matrix**: the rule `architecture-model` (one cell per active repository, the commit it read, the drift items).
+- **The data branch** `conformance-matrix`: `architecture/architecture.json` (schema
+  [`architecture.schema.json`](architecture.schema.json)) and `architecture/summary.md`, written daily by the Conformance workflow.
+- **The founder's cockpit**, Architecture tab: rebuilt on the Mac after each workspace sync (krizaka-agents
+  `tools/cockpit/architecture.py`), with the `main` SHA each view reflects.
+
 ## The layers inside a repository
 
 Decided on 2026-12-25 (krizaka-internal#8198). The model above shows a system from the outside; this section says what a file may
@@ -90,14 +110,12 @@ import inside one repository. It is the one place where the layers are written: 
 | adapters (persistence, clients, messaging) | ports, domain | another adapter's inside, a route |
 | entry (route, controller, page, job) | application | SQL, a persistence adapter |
 
-The last column is what a guard refuses. An import that is in neither column, such as a logger in a service, is not refused here.
-
 ### The five answers
 
 1. **Where are the layers declared?** The rules are shared; the places are declared by the repository, with the family's usual
    names as the default. No folder is moved or renamed to adopt the standard.
-2. **One call or two?** One. The layers are inside the shared standard that the repository already runs, never a second call that
-   can be forgotten. A module states its layers, or states « no layers » with a reason. Saying nothing fails.
+2. **One call or two?** One. The layers are inside the shared standard, never a second call that can be forgotten. A module
+   states its layers, or states « no layers » with a reason. Saying nothing fails.
 3. **What about today's breaches?** They are frozen: `FrozenRules` in Java, `krizaka-known-violations` in TypeScript. The list can
    only shrink. A repository adopts the standard without repairing them first; a new breach fails.
 4. **What if a place matches no file?** The rule fails and names the place: a rule that reads nothing protects nothing. A rule
@@ -110,10 +128,10 @@ The last column is what a guard refuses. An import that is in neither column, su
 | :-- | :-- | :-- |
 | TypeScript | `.dependency-cruiser.cjs`, which extends `@krizaka/config/dependency-cruiser` | to build: krizaka-internal#349 |
 | Java | the module's test that calls `KrizakaArchitecture.assertStandard` | to build: krizaka-internal#8199 |
-| Python | `.importlinter`, at least one contract | the repository's own contracts |
-| Rust | the crates of the workspace | none shared: Cargo refuses a crate that is not a dependency |
+| Python | `.importlinter`, or `[tool.importlinter]` in `pyproject.toml` | the repository's own contracts, run by `python-quality.yml` |
+| Rust | a `bans.deny` entry with its reason in the crate's `deny.toml`, and module visibility | cargo-deny, run by `rust-quality.yml` ([lang-guards](lang-guards.md)) |
 
-The conformance matrix will ask each repository for its guard, as a warning first and as a failure from a date written in the rule
+The conformance matrix will ask each TypeScript, Java and Python repository for its guard, as a warning first and as a failure from a date written in the rule
 (krizaka-internal#8200). Until a repository has adopted the version that carries the guard, nothing here turns its checks red.
 
 ### Example: TypeScript
@@ -147,28 +165,10 @@ from invoices.adapters.postgres import PostgresStore  # refused: an adapter in t
 ### Example: Rust
 
 ```toml
-# crates/invoice-rules/Cargo.toml: domain, a crate of its own
-[dependencies]
-thiserror = "2" # allowed: typed errors, no framework
-# tauri = "2"   # refused: a framework in the domain; it belongs to the plugin crate
+# crates/invoice-rules/deny.toml: domain, a crate of its own
+[bans]
+deny = [
+  { crate = "tauri", reason = "a framework in the domain" }, # refused: it belongs to the plugin crate
+  { crate = "sqlx", reason = "a database in the domain" }, # refused: it belongs to an adapter crate
+]
 ```
-
-## Check a model before its pull request
-
-From a checkout of this repository, on the Mac's reference copies, reading your branch for the home you change:
-
-```sh
-cd tools/architecture && npm ci --ignore-scripts
-node architecture.mjs --local "$(~/.local/bin/kz-config repos)" --use sovkora=<your worktree> --repo sovkora
-```
-
-It prints the repository's verdict and every drift item, and exits 1 while it is red. `--out <dir>` writes the whole architecture
-(`architecture.json`, `summary.md`). The tool reads tracked files: `git add` a new model first.
-
-## Where the numbers are
-
-- **The matrix**: the rule `architecture-model` (one cell per active repository, the commit it read, the drift items).
-- **The data branch** `conformance-matrix`: `architecture/architecture.json` (schema
-  [`architecture.schema.json`](architecture.schema.json)) and `architecture/summary.md`, written daily by the Conformance workflow.
-- **The founder's cockpit**, Architecture tab: rebuilt on the Mac after each workspace sync (krizaka-agents
-  `tools/cockpit/architecture.py`), with the `main` SHA each view reflects.

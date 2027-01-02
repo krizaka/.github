@@ -5,7 +5,14 @@ import { describe, it } from "node:test";
 const STANDARDS = "docs/standards";
 const HEADING = "## The layers inside a repository";
 const HEADER = "| Layer | May import | May never import |";
-const LAYERS = ["domain", "application (services)", "ports", "adapters (persistence, clients, messaging)", "entry (route, controller, page, job)"];
+/** The decided table: a change of the rule changes this list in the same pull request. */
+const ROWS = [
+  ["domain", "itself, the language, value types", "a framework, a database, HTTP, the environment"],
+  ["application (services)", "domain, ports", "an adapter, SQL, a web type"],
+  ["ports", "domain", "an adapter"],
+  ["adapters (persistence, clients, messaging)", "ports, domain", "another adapter's inside, a route"],
+  ["entry (route, controller, page, job)", "application", "SQL, a persistence adapter"],
+];
 const QUESTIONS = [
   "Where are the layers declared?",
   "One call or two?",
@@ -42,16 +49,13 @@ describe("the layers inside a repository", () => {
     assert.ok(layers.includes(HEADER), "the table is in the section on layers");
   });
 
-  it("the table has one full row per layer", () => {
-    const rows = layers
-      .split("\n")
-      .filter((line) => line.startsWith("| "))
-      .map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
-    for (const layer of LAYERS) {
-      const found = rows.filter(([name]) => name === layer);
-      assert.equal(found.length, 1, `one row for ${layer}`);
-      assert.ok(found[0].length === 3 && found[0].every(Boolean), `no empty cell for ${layer}`);
-    }
+  it("the table is the one that was decided", () => {
+    const lines = layers.split("\n");
+    const first = lines.indexOf(HEADER) + 2;
+    const rows = lines.slice(first, lines.indexOf("", first)).map((line) =>
+      line.split("|").slice(1, -1).map((cell) => cell.trim()),
+    );
+    assert.deepEqual(rows, ROWS);
   });
 
   it("the five questions have their answer", () => {
