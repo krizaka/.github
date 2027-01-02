@@ -1,6 +1,6 @@
 # Architecture as code
 
-<!-- summary: How a system's C1 and C2, current and target, are written in its home repository, what is generated from main, and how the drift is checked. -->
+<!-- summary: How a system's C1 and C2, current and target, are written in its home repository, what is generated from main, how the drift is checked, and what each layer inside a repository may import. -->
 
 Decided in [ADR-027](../adr/ADR-027-architecture-as-code.md) (krizaka-internal#2808). Every system of the org (the assets, the
 libraries, the company's sites, the platform) has one picture, current and target, that the founder explores in the cockpit and
@@ -96,3 +96,82 @@ It prints the repository's verdict and every drift item, and exits 1 while it is
   [`architecture.schema.json`](architecture.schema.json)) and `architecture/summary.md`, written daily by the Conformance workflow.
 - **The founder's cockpit**, Architecture tab: rebuilt on the Mac after each workspace sync (krizaka-agents
   `tools/cockpit/architecture.py`), with the `main` SHA each view reflects.
+
+## The layers inside a repository
+
+Decided on 2026-12-25 (krizaka-internal#8198). The model above shows a system from the outside; this section says what a file may
+import inside one repository. It is the one place where the layers are written: each language's guard is built from it.
+
+| Layer | May import | May never import |
+| :-- | :-- | :-- |
+| domain | itself, the language, value types | a framework, a database, HTTP, the environment |
+| application (services) | domain, ports | an adapter, SQL, a web type |
+| ports | domain | an adapter |
+| adapters (persistence, clients, messaging) | ports, domain | another adapter's inside, a route |
+| entry (route, controller, page, job) | application | SQL, a persistence adapter |
+
+### The five answers
+
+1. **Where are the layers declared?** The rules are shared; the places are declared by the repository, with the family's usual
+   names as the default. No folder is moved or renamed to adopt the standard.
+2. **One call or two?** One. The layers are inside the shared standard, never a second call that can be forgotten. A module
+   states its layers, or states « no layers » with a reason. In
+   krizaka-java, saying nothing fails the build (krizaka-internal#8199). In the other repositories it passes until
+   krizaka-internal#8200 asks each one for its layers.
+3. **What about today's breaches?** They are frozen: `FrozenRules` in Java, `krizaka-known-violations` in TypeScript. The list can
+   only shrink. A repository adopts the standard without repairing them first; a new breach fails.
+4. **What if a place matches no file?** The rule fails and names the place: a rule that reads nothing protects nothing. A rule
+   that must keep watch on something deleted is declared as such, with its reason.
+5. **What is refused, exactly?** The last column of the table, the same in every language.
+
+### Where each language declares them
+
+| Language | Declared in | Guard |
+| :-- | :-- | :-- |
+| TypeScript | `.dependency-cruiser.cjs`, which extends `@krizaka/config/dependency-cruiser` | to build: krizaka-internal#349 |
+| Java | the module's test that calls `KrizakaArchitecture.assertStandard` | to build: krizaka-internal#8199 |
+| Python | `.importlinter`, or `[tool.importlinter]` in `pyproject.toml` | the repository's own contracts, run by `python-quality.yml` |
+| Rust | a `bans.deny` entry with its reason in the `deny.toml` of the directory `rust-quality.yml` checks (its `working-directory`), and module visibility | cargo-deny, run by `rust-quality.yml` ([lang-guards](lang-guards.md)) |
+
+The conformance matrix will ask each TypeScript, Java and Python repository for its guard, as a warning first and as a failure from a date written in the rule
+(krizaka-internal#8200). Until a repository has adopted the version that carries the guard, nothing here turns its checks red.
+
+### Example: TypeScript
+
+```ts
+// lib/invoices/service.ts: application
+import { totalOf } from "./rules"; // domain: allowed
+import type { InvoiceStore } from "./ports"; // port: allowed
+import { sql } from "drizzle-orm"; // refused: SQL in the application
+```
+
+### Example: Java
+
+```java
+package com.example.invoices.application.service;
+
+import com.example.invoices.domain.Invoice; // domain: allowed
+import com.example.invoices.domain.ports.InvoiceStore; // port: allowed
+import org.springframework.jdbc.core.JdbcTemplate; // refused: SQL in the application
+```
+
+### Example: Python
+
+```python
+# invoices/service.py: application
+from invoices.ports import InvoiceStore  # port: allowed
+from invoices.rules import total_of  # domain: allowed
+from invoices.adapters.postgres import PostgresStore  # refused: an adapter in the application
+```
+
+### Example: Rust
+
+```toml
+# deny.toml at the root of the workspace, the directory rust-quality.yml checks
+[bans]
+deny = [
+  # refused in every crate, so in the domain crate too, except the one in `wrappers`
+  { crate = "tauri", wrappers = ["invoice-plugin"], reason = "a framework: only the plugin crate may use it" },
+  { crate = "sqlx", wrappers = ["invoice-store"], reason = "a database: only the adapter crate may use it" },
+]
+```
