@@ -288,7 +288,7 @@ jobs:
     name: Changed files
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/changes.yml@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
+    uses: krizaka/.github/.github/workflows/changes.yml@b6d0a1ba9e8b3de434f86ef51591b30421880f35 # main
     with:
       relevant: ${{ inputs.relevant }}
       ignore: ${{ inputs.ignore }}

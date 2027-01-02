@@ -200,7 +200,7 @@ jobs:
           package-manager-cache: false
       - name: The release App's token, on this repository only
         id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -298,7 +298,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "krizaka-export-guard refused \`${SITE}\`; its findings are in the job « The public face of the live site »: ${RUN_URL}" > body.md
       - name: File the alert in krizaka-internal (never an issue in this public repository)
-        uses: krizaka/.github/actions/alert-issue@9035fcf717c1f7b0e60c5e3545a715aff38e3de8 # main
+        uses: krizaka/.github/actions/alert-issue@b6d0a1ba9e8b3de434f86ef51591b30421880f35 # main
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

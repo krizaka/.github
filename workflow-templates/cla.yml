@@ -17,5 +17,5 @@ jobs:
       contents: read
       pull-requests: write # cla.yml: the CLA action comments on the pull request
       statuses: write # cla.yml: the CLA action sets the CLA commit status
-    uses: krizaka/.github/.github/workflows/cla.yml@3768f46e08aa598952d9eb76c96c7af9d79a627a # main
+    uses: krizaka/.github/.github/workflows/cla.yml@b6d0a1ba9e8b3de434f86ef51591b30421880f35 # main
     secrets: inherit
