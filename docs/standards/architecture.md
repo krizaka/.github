@@ -129,7 +129,7 @@ import inside one repository. It is the one place where the layers are written: 
 | TypeScript | `.dependency-cruiser.cjs`, which extends `@krizaka/config/dependency-cruiser` | to build: krizaka-internal#349 |
 | Java | the module's test that calls `KrizakaArchitecture.assertStandard` | to build: krizaka-internal#8199 |
 | Python | `.importlinter`, or `[tool.importlinter]` in `pyproject.toml` | the repository's own contracts, run by `python-quality.yml` |
-| Rust | a `bans.deny` entry with its reason in the crate's `deny.toml`, and module visibility | cargo-deny, run by `rust-quality.yml` ([lang-guards](lang-guards.md)) |
+| Rust | a `bans.deny` entry with its reason in the `deny.toml` of the directory `rust-quality.yml` checks (its `working-directory`), and module visibility | cargo-deny, run by `rust-quality.yml` ([lang-guards](lang-guards.md)) |
 
 The conformance matrix will ask each TypeScript, Java and Python repository for its guard, as a warning first and as a failure from a date written in the rule
 (krizaka-internal#8200). Until a repository has adopted the version that carries the guard, nothing here turns its checks red.
@@ -165,10 +165,11 @@ from invoices.adapters.postgres import PostgresStore  # refused: an adapter in t
 ### Example: Rust
 
 ```toml
-# crates/invoice-rules/deny.toml: domain, a crate of its own
+# deny.toml at the root of the workspace, the directory rust-quality.yml checks
 [bans]
 deny = [
-  { crate = "tauri", reason = "a framework in the domain" }, # refused: it belongs to the plugin crate
-  { crate = "sqlx", reason = "a database in the domain" }, # refused: it belongs to an adapter crate
+  # refused in every crate, so in the domain crate too, except the one in `wrappers`
+  { crate = "tauri", wrappers = ["invoice-plugin"], reason = "a framework: only the plugin crate may use it" },
+  { crate = "sqlx", wrappers = ["invoice-store"], reason = "a database: only the adapter crate may use it" },
 ]
 ```
