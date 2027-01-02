@@ -115,7 +115,9 @@ import inside one repository. It is the one place where the layers are written: 
 1. **Where are the layers declared?** The rules are shared; the places are declared by the repository, with the family's usual
    names as the default. No folder is moved or renamed to adopt the standard.
 2. **One call or two?** One. The layers are inside the shared standard, never a second call that can be forgotten. A module
-   states its layers, or states « no layers » with a reason. Saying nothing fails.
+   states its layers, or states « no layers » with a reason. In
+   krizaka-java, saying nothing fails the build (krizaka-internal#8199). In the other repositories it passes until
+   krizaka-internal#8200 asks each one for its layers.
 3. **What about today's breaches?** They are frozen: `FrozenRules` in Java, `krizaka-known-violations` in TypeScript. The list can
    only shrink. A repository adopts the standard without repairing them first; a new breach fails.
 4. **What if a place matches no file?** The rule fails and names the place: a rule that reads nothing protects nothing. A rule
