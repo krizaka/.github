@@ -29,7 +29,6 @@ test("repository names follow the owner-role vocabulary, owners being the commer
     "krizaka-com",
     "krizaka-blog",
     "krizaka-infra",
-    "krizaka-lab",
     "krizaka-cla-signatures",
     "krizaka-template-web",
     "krizaka-template-desktop",

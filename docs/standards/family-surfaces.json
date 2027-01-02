@@ -7,7 +7,6 @@
     "company": { "required": ["bar", "hero", "what", "proof", "start", "family", "footer"], "optional": [] },
     "product": { "required": ["bar", "hero", "what", "proof", "start", "family", "footer"], "optional": [] },
     "docs": { "required": ["bar", "hero", "proof", "start", "family", "footer"], "optional": ["what"] },
-    "lab": { "required": ["bar", "hero", "proof", "start", "family", "footer"], "optional": ["what"] },
     "blog": { "required": ["bar", "hero", "proof", "start", "family", "footer"], "optional": ["what"] },
     "agents": { "required": ["bar", "hero", "what", "proof", "start", "footer"], "optional": ["family"] }
   },
@@ -18,7 +17,6 @@
     { "id": "java", "kind": "docs", "repo": "krizaka-java" },
     { "id": "ts", "kind": "docs", "repo": "krizaka-ts" },
     { "id": "rust", "kind": "docs", "repo": "krizaka-rust" },
-    { "id": "lab", "kind": "lab", "repo": "krizaka-lab" },
     { "id": "sovkora", "kind": "product", "repo": "sovkora" },
     { "id": "verikora", "kind": "product", "repo": "verikora" },
     { "id": "folioviv", "kind": "product", "repo": "folioviv" },

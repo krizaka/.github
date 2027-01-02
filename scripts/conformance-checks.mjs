@@ -31,10 +31,6 @@ export function lockedPlaywright(path, body) {
   return [...body.matchAll(re)].map((m) => ({ path, name: m[1], version: m[2] }));
 }
 
-/** The files that can name a dependency: npm, pnpm workspaces, git submodules, Maven, Gradle (by file name, in any folder). */
-export const MANIFEST_FILES = ["package.json", "pnpm-workspace.yaml", ".gitmodules", "pom.xml", "build.gradle", "build.gradle.kts"];
-export const isManifest = (path) => MANIFEST_FILES.some((name) => path === name || path.endsWith(`/${name}`));
-
 /** The org repositories whose reusable workflows count as the org's own CI (`uses: krizaka/<repo>/.github/workflows/x.yml@…`). */
 export const REUSABLE_WORKFLOW_REPOS = [".github", "sovkora"];
 /** `uses: krizaka/<repo>/.github/workflows/<file>.yml@`: a call to a reusable workflow of the org. */
@@ -261,15 +257,6 @@ const CHECKS = {
     if (body === null) return { ok: false, why: `no ${check.path}` };
     const re = new RegExp(check.pattern);
     return { ...verdict(re.test(body), `${check.path} lacks ${check.pattern}`), evidence: [{ path: check.path, line: lineOf(body, re) }] };
-  },
-  // The manifests that can name a dependency: npm, pnpm workspaces, git submodules, Maven, Gradle.
-  "manifests-forbid": async (check, snap) => {
-    const re = new RegExp(check.pattern);
-    for (const p of snap.paths.filter(isManifest)) {
-      const found = re.exec((await snap.read(p)) ?? "");
-      if (found) return { ok: false, why: `${p} names « ${found[0]} »` };
-    }
-    return { ok: true, why: "" };
   },
   // Several checks, all of which must hold (a rule made of a config file, a script and a CI step): every one that fails is in the reason.
   "all-of": async (check, snap) => {

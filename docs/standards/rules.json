@@ -1,6 +1,6 @@
 {
   "_": "The rule registry of the org (krizaka/.github#393): every org rule that must hold in every active repository, with the check that proves it. scripts/conformance.mjs runs it against repos.json (repo x rule). A rule without a check does not pass tests/conformance.test.mjs. Rules review of 2026-11-05: the registry was frozen at its 35 rules during the moratorium; the founder's exception of 2026-11-06 (« la matrice est la référence », krizaka-internal#2635) adds the public-face rules of réunion 6 and the register's mirror, and every cell is deterministic (pass, fail, unknown, manual, n/a, with its commit and evidence), and the same-day rollout to every active repo (AGENT-RULES, « A rule reaches every repo »: `node scripts/conformance-fanout.mjs --apply`, the daily run's failure, the issue per red repo) holds only for the rules marked `\"security\": true`; the others are reported in the matrix, never fanned out.",
-  "checks": "path-matches {pattern, contains}: a tracked path matches (sorted, the first match is the evidence), and with contains one of them holds the text | lists-rule-ids {path}: the file names exactly the ids of this registry in its org-rules table | manual {note}: no deterministic check yet, the cell is manual and never pass | workflow-calls {workflows | byKind} | caller-permissions {}: a job that calls a reusable workflow of the org grants what the called jobs ask for (read at the SHA the caller pins) | token-permissions {}: every workflow has a read-only top-level `permissions:` ({}, read-all or read scopes) and a comment on each job-level write (scripts/token-permissions.mjs) | workflow-matches {pattern} | workflow-forbids {pattern} | workflow-runs-no-tests {}: no workflow of the repository (a reusable one apart) runs a unit-test suite in a `run:` step (scripts/own-test-runs.mjs) | file-exists {paths} | file-matches {path, pattern} | manifests-forbid {pattern} | published-no-mention {pattern, allow}: no file of the latest npm tarball of a public package of the repository matches (built CSS/JS included; `allow`: history files such as CHANGELOG.md) | format-declared {}: every language of the repository has its formatter declared and run in CI (scripts/format-declared.mjs) | no-mention {pattern, allow, allowIn}: no tracked text file matches the pattern (path prefixes in `allow`, or in `allowIn[repo]`, are history). `applies`: kinds, notRepos, onlyRepos, when [{pathEndsWith}|{fileExists}|{fileMatches}|{inList}]. `fix`: copy {from, to} | settings-hook {file} | agents-template {} | manual {note}.",
+  "checks": "path-matches {pattern, contains}: a tracked path matches (sorted, the first match is the evidence), and with contains one of them holds the text | lists-rule-ids {path}: the file names exactly the ids of this registry in its org-rules table | manual {note}: no deterministic check yet, the cell is manual and never pass | workflow-calls {workflows | byKind} | caller-permissions {}: a job that calls a reusable workflow of the org grants what the called jobs ask for (read at the SHA the caller pins) | token-permissions {}: every workflow has a read-only top-level `permissions:` ({}, read-all or read scopes) and a comment on each job-level write (scripts/token-permissions.mjs) | workflow-matches {pattern} | workflow-forbids {pattern} | workflow-runs-no-tests {}: no workflow of the repository (a reusable one apart) runs a unit-test suite in a `run:` step (scripts/own-test-runs.mjs) | file-exists {paths} | file-matches {path, pattern} | published-no-mention {pattern, allow}: no file of the latest npm tarball of a public package of the repository matches (built CSS/JS included; `allow`: history files such as CHANGELOG.md) | format-declared {}: every language of the repository has its formatter declared and run in CI (scripts/format-declared.mjs) | no-mention {pattern, allow, allowIn}: no tracked text file matches the pattern (path prefixes in `allow`, or in `allowIn[repo]`, are history). `applies`: kinds, notRepos, onlyRepos, when [{pathEndsWith}|{fileExists}|{fileMatches}|{inList}]. `fix`: copy {from, to} | settings-hook {file} | agents-template {} | manual {note}.",
   "rules": [
     {
       "id": "security-scan",
@@ -517,24 +517,6 @@
       "fix": {
         "type": "manual",
         "note": "run `krizaka-code-names` (bin of @krizaka/org, krizaka-ts#318) in CI over the built public HTML, the EN/FR catalogues, the email and receipt templates, stores/*.json and llms.txt (`--allow` for internal and developer pages); names come from `brandOf` / `displayName` of @krizaka/org. A repository joins onlyRepos when its product slice has landed (verikora, folioviv, the sovkora public repos, krizaka-com, krizaka-blog): report first, then required"
-      }
-    },
-    {
-      "id": "lab-isolation",
-      "title": "Nothing outside the lab depends on the lab (krizaka-lab publishes nothing; a proven piece is promoted by an ADR, never imported)",
-      "issue": "krizaka/krizaka-motion#69",
-      "applies": {
-        "notRepos": [
-          "krizaka-lab"
-        ]
-      },
-      "check": {
-        "type": "manifests-forbid",
-        "pattern": "krizaka-lab|krizaka-motion|@krizaka/(lab|motion)\\b"
-      },
-      "fix": {
-        "type": "manual",
-        "note": "promote the piece into @krizaka/ui, krizaka-ts or Krizaka Java by an ADR (rebuilt with its tests) and depend on that package; the lab is private and has no published name to import"
       }
     },
     {
@@ -1106,7 +1088,6 @@
           "krizaka-java",
           "krizaka-com",
           "krizaka-internal",
-          "krizaka-lab",
           "krizaka-ts",
           "krizaka-ui",
           "sovkora",
@@ -1521,7 +1502,7 @@
       "title": "A GitHub Pages site builds and deploys through the shared pages-site.yml (check on pull_request and merge_group, deploy on main, no secret), not through a copy of actions/deploy-pages",
       "issue": "krizaka/krizaka-internal#4149",
       "applies": {
-        "onlyRepos": ["krizaka-rust", "krizaka-lab", "krizaka-ts", "krizaka-java", "krizaka-ui"]
+        "onlyRepos": ["krizaka-rust", "krizaka-ts", "krizaka-java", "krizaka-ui"]
       },
       "check": {
         "type": "workflow-calls",

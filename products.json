@@ -135,18 +135,6 @@
       ]
     },
     {
-      "id": "lab",
-      "name": "Krizaka Lab",
-      "audience": "public",
-      "kind": "site",
-      "repos": [
-        {
-          "name": "krizaka-lab",
-          "code": "open-source"
-        }
-      ]
-    },
-    {
       "id": "platform",
       "name": "Platform",
       "audience": "internal",

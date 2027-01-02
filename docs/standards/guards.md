@@ -72,7 +72,7 @@ Two PRs green on an old base can turn `main` red once both merge (verikora: lint
 
 <!-- gen:queue-state:start -->
 - **On the merge queue (7):** `folioviv`, `krizaka-com`, `krizaka-template`, `krizaka-ts`, `krizaka-ui`, `krizaka-ui-builder`, `verikora`.
-- **Not on the merge queue yet (8; the Strict column of the table above says which keep strict up-to-date branches):** `.github`, `kridoc`, `krizaka-agents-site`, `krizaka-blog`, `krizaka-java`, `krizaka-lab`, `krizaka-rust`, `sovkora`.
+- **Not on the merge queue yet (7; the Strict column of the table above says which keep strict up-to-date branches):** `.github`, `kridoc`, `krizaka-agents-site`, `krizaka-blog`, `krizaka-java`, `krizaka-rust`, `sovkora`.
 <!-- gen:queue-state:end -->
 
 ## 2.2 « A fix needs a guard » recognises a lowered ratchet
@@ -160,7 +160,7 @@ A regex over 80 characters is rewritten as one of three things, with a test that
 
 | It was | It becomes | Example |
 | :-- | :-- | :-- |
-| a list of words or names as one alternation | data (an array) and one matcher | `MANIFEST_FILES` in `scripts/conformance-checks.mjs`; the word lists of `scripts/public-issue-rules.mjs` read by `scripts/signal-match.mjs` |
+| a list of words or names as one alternation | data (an array) and one matcher | the word lists of `scripts/public-issue-rules.mjs` read by `scripts/signal-match.mjs` |
 | a structured input (path, HTML, XML, source) | a parser, or the input cut in its segments, each checked by a small named pattern | krizaka-com `scripts/bunny-layout-grammar.mjs`; krizaka-blog `scripts/html-tree.mjs` |
 | a real pattern (a lookbehind, a digit run) | named, commented parts, one test per part | `WORKFLOW_USE`, `SONAR_WITH_VULNERABILITIES` |
 

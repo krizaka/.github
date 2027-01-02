@@ -134,17 +134,6 @@
       "status": "Complies"
     },
     {
-      "name": "krizaka-lab",
-      "owner": "krizaka",
-      "role": "The family lab: UI, motion, Java, AI and data experiments; publishes nothing (formerly krizaka-motion)",
-      "team": "krizaka",
-      "kind": "npm",
-      "deploy": [],
-      "archived": false,
-      "visibility": "public",
-      "status": "Complies"
-    },
-    {
       "name": "krizaka-rust",
       "owner": "krizaka",
       "role": "Shared Rust building blocks",

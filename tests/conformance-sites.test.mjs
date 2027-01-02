@@ -13,13 +13,13 @@ test("the site rules judge the site repositories of the family registry", async 
   for (const rule of loadRules().filter(({ id }) => SITE_RULES.includes(id))) {
     const judges = (name) => appliesTo(rule, { name }, { [FAMILY_SITES]: sites });
     assert.deepEqual([await judges("krizaka-rust"), await judges("krizaka-agents-site")], [true, true], rule.id);
-    assert.deepEqual([await judges("krizaka-lab"), await judges("sovkora")], [false, false], rule.id);
+    assert.deepEqual([await judges("krizaka-infra"), await judges("sovkora")], [false, false], rule.id);
   }
 });
 
-test("a product's page and the parked lab are not sites of the kit, and two sites of one repository count once", () => {
+test("a product's page is not a site of the kit, and two sites of one repository count once", () => {
   const site = (kind, repo) => ({ id: repo, kind, repo });
-  const sites = [site("product", "shop"), site("lab", "lab"), site("docs", "b"), site("blog", "b"), site("company", "a")];
+  const sites = [site("product", "shop"), site("docs", "b"), site("blog", "b"), site("company", "a")];
   assert.deepEqual(siteRepositories({ sites }), ["a", "b"]);
 });
 
